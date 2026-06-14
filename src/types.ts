@@ -114,4 +114,17 @@ export interface Material {
   price: number; // Prix unitaire
 }
 
+export type AuditActionType = 'creation' | 'modification' | 'suppression' | 'exportation';
+
+export interface AuditLogEntry {
+  id: string;
+  timestamp: string;
+  userId: string;
+  userDisplayName: string;
+  actionType: AuditActionType;
+  projectId: string | null;
+  projectLabel: string | null;
+  description: string;
+}
+
 

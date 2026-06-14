@@ -4,8 +4,17 @@
  */
 
 import React, { useState, useEffect, useCallback } from 'react';
-import { Project, AdminSettings, ProjectBilateral, ProjectMultilateral, User } from './types';
+import { Project, AdminSettings, ProjectBilateral, ProjectMultilateral, User, AuditLogEntry } from './types';
 import { DEFAULT_ADMIN_SETTINGS, INITIAL_PROJECT_DATA, INITIAL_USER_DATA, migrateProjectActivities, migrateUsers } from './data';
+import {
+  loadAuditLogs,
+  createAuditEntry,
+  appendAuditLog,
+  buildCreationDescription,
+  buildModificationDescription,
+  buildDeletionDescription,
+  getProjectLabel
+} from './auditLog';
 import Dashboard from './components/Dashboard';
 import ProjectFormBilateral from './components/ProjectFormBilateral';
 import ProjectFormMultilateral from './components/ProjectFormMultilateral';
@@ -24,6 +33,7 @@ export default function App() {
   const [settings, setSettings] = useState<AdminSettings>(DEFAULT_ADMIN_SETTINGS);
   const [users, setUsers] = useState<User[]>([]);
   const [currentUser, setCurrentUser] = useState<User | null>(null);
+  const [auditLogs, setAuditLogs] = useState<AuditLogEntry[]>([]);
   
   // Navigation active tab: 'dashboard' | 'search' | 'saisie' | 'admin'
   const [activeTab, setActiveTab] = useState<'dashboard' | 'search' | 'saisie' | 'admin'>('dashboard');
@@ -71,6 +81,8 @@ export default function App() {
       if (storedCurrentUser) {
         setCurrentUser(JSON.parse(storedCurrentUser));
       }
+
+      setAuditLogs(loadAuditLogs());
     } catch (e) {
       console.error("Erreur de chargement du localStorage, fallback aux graines.");
       setProjects(INITIAL_PROJECT_DATA);
@@ -125,20 +137,39 @@ export default function App() {
     triggerToast("⚙️ Les options administratives ont été appliquées avec succès !");
   };
 
+  const recordAudit = useCallback((partial: Omit<AuditLogEntry, 'id' | 'timestamp' | 'userId' | 'userDisplayName'>) => {
+    if (!currentUser) return;
+    const entry = createAuditEntry(partial, currentUser);
+    setAuditLogs((prev) => appendAuditLog(prev, entry));
+  }, [currentUser]);
+
   // Handler to save new or modified project
   const handleSaveProject = (savedProject: Project) => {
     let updated: Project[];
     if (editingProject) {
-      // Modify in place, keeping the same ID and createdAt date
-      updated = projects.map(p => 
-        p.id === editingProject.id 
-          ? { ...savedProject, id: editingProject.id, createdAt: editingProject.createdAt } as any
-          : p
+      const finalProject = {
+        ...savedProject,
+        id: editingProject.id,
+        createdAt: editingProject.createdAt
+      } as Project;
+      updated = projects.map(p =>
+        p.id === editingProject.id ? finalProject : p
       );
+      recordAudit({
+        actionType: 'modification',
+        projectId: finalProject.id,
+        projectLabel: getProjectLabel(finalProject),
+        description: buildModificationDescription(editingProject, finalProject)
+      });
       triggerToast(`💾 Projet mis à jour : ${savedProject.type === 'bilateral' ? (savedProject as ProjectBilateral).acronym : (savedProject as ProjectMultilateral).name} a été enregistré !`);
     } else {
-      // Create new
       updated = [savedProject, ...projects];
+      recordAudit({
+        actionType: 'creation',
+        projectId: savedProject.id,
+        projectLabel: getProjectLabel(savedProject),
+        description: buildCreationDescription(savedProject)
+      });
       triggerToast(`🎉 Projet enregistré : ${savedProject.type === 'bilateral' ? (savedProject as ProjectBilateral).acronym : (savedProject as ProjectMultilateral).name} est disponible !`);
     }
     setProjects(updated);
@@ -152,6 +183,15 @@ export default function App() {
 
   // Handler to delete project
   const handleDeleteProject = (id: string) => {
+    const projectToDelete = projects.find(p => p.id === id);
+    if (projectToDelete) {
+      recordAudit({
+        actionType: 'suppression',
+        projectId: projectToDelete.id,
+        projectLabel: getProjectLabel(projectToDelete),
+        description: buildDeletionDescription(projectToDelete)
+      });
+    }
     const updated = projects.filter(p => p.id !== id);
     setProjects(updated);
     localStorage.setItem('p_projets_list', JSON.stringify(updated));
@@ -183,6 +223,9 @@ export default function App() {
               onEditProject={handleEditProject}
               preOpenProjectId={preOpenProjectId}
               onPreOpenConsumed={handlePreOpenConsumed}
+              currentUser={currentUser}
+              auditLogs={auditLogs}
+              onRecordAudit={recordAudit}
             />
           </motion.div>
         );
@@ -353,6 +396,7 @@ export default function App() {
               users={users}
               onUpdateUsers={handleUpdateUsers}
               currentUser={currentUser}
+              auditLogs={auditLogs}
             />
           </motion.div>
         );

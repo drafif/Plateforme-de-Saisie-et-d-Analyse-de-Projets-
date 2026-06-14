@@ -4,13 +4,21 @@
  */
 
 import React, { useState, useMemo, useEffect } from 'react';
-import { Project, ProjectBilateral, ProjectMultilateral, ActivityBilateral, ActivityMultilateral } from '../types';
+import { Project, ProjectBilateral, ProjectMultilateral, ActivityBilateral, ActivityMultilateral, AuditLogEntry, User } from '../types';
 import { PREDEFINED_BENEFICIARIES, getActivityBeneficiaries, activityIntersectsPeriod, getBeneficiaryProjectChartKey, CUSTOM_BENEFICIARIES_CHART_KEY } from '../data';
+import {
+  getProjectAuditLogs,
+  getProjectLabel,
+  buildProjectPdfExportDescription,
+  buildCsvExportDescription,
+  buildMaterialsPdfExportDescription
+} from '../auditLog';
+import ProjectActivityLog from './ProjectActivityLog';
 import { 
   Building2, Globe2, Landmark, PieChart, Users, Milestone, Calendar, 
   Mail, PhoneCall, ListCollapse, Download, Search, FileSpreadsheet, 
   Trash2, Eye, Filter, ArrowUpDown, ChevronRight, X, AlertCircle, Percent, Edit2, Printer,
-  Sparkles, Database
+  Sparkles, Database, History
 } from 'lucide-react';
 import { motion, AnimatePresence } from 'motion/react';
 import { 
@@ -82,6 +90,9 @@ interface DashboardProps {
   onEditProject: (project: Project) => void;
   preOpenProjectId?: string | null;
   onPreOpenConsumed?: () => void;
+  currentUser: User;
+  auditLogs: AuditLogEntry[];
+  onRecordAudit: (partial: Omit<AuditLogEntry, 'id' | 'timestamp' | 'userId' | 'userDisplayName'>) => void;
 }
 
 export default function Dashboard({
@@ -89,22 +100,33 @@ export default function Dashboard({
   onDeleteProject,
   onEditProject,
   preOpenProjectId,
-  onPreOpenConsumed
+  onPreOpenConsumed,
+  currentUser,
+  auditLogs,
+  onRecordAudit
 }: DashboardProps) {
   // Filters & State
   const [searchTerm, setSearchTerm] = useState('');
   const [typeFilter, setTypeFilter] = useState<'all' | 'bilateral' | 'multilateral'>('all');
   const [geoFilter, setGeoFilter] = useState<string>('all'); // Continent or Governorate
   const [selectedProject, setSelectedProject] = useState<Project | null>(null);
+  const [drawerTab, setDrawerTab] = useState<'fiche' | 'historique'>('fiche');
 
   useEffect(() => {
     if (!preOpenProjectId) return;
     const project = projects.find((p) => p.id === preOpenProjectId);
     if (project) {
       setSelectedProject(project);
+      setDrawerTab('fiche');
     }
     onPreOpenConsumed?.();
   }, [preOpenProjectId, projects, onPreOpenConsumed]);
+
+  useEffect(() => {
+    if (selectedProject) {
+      setDrawerTab('fiche');
+    }
+  }, [selectedProject?.id]);
   
   // New Period/Date Filters (pour les KPI et la liste globale)
   const [periodStart, setPeriodStart] = useState<string>('');
@@ -468,6 +490,15 @@ export default function Dashboard({
     document.body.appendChild(link);
     link.click();
     document.body.removeChild(link);
+
+    filteredProjects.forEach((project) => {
+      onRecordAudit({
+        actionType: 'exportation',
+        projectId: project.id,
+        projectLabel: getProjectLabel(project),
+        description: buildCsvExportDescription(project, filteredProjects.length)
+      });
+    });
   };
 
   const formatNumber = (num: number) => {
@@ -1056,6 +1087,13 @@ export default function Dashboard({
 
     printWindow.document.write(htmlContent);
     printWindow.document.close();
+
+    onRecordAudit({
+      actionType: 'exportation',
+      projectId: project.id,
+      projectLabel: getProjectLabel(project),
+      description: buildProjectPdfExportDescription(project)
+    });
   };
 
   // Export annual/periodic materials report to PDF
@@ -1399,6 +1437,13 @@ export default function Dashboard({
 
     printWindow.document.write(htmlContent);
     printWindow.document.close();
+
+    onRecordAudit({
+      actionType: 'exportation',
+      projectId: null,
+      projectLabel: null,
+      description: buildMaterialsPdfExportDescription(periodDisplay)
+    });
   };
 
   return (
@@ -2552,7 +2597,43 @@ export default function Dashboard({
                 </div>
               </div>
 
-              {/* Body Content Drawer */}
+              {currentUser.profile === 'admin' && (
+                <div className="flex border-b border-slate-200 bg-white px-6 sticky top-[88px] z-10">
+                  <button
+                    type="button"
+                    id="drawer-tab-fiche"
+                    onClick={() => setDrawerTab('fiche')}
+                    className={`pb-3 pt-3 px-4 text-xs font-bold border-b-2 transition-colors ${
+                      drawerTab === 'fiche'
+                        ? 'border-indigo-600 text-indigo-600'
+                        : 'border-transparent text-slate-500 hover:text-slate-800'
+                    }`}
+                  >
+                    Fiche projet
+                  </button>
+                  <button
+                    type="button"
+                    id="drawer-tab-historique"
+                    onClick={() => setDrawerTab('historique')}
+                    className={`pb-3 pt-3 px-4 text-xs font-bold border-b-2 transition-colors flex items-center gap-1.5 ${
+                      drawerTab === 'historique'
+                        ? 'border-indigo-600 text-indigo-600'
+                        : 'border-transparent text-slate-500 hover:text-slate-800'
+                    }`}
+                  >
+                    <History className="h-3.5 w-3.5" />
+                    Historique / Journal d&apos;activité
+                  </button>
+                </div>
+              )}
+
+              {drawerTab === 'historique' && currentUser.profile === 'admin' ? (
+                <div className="p-6 flex-1">
+                  <ProjectActivityLog
+                    logs={getProjectAuditLogs(auditLogs, selectedProject.id)}
+                  />
+                </div>
+              ) : (
               <div className="p-6 space-y-6 flex-1 text-xs text-slate-800 leading-relaxed bg-transparent">
                 
                 {/* 1. Calendrier Section */}
@@ -2912,6 +2993,7 @@ export default function Dashboard({
                 </div>
 
               </div>
+              )}
             </motion.div>
           </div>
         )}

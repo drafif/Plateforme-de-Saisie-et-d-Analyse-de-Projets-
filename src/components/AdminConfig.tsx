@@ -4,9 +4,10 @@
  */
 
 import React, { useState } from 'react';
-import { AdminSettings, User } from '../types';
-import { Plus, Edit2, Trash2, Check, X, ShieldAlert, Settings, Users, Key, Power } from 'lucide-react';
+import { AdminSettings, User, AuditLogEntry } from '../types';
+import { Plus, Edit2, Trash2, Check, X, ShieldAlert, Settings, Users, Key, Power, ScrollText } from 'lucide-react';
 import { motion, AnimatePresence } from 'motion/react';
+import SystemAuditLog from './SystemAuditLog';
 
 interface AdminConfigProps {
   settings: AdminSettings;
@@ -14,6 +15,7 @@ interface AdminConfigProps {
   users: User[];
   onUpdateUsers: (newUsers: User[]) => void;
   currentUser: User | null;
+  auditLogs: AuditLogEntry[];
 }
 
 export default function AdminConfig({ 
@@ -21,8 +23,10 @@ export default function AdminConfig({
   onUpdateSettings,
   users,
   onUpdateUsers,
-  currentUser
+  currentUser,
+  auditLogs
 }: AdminConfigProps) {
+  const [adminTab, setAdminTab] = useState<'settings' | 'users' | 'audit'>('settings');
   // User Management states
   const [showAddUserForm, setShowAddUserForm] = useState(false);
   const [newLastName, setNewLastName] = useState('');
@@ -288,6 +292,49 @@ export default function AdminConfig({
         </div>
       </div>
 
+      <div className="flex border-b border-slate-200" id="admin-internal-tabs">
+        <button
+          type="button"
+          id="admin-tab-settings"
+          onClick={() => setAdminTab('settings')}
+          className={`flex items-center gap-2 pb-3 px-5 text-sm font-bold border-b-2 tracking-tight transition-all cursor-pointer ${
+            adminTab === 'settings'
+              ? 'border-indigo-600 text-indigo-600'
+              : 'border-transparent text-slate-500 hover:text-slate-800'
+          }`}
+        >
+          <Settings className="h-4 w-4" />
+          <span>Paramètres</span>
+        </button>
+        <button
+          type="button"
+          id="admin-tab-users"
+          onClick={() => setAdminTab('users')}
+          className={`flex items-center gap-2 pb-3 px-5 text-sm font-bold border-b-2 tracking-tight transition-all cursor-pointer ${
+            adminTab === 'users'
+              ? 'border-indigo-600 text-indigo-600'
+              : 'border-transparent text-slate-500 hover:text-slate-800'
+          }`}
+        >
+          <Users className="h-4 w-4" />
+          <span>Utilisateurs</span>
+        </button>
+        <button
+          type="button"
+          id="admin-tab-audit"
+          onClick={() => setAdminTab('audit')}
+          className={`flex items-center gap-2 pb-3 px-5 text-sm font-bold border-b-2 tracking-tight transition-all cursor-pointer ${
+            adminTab === 'audit'
+              ? 'border-indigo-600 text-indigo-600'
+              : 'border-transparent text-slate-500 hover:text-slate-800'
+          }`}
+        >
+          <ScrollText className="h-4 w-4" />
+          <span>Audit Log Système</span>
+        </button>
+      </div>
+
+      {adminTab === 'settings' && (
       <div className="grid grid-cols-1 md:grid-cols-2 gap-8" id="admin-config-grids">
         
         {/* --- SECTION 1 : PROJETS BILATERAUX --- */}
@@ -719,8 +766,10 @@ export default function AdminConfig({
         </div>
 
       </div>
+      )}
 
-      {/* --- SECTION 3 : GESTION DES UTILISATEURS --- */}
+      {adminTab === 'users' && (
+      <>
       <div className="bg-white rounded-xl border border-slate-200 shadow-sm overflow-hidden" id="admin-users-card">
         <div className="p-5 border-b border-slate-100 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
           <div className="space-y-1">
@@ -1109,6 +1158,13 @@ export default function AdminConfig({
             </form>
           </div>
         </div>
+      )}
+
+      </>
+      )}
+
+      {adminTab === 'audit' && (
+        <SystemAuditLog auditLogs={auditLogs} />
       )}
 
     </div>
