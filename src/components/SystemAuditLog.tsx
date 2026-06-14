@@ -6,10 +6,11 @@
 import React, { useMemo, useState } from 'react';
 import { AuditActionType, AuditLogEntry } from '../types';
 import { formatAuditTimestamp, getAllAuditLogs, getAuditActionLabel } from '../auditLog';
-import { ScrollText, Search, ChevronLeft, ChevronRight } from 'lucide-react';
+import { ScrollText, Search, ChevronLeft, ChevronRight, RefreshCw } from 'lucide-react';
 
 interface SystemAuditLogProps {
   auditLogs: AuditLogEntry[];
+  onRefreshAuditLogs: () => void;
 }
 
 const PAGE_SIZE = 25;
@@ -37,7 +38,7 @@ function getActionBadgeClasses(actionType: AuditActionType): string {
   }
 }
 
-export default function SystemAuditLog({ auditLogs }: SystemAuditLogProps) {
+export default function SystemAuditLog({ auditLogs, onRefreshAuditLogs }: SystemAuditLogProps) {
   const [searchTerm, setSearchTerm] = useState('');
   const [actionFilter, setActionFilter] = useState<'all' | AuditActionType>('all');
   const [dateFrom, setDateFrom] = useState('');
@@ -105,8 +106,18 @@ export default function SystemAuditLog({ auditLogs }: SystemAuditLogProps) {
             </p>
           </div>
         </div>
-        <div className="text-xs text-slate-300 bg-slate-800 px-3 py-1.5 rounded-lg border border-slate-700">
-          {filteredLogs.length} entrée{filteredLogs.length !== 1 ? 's' : ''}
+        <div className="flex items-center gap-3">
+          <div className="text-xs text-slate-300 bg-slate-800 px-3 py-1.5 rounded-lg border border-slate-700">
+            {filteredLogs.length} entrée{filteredLogs.length !== 1 ? 's' : ''}
+          </div>
+          <button
+            type="button"
+            onClick={onRefreshAuditLogs}
+            className="p-1.5 bg-slate-800 hover:bg-slate-700 text-slate-300 hover:text-white border border-slate-700 rounded-lg transition-colors"
+            title="Rafraîchir les logs"
+          >
+            <RefreshCw className="h-4 w-4" />
+          </button>
         </div>
       </div>
 
@@ -188,13 +199,8 @@ export default function SystemAuditLog({ auditLogs }: SystemAuditLogProps) {
                       </span>
                     </td>
                     <td className="py-3 px-4 text-slate-700 whitespace-nowrap">
-                      {log.projectId ? (
-                        <span>
-                          <span className="font-mono text-[10px] text-indigo-700">{log.projectId}</span>
-                          {log.projectLabel && (
-                            <span className="block text-slate-500">{log.projectLabel}</span>
-                          )}
-                        </span>
+                      {log.projectLabel ? (
+                        <span className="font-semibold text-slate-800">{log.projectLabel}</span>
                       ) : (
                         <span className="text-slate-400">—</span>
                       )}

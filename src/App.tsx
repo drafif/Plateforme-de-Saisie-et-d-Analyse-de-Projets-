@@ -8,8 +8,8 @@ import { Project, AdminSettings, ProjectBilateral, ProjectMultilateral, User, Au
 import { DEFAULT_ADMIN_SETTINGS, INITIAL_PROJECT_DATA, INITIAL_USER_DATA, migrateProjectActivities, migrateUsers } from './data';
 import {
   loadAuditLogs,
+  saveAuditLogs,
   createAuditEntry,
-  appendAuditLog,
   buildCreationDescription,
   buildModificationDescription,
   buildDeletionDescription,
@@ -101,10 +101,30 @@ export default function App() {
     }, 4500);
   };
 
+  const refreshAuditLogs = useCallback(() => {
+    setAuditLogs(loadAuditLogs());
+  }, []);
+
+  // Recharger les logs à la connexion et à l'ouverture du panneau admin (même principe que les projets)
+  useEffect(() => {
+    if (activeTab === 'admin' && currentUser?.profile === 'admin') {
+      refreshAuditLogs();
+    }
+  }, [activeTab, currentUser?.profile, refreshAuditLogs]);
+
   // Handler for login success
   const handleLoginSuccess = (user: User) => {
     setCurrentUser(user);
     localStorage.setItem('p_current_user', JSON.stringify(user));
+    setAuditLogs(loadAuditLogs());
+    try {
+      const storedProjects = localStorage.getItem('p_projets_list');
+      if (storedProjects) {
+        setProjects(migrateProjectActivities(JSON.parse(storedProjects)));
+      }
+    } catch {
+      /* conserver l'état projets actuel */
+    }
     triggerToast(`👋 Bienvenue, ${user.firstName} ${user.lastName} !`);
   };
 
@@ -140,7 +160,10 @@ export default function App() {
   const recordAudit = useCallback((partial: Omit<AuditLogEntry, 'id' | 'timestamp' | 'userId' | 'userDisplayName'>) => {
     if (!currentUser) return;
     const entry = createAuditEntry(partial, currentUser);
-    setAuditLogs((prev) => appendAuditLog(prev, entry));
+    const current = loadAuditLogs();
+    const updated = [entry, ...current];
+    saveAuditLogs(updated);
+    setAuditLogs(updated);
   }, [currentUser]);
 
   // Handler to save new or modified project
@@ -397,6 +420,7 @@ export default function App() {
               onUpdateUsers={handleUpdateUsers}
               currentUser={currentUser}
               auditLogs={auditLogs}
+              onRefreshAuditLogs={refreshAuditLogs}
             />
           </motion.div>
         );
@@ -487,11 +511,9 @@ export default function App() {
         )}
       </AnimatePresence>
 
-      {/* 3. APPLET MAIN WRAPPER CONTAINER */}
-      <main className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8 space-y-6">
-        
-        {/* Nav tabs selection buttons */}
-        <div className="flex border-b border-slate-200/80" id="main-navigation-tabs">
+      {/* Nav tabs — sticky below header */}
+      <div className="sticky top-[73px] z-30 bg-slate-50 border-b border-slate-200/80 shadow-sm">
+        <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 flex border-b border-slate-200/80" id="main-navigation-tabs">
           <button
             id="tab-btn-dashboard"
             onClick={() => {
@@ -568,14 +590,15 @@ export default function App() {
             </button>
           )}
         </div>
+      </div>
 
-        {/* Dynamic subview rendering area */}
+      {/* 3. APPLET MAIN WRAPPER CONTAINER */}
+      <main className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8">
         <div className="min-h-96" id="applet-subview-panel">
           <AnimatePresence mode="wait">
             {renderSubView()}
           </AnimatePresence>
         </div>
-
       </main>
 
       {/* 4. FOOTER */}

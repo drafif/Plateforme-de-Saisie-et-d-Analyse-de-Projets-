@@ -16,6 +16,7 @@ interface AdminConfigProps {
   onUpdateUsers: (newUsers: User[]) => void;
   currentUser: User | null;
   auditLogs: AuditLogEntry[];
+  onRefreshAuditLogs: () => void;
 }
 
 export default function AdminConfig({ 
@@ -24,7 +25,8 @@ export default function AdminConfig({
   users,
   onUpdateUsers,
   currentUser,
-  auditLogs
+  auditLogs,
+  onRefreshAuditLogs
 }: AdminConfigProps) {
   const [adminTab, setAdminTab] = useState<'settings' | 'users' | 'audit'>('settings');
   // User Management states
@@ -322,7 +324,10 @@ export default function AdminConfig({
         <button
           type="button"
           id="admin-tab-audit"
-          onClick={() => setAdminTab('audit')}
+          onClick={() => {
+            setAdminTab('audit');
+            onRefreshAuditLogs();
+          }}
           className={`flex items-center gap-2 pb-3 px-5 text-sm font-bold border-b-2 tracking-tight transition-all cursor-pointer ${
             adminTab === 'audit'
               ? 'border-indigo-600 text-indigo-600'
@@ -1164,7 +1169,7 @@ export default function AdminConfig({
       )}
 
       {adminTab === 'audit' && (
-        <SystemAuditLog auditLogs={auditLogs} />
+        <SystemAuditLog auditLogs={auditLogs} onRefreshAuditLogs={onRefreshAuditLogs} />
       )}
 
     </div>

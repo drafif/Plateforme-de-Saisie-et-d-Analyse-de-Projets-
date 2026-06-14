@@ -114,21 +114,16 @@ export default function ProjectFormMultilateral({ settings, projectToEdit, onSav
     }
   }, [startDate, endDate]);
 
-  // Handle cascading Tunisia filters
-  useEffect(() => {
-    if (projectToEdit && governorate === projectToEdit.governorate) {
-      return;
-    }
+  const handleGovernorateChange = (value: string) => {
+    setGovernorate(value);
     setDelegation('');
     setMunicipality('');
-  }, [governorate]);
+  };
 
-  useEffect(() => {
-    if (projectToEdit && delegation === projectToEdit.delegation) {
-      return;
-    }
+  const handleDelegationChange = (value: string) => {
+    setDelegation(value);
     setMunicipality('');
-  }, [delegation]);
+  };
 
   // Handlers for Target Groups
   const handleToggleTargetGroup = (group: string) => {
@@ -488,7 +483,7 @@ export default function ProjectFormMultilateral({ settings, projectToEdit, onSav
               <select
                 id="gov"
                 value={governorate}
-                onChange={(e) => setGovernorate(e.target.value)}
+                onChange={(e) => handleGovernorateChange(e.target.value)}
                 className={`w-full text-xs bg-white border rounded-lg p-2 focus:outline-none ${
                   errors.governorate ? 'border-red-400 focus:ring-1 focus:ring-red-100' : 'border-slate-300 focus:border-indigo-500'
                 }`}
@@ -510,7 +505,7 @@ export default function ProjectFormMultilateral({ settings, projectToEdit, onSav
                 id="deleg"
                 value={delegation}
                 disabled={!governorate}
-                onChange={(e) => setDelegation(e.target.value)}
+                onChange={(e) => handleDelegationChange(e.target.value)}
                 className={`w-full text-xs bg-white border rounded-lg p-2 focus:outline-none ${
                   !governorate ? 'bg-slate-100 text-slate-400' : ''
                 } ${
@@ -1240,7 +1235,7 @@ export default function ProjectFormMultilateral({ settings, projectToEdit, onSav
         <button
           id="btn-submit-mul-form"
           type="submit"
-          className="text-sm font-semibold px-5 py-2.5 bg-indigo-650 hover:bg-indigo-700 text-white rounded-lg shadow-sm hover:shadow transition-all flex items-center gap-1.5 cursor-pointer"
+          className="text-sm font-semibold px-5 py-2.5 bg-indigo-600 hover:bg-indigo-700 text-white rounded-lg shadow-sm hover:shadow transition-all flex items-center gap-1.5 cursor-pointer"
         >
           <CheckCircle className="h-4 w-4" />
           <span>{projectToEdit ? "Mettre à jour le Projet" : "Enregistrer le Projet Multilatéral"}</span>

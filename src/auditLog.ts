@@ -212,7 +212,7 @@ export function describeProjectChanges(before: Project, after: Project): string 
 export function buildCreationDescription(project: Project): string {
   const label = getProjectLabel(project);
   const typeLabel = project.type === 'bilateral' ? 'bilatéral' : 'multilatéral';
-  return `Création du projet ${typeLabel} « ${label} » (${project.id}).`;
+  return `Création du projet ${typeLabel} « ${label} ».`;
 }
 
 export function buildModificationDescription(before: Project, after: Project): string {
@@ -223,7 +223,7 @@ export function buildModificationDescription(before: Project, after: Project): s
 
 export function buildDeletionDescription(project: Project): string {
   const label = getProjectLabel(project);
-  return `Suppression définitive du projet « ${label} » (${project.id}).`;
+  return `Suppression définitive du projet « ${label} ».`;
 }
 
 export function buildProjectPdfExportDescription(project: Project): string {

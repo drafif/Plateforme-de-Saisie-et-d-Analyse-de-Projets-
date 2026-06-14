@@ -127,6 +127,11 @@ export default function Dashboard({
       setDrawerTab('fiche');
     }
   }, [selectedProject?.id]);
+
+  const selectedProjectAuditLogs = useMemo(() => {
+    if (!selectedProject) return [];
+    return getProjectAuditLogs(auditLogs, selectedProject.id);
+  }, [auditLogs, selectedProject?.id, drawerTab]);
   
   // New Period/Date Filters (pour les KPI et la liste globale)
   const [periodStart, setPeriodStart] = useState<string>('');
@@ -2630,7 +2635,7 @@ export default function Dashboard({
               {drawerTab === 'historique' && currentUser.profile === 'admin' ? (
                 <div className="p-6 flex-1">
                   <ProjectActivityLog
-                    logs={getProjectAuditLogs(auditLogs, selectedProject.id)}
+                    logs={selectedProjectAuditLogs}
                   />
                 </div>
               ) : (
