@@ -1,0 +1,6 @@
+{
+  "name": "Plateforme de Saisie et d'Analyse de Projets",
+  "description": "Application de saisie manuelle, d’analyse et de reporting pour les projets bilatéraux et multilatéraux, avec gestion administrative pour les administrateurs.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

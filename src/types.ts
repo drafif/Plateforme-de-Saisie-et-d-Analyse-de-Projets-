@@ -1,0 +1,117 @@
+/**
+ * @license
+ * SPDX-License-Identifier: Apache-2.0
+ */
+
+export interface ActivityBeneficiary {
+  label: string;
+  count: number;
+}
+
+export interface ActivityBilateral {
+  id: string; // unique ID
+  index: number; // auto-incremented reference
+  label: string;
+  status: 'planifiée' | 'réalisée';
+  beneficiaries: ActivityBeneficiary[];
+  result: string;
+  startDate: string;
+  endDate: string;
+}
+
+export interface ActivityMultilateral {
+  id: string;
+  index: number; // auto-incremented reference
+  label: string;
+  status: 'planifiée' | 'réalisée';
+  beneficiaries: ActivityBeneficiary[];
+  result: string;
+  startDate: string; // Period start
+  endDate: string; // Period end
+}
+
+export interface ProjectBilateral {
+  id: string;
+  type: 'bilateral';
+  name: string; // Mandatory project name
+  acronym: string;
+  description?: string;
+  projectType: string; // admin selectable
+  continent: string;
+  country: string;
+  startDate: string;
+  endDate: string;
+  durationString: string; // Precalculated display duration
+  tunisianPartner: string;
+  foreignPartner: string;
+  domains: string[]; // admin multiple choice
+  budgetTND?: number;
+  budgetDevise?: number;
+  budgetCurrencySymbol?: string; // e.g. EUR, USD, etc.
+  activities: ActivityBilateral[];
+  materials: Material[];
+  createdAt: string;
+}
+
+export interface ProjectMultilateral {
+  id: string;
+  type: 'multilateral';
+  name: string;
+  acronym?: string;
+  programName?: string;
+  localizationType: 'national' | 'local';
+  governorate?: string; // Tunisian governorate (if local)
+  delegation?: string; // Tunisian delegation (if local)
+  municipality?: string; // Tunisian municipality (if local)
+  implementationPartner: string;
+  financialPartner: string;
+  budgetTND: number;
+  budgetDevise?: number;
+  budgetCurrencySymbol?: string; // e.g. EUR, USD, etc.
+  projectManager: string;
+  contactName: string;
+  responsibleDepartment: string;
+  email: string;
+  projectType: string; // admin selectable
+  targetGroups: string[]; // admin multiple choice
+  startDate: string;
+  endDate: string;
+  durationString: string; // Precalculated display duration
+  summary: string; // Mandatory resume
+  objective: string; // Mandatory objectifs
+  results: string[]; // List of results (result 1, result 2, result 3...)
+  activities: ActivityMultilateral[];
+  completionPercentage: number; // Expressed in %
+  materials: Material[];
+  createdAt: string;
+}
+
+export type Project = ProjectBilateral | ProjectMultilateral;
+
+export interface AdminSettings {
+  bilateralTypes: string[];
+  bilateralDomains: string[];
+  multilateralTypes: string[];
+  multilateralTargetGroups: string[];
+}
+
+export interface User {
+  id: string;
+  lastName: string;       // nom
+  firstName: string;      // prénom
+  position: string;       // poste occupé actuellement
+  profile: 'admin' | 'user'; // profil
+  email: string;          // mail et login
+  password: string;       // mot de passe
+  active: boolean;        // compte activé ou désactivé
+}
+
+export interface Material {
+  id: string;
+  reference: string;
+  label: string;
+  quantity: number;
+  price: number; // Prix unitaire
+}
+
+
