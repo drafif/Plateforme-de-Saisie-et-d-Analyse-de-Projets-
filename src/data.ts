@@ -297,6 +297,19 @@ export const TUNISIAN_GOVERNORATES: Record<string, GovernorateData> = {
   }
 };
 
+export function getDelegationsForGovernorate(governorate: string): string[] {
+  const data = TUNISIAN_GOVERNORATES[governorate];
+  if (!data) return [];
+  return Object.keys(data.delegations).sort((a, b) => a.localeCompare(b, 'fr'));
+}
+
+export function getAllTunisianMunicipalities(): string[] {
+  const all = Object.values(TUNISIAN_GOVERNORATES).flatMap((gov) =>
+    Object.values(gov.delegations).flat()
+  );
+  return [...new Set(all)].sort((a, b) => a.localeCompare(b, 'fr'));
+}
+
 // Default setup settings for Administrator
 export const DEFAULT_ADMIN_SETTINGS: AdminSettings = {
   bilateralTypes: [

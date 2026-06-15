@@ -5,9 +5,10 @@
 
 import React, { useState, useEffect } from 'react';
 import { ProjectMultilateral, ActivityMultilateral, AdminSettings, Material, ActivityBeneficiary } from '../types';
-import { TUNISIAN_GOVERNORATES, calculateDuration, getActivityBeneficiaries, countTotalActivityBeneficiaries, isActivityWithinProjectPeriod, ACTIVITY_OUTSIDE_PROJECT_PERIOD_MESSAGE } from '../data';
+import { TUNISIAN_GOVERNORATES, calculateDuration, getActivityBeneficiaries, countTotalActivityBeneficiaries, isActivityWithinProjectPeriod, ACTIVITY_OUTSIDE_PROJECT_PERIOD_MESSAGE, getDelegationsForGovernorate, getAllTunisianMunicipalities } from '../data';
 import ActivityBeneficiariesModal from './ActivityBeneficiariesModal';
 import SelectableEntityWithQuickCreate from './SelectableEntityWithQuickCreate';
+import SearchableSelect from './SearchableSelect';
 import { Calendar, Plus, Trash2, ClipboardCheck, Info, CheckCircle, Percent } from 'lucide-react';
 
 interface ProjectFormMultilateralProps {
@@ -132,7 +133,6 @@ export default function ProjectFormMultilateral({
 
   const handleDelegationChange = (value: string) => {
     setDelegation(value);
-    setMunicipality('');
   };
 
   // Handlers for Target Groups
@@ -366,11 +366,9 @@ export default function ProjectFormMultilateral({
     onSave(project);
   };
 
-  // Delegation & Municipality options dropdowns
-  const delegationOptions = governorate ? Object.keys(TUNISIAN_GOVERNORATES[governorate].delegations) : [];
-  const municipalityOptions = (governorate && delegation)
-    ? TUNISIAN_GOVERNORATES[governorate].delegations[delegation]
-    : [];
+  const governorateOptions = Object.keys(TUNISIAN_GOVERNORATES).sort((a, b) => a.localeCompare(b, 'fr'));
+  const delegationOptions = governorate ? getDelegationsForGovernorate(governorate) : [];
+  const municipalityOptions = governorate ? getAllTunisianMunicipalities() : [];
 
   return (
     <form onSubmit={handleSubmit} id="multilateral-form" className="space-y-8 bg-white p-6 md:p-8 rounded-xl border border-slate-200 shadow-xs">
@@ -494,74 +492,39 @@ export default function ProjectFormMultilateral({
         {/* Formulaires d'impact local (Governorat cascading filter list) */}
         {localizationType === 'local' && (
           <div className="grid grid-cols-1 md:grid-cols-3 gap-6 p-4 bg-slate-50 rounded-xl border border-slate-150" id="tunisia-local-selectors">
-            {/* Gouvernorat */}
-            <div className="space-y-1.5">
-              <label htmlFor="gov" className="block text-xs font-semibold text-slate-700 uppercase">
-                Gouvernorat de Tunisie <span className="text-red-500">*</span>
-              </label>
-              <select
-                id="gov"
-                value={governorate}
-                onChange={(e) => handleGovernorateChange(e.target.value)}
-                className={`w-full text-xs bg-white border rounded-lg p-2 focus:outline-none ${
-                  errors.governorate ? 'border-red-400 focus:ring-1 focus:ring-red-100' : 'border-slate-300 focus:border-indigo-500'
-                }`}
-              >
-                <option value="">-- Choisir --</option>
-                {Object.keys(TUNISIAN_GOVERNORATES).map((g) => (
-                  <option key={`gov-${g}`} value={g}>{g}</option>
-                ))}
-              </select>
-              {errors.governorate && <p className="text-[10px] text-red-600">{errors.governorate}</p>}
-            </div>
+            <SearchableSelect
+              id="gov"
+              label={<>Gouvernorat de Tunisie <span className="text-red-500">*</span></>}
+              value={governorate}
+              onChange={handleGovernorateChange}
+              options={governorateOptions}
+              error={errors.governorate}
+              placeholder="Rechercher un gouvernorat..."
+            />
 
-            {/* Délégation */}
-            <div className="space-y-1.5">
-              <label htmlFor="deleg" className="block text-xs font-semibold text-slate-700 uppercase">
-                Délégation <span className="text-red-500">*</span>
-              </label>
-              <select
-                id="deleg"
-                value={delegation}
-                disabled={!governorate}
-                onChange={(e) => handleDelegationChange(e.target.value)}
-                className={`w-full text-xs bg-white border rounded-lg p-2 focus:outline-none ${
-                  !governorate ? 'bg-slate-100 text-slate-400' : ''
-                } ${
-                  errors.delegation ? 'border-red-400 focus:ring-1 focus:ring-red-100' : 'border-slate-300 focus:border-indigo-500'
-                }`}
-              >
-                <option value="">{!governorate ? '-- Filtré --' : '-- Choisir --'}</option>
-                {delegationOptions.map((d) => (
-                  <option key={`deleg-${d}`} value={d}>{d}</option>
-                ))}
-              </select>
-              {errors.delegation && <p className="text-[10px] text-red-600">{errors.delegation}</p>}
-            </div>
+            <SearchableSelect
+              id="deleg"
+              label={<>Délégation <span className="text-red-500">*</span></>}
+              value={delegation}
+              onChange={handleDelegationChange}
+              options={delegationOptions}
+              disabled={!governorate}
+              error={errors.delegation}
+              placeholder="Rechercher une délégation..."
+              disabledPlaceholder="-- Choisir d'abord le gouvernorat --"
+            />
 
-            {/* Municipalité */}
-            <div className="space-y-1.5">
-              <label htmlFor="muni" className="block text-xs font-semibold text-slate-700 uppercase">
-                Municipalité associée <span className="text-red-500">*</span>
-              </label>
-              <select
-                id="muni"
-                value={municipality}
-                disabled={!delegation}
-                onChange={(e) => setMunicipality(e.target.value)}
-                className={`w-full text-xs bg-white border rounded-lg p-2 focus:outline-none ${
-                  !delegation ? 'bg-slate-100 text-slate-400' : ''
-                } ${
-                  errors.municipality ? 'border-red-400 focus:ring-1 focus:ring-red-100' : 'border-slate-300 focus:border-indigo-500'
-                }`}
-              >
-                <option value="">{!delegation ? '-- Filtré --' : '-- Choisir --'}</option>
-                {municipalityOptions.map((m) => (
-                  <option key={`muni-${m}`} value={m}>{m}</option>
-                ))}
-              </select>
-              {errors.municipality && <p className="text-[10px] text-red-600">{errors.municipality}</p>}
-            </div>
+            <SearchableSelect
+              id="muni"
+              label={<>Municipalité associée <span className="text-red-500">*</span></>}
+              value={municipality}
+              onChange={setMunicipality}
+              options={municipalityOptions}
+              disabled={!governorate}
+              error={errors.municipality}
+              placeholder="Rechercher une municipalité..."
+              disabledPlaceholder="-- Choisir d'abord le gouvernorat --"
+            />
           </div>
         )}
       </div>
