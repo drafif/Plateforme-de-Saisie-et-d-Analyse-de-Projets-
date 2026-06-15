@@ -4,6 +4,7 @@
  */
 
 import React, { useState } from 'react';
+import { addReferentialValue } from '../referentialUtils';
 import { AdminSettings, User, AuditLogEntry } from '../types';
 import { Plus, Edit2, Trash2, Check, X, ShieldAlert, Settings, Users, Key, Power, ScrollText } from 'lucide-react';
 import { motion, AnimatePresence } from 'motion/react';
@@ -216,17 +217,12 @@ export default function AdminConfig({
 
   // Generic helpers to modify arrays in Settings
   const addValue = (key: keyof AdminSettings, value: string, resetFn: () => void) => {
-    const trimmed = value.trim();
-    if (!trimmed) return;
-    if (settings[key].includes(trimmed)) {
-      alert('Cette valeur existe déjà dans la liste.');
+    const result = addReferentialValue(settings, key, value);
+    if (!result.success) {
+      alert(result.error);
       return;
     }
-    const updated = {
-      ...settings,
-      [key]: [...settings[key], trimmed]
-    };
-    onUpdateSettings(updated);
+    onUpdateSettings(result.settings);
     resetFn();
   };
 

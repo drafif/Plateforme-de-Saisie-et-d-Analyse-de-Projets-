@@ -6,6 +6,7 @@
 import React, { useState, useMemo, useEffect } from 'react';
 import { Project, ProjectBilateral, ProjectMultilateral, ActivityBilateral, ActivityMultilateral, AuditLogEntry, User } from '../types';
 import { PREDEFINED_BENEFICIARIES, getActivityBeneficiaries, activityIntersectsPeriod, getBeneficiaryProjectChartKey, CUSTOM_BENEFICIARIES_CHART_KEY } from '../data';
+import { generateAvailableYears, yearToPeriodStart, yearToPeriodEnd } from '../generateAvailableYears';
 import {
   getProjectAuditLogs,
   getProjectLabel,
@@ -134,8 +135,37 @@ export default function Dashboard({
   }, [auditLogs, selectedProject?.id, drawerTab]);
   
   // New Period/Date Filters (pour les KPI et la liste globale)
-  const [periodStart, setPeriodStart] = useState<string>('');
-  const [periodEnd, setPeriodEnd] = useState<string>('');
+  const [periodStartYear, setPeriodStartYear] = useState<number | ''>('');
+  const [periodEndYear, setPeriodEndYear] = useState<number | ''>('');
+
+  const availableYears = useMemo(() => generateAvailableYears(projects), [projects]);
+
+  const periodStart = yearToPeriodStart(periodStartYear);
+  const periodEnd = yearToPeriodEnd(periodEndYear);
+
+  const endYearOptions = useMemo(() => {
+    if (periodStartYear === '') return availableYears;
+    return availableYears.filter((y) => y >= periodStartYear);
+  }, [availableYears, periodStartYear]);
+
+  const handlePeriodStartYearChange = (value: string) => {
+    const year = value === '' ? '' : Number(value);
+    setPeriodStartYear(year);
+    if (year !== '' && periodEndYear !== '' && periodEndYear < year) {
+      setPeriodEndYear(year);
+    }
+  };
+
+  const handlePeriodEndYearChange = (value: string) => {
+    const year = value === '' ? '' : Number(value);
+    if (year !== '' && periodStartYear !== '' && year < periodStartYear) {
+      return;
+    }
+    setPeriodEndYear(year);
+  };
+
+  const isPresetActive = (startYear: number | '', endYear: number | '') =>
+    periodStartYear === startYear && periodEndYear === endYear;
 
   // Expanded Advanced filtering options
   const [showAdvanced, setShowAdvanced] = useState(false);
@@ -1109,11 +1139,11 @@ export default function Dashboard({
       return;
     }
 
-    const startStr = periodStart ? new Date(periodStart).toLocaleDateString('fr-FR') : 'Début';
-    const endStr = periodEnd ? new Date(periodEnd).toLocaleDateString('fr-FR') : 'Fin';
-    const periodDisplay = (!periodStart && !periodEnd) 
-      ? "Toutes les données cataloguées" 
-      : `Période du ${startStr} au ${endStr}`;
+    const periodDisplay = (!periodStartYear && !periodEndYear)
+      ? 'Toutes les données cataloguées'
+      : periodStartYear === periodEndYear && periodStartYear !== ''
+        ? `Année ${periodStartYear}`
+        : `Période de ${periodStartYear || '…'} à ${periodEndYear || '…'}`;
 
     const statsObj = materialsStats;
     
@@ -1471,83 +1501,72 @@ export default function Dashboard({
             <button
               id="preset-all-time"
               type="button"
-              onClick={() => { setPeriodStart(''); setPeriodEnd(''); }}
+              onClick={() => { setPeriodStartYear(''); setPeriodEndYear(''); }}
               className={`px-3 py-1 text-[10px] font-bold rounded-md border cursor-pointer transition-all ${
-                !periodStart && !periodEnd
+                isPresetActive('', '')
                   ? 'bg-indigo-600 text-white border-indigo-600 shadow-xs'
                   : 'bg-slate-50 hover:bg-slate-100 text-slate-600 border-slate-200'
               }`}
             >
               Tout le catalogue
             </button>
-            <button
-              id="preset-2025"
-              type="button"
-              onClick={() => { setPeriodStart('2025-01-01'); setPeriodEnd('2025-12-31'); }}
-              className={`px-3 py-1 text-[10px] font-bold rounded-md border cursor-pointer transition-all ${
-                periodStart === '2025-01-01' && periodEnd === '2025-12-31'
-                  ? 'bg-indigo-600 text-white border-indigo-600 shadow-xs'
-                  : 'bg-slate-50 hover:bg-slate-100 text-slate-600 border-slate-200'
-              }`}
-            >
-              Année 2025
-            </button>
-            <button
-              id="preset-2026"
-              type="button"
-              onClick={() => { setPeriodStart('2026-01-01'); setPeriodEnd('2026-12-31'); }}
-              className={`px-3 py-1 text-[10px] font-bold rounded-md border cursor-pointer transition-all ${
-                periodStart === '2026-01-01' && periodEnd === '2026-12-31'
-                  ? 'bg-indigo-600 text-white border-indigo-600 shadow-xs'
-                  : 'bg-slate-50 hover:bg-slate-100 text-slate-600 border-slate-200'
-              }`}
-            >
-              Année 2026
-            </button>
-            <button
-              id="preset-2027"
-              type="button"
-              onClick={() => { setPeriodStart('2027-01-01'); setPeriodEnd('2027-12-31'); }}
-              className={`px-3 py-1 text-[10px] font-bold rounded-md border cursor-pointer transition-all ${
-                periodStart === '2027-01-01' && periodEnd === '2027-12-31'
-                  ? 'bg-indigo-600 text-white border-indigo-600 shadow-xs'
-                  : 'bg-slate-50 hover:bg-slate-100 text-slate-600 border-slate-200'
-              }`}
-            >
-              Année 2027
-            </button>
+            {availableYears.map((year) => (
+              <button
+                key={`preset-${year}`}
+                id={`preset-${year}`}
+                type="button"
+                onClick={() => { setPeriodStartYear(year); setPeriodEndYear(year); }}
+                className={`px-3 py-1 text-[10px] font-bold rounded-md border cursor-pointer transition-all ${
+                  isPresetActive(year, year)
+                    ? 'bg-indigo-600 text-white border-indigo-600 shadow-xs'
+                    : 'bg-slate-50 hover:bg-slate-100 text-slate-600 border-slate-200'
+                }`}
+              >
+                Année {year}
+              </button>
+            ))}
           </div>
         </div>
 
         <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4 items-end">
-          {/* Start Date */}
+          {/* Année de début */}
           <div className="space-y-1.5">
-            <span className="block text-xs font-semibold text-slate-700">Date Début de Période <span className="text-slate-400 font-normal">(Inclusif)</span></span>
+            <span className="block text-xs font-semibold text-slate-700">Année de début</span>
             <div className="relative">
-              <input
-                id="period-start-picker"
-                type="date"
-                value={periodStart}
-                onChange={(e) => setPeriodStart(e.target.value)}
-                onClick={(e) => (e.target as HTMLInputElement).showPicker?.()}
-                className="w-full text-xs bg-slate-50 border border-slate-200 rounded-lg pl-3.5 pr-10 py-2 focus:outline-none focus:ring-2 focus:ring-indigo-100 focus:border-indigo-500 focus:bg-white transition-all"
-              />
+              <select
+                id="period-start-year"
+                value={periodStartYear === '' ? '' : String(periodStartYear)}
+                onChange={(e) => handlePeriodStartYearChange(e.target.value)}
+                className="w-full text-xs bg-slate-50 border border-slate-200 rounded-lg pl-3.5 pr-10 py-2 focus:outline-none focus:ring-2 focus:ring-indigo-100 focus:border-indigo-500 focus:bg-white transition-all appearance-none cursor-pointer"
+              >
+                <option value="">-- Toutes les années --</option>
+                {availableYears.map((year) => (
+                  <option key={`start-${year}`} value={year}>
+                    {year}
+                  </option>
+                ))}
+              </select>
               <Calendar className="absolute right-3.5 top-2.5 h-4 w-4 text-slate-400 pointer-events-none" />
             </div>
           </div>
 
-          {/* End Date */}
+          {/* Année de fin */}
           <div className="space-y-1.5">
-            <span className="block text-xs font-semibold text-slate-700">Date Fin de Période <span className="text-slate-400 font-normal">(Inclusif)</span></span>
+            <span className="block text-xs font-semibold text-slate-700">Année de fin</span>
             <div className="relative">
-              <input
-                id="period-end-picker"
-                type="date"
-                value={periodEnd}
-                onChange={(e) => setPeriodEnd(e.target.value)}
-                onClick={(e) => (e.target as HTMLInputElement).showPicker?.()}
-                className="w-full text-xs bg-slate-50 border border-slate-200 rounded-lg pl-3.5 pr-10 py-2 focus:outline-none focus:ring-2 focus:ring-indigo-100 focus:border-indigo-500 focus:bg-white transition-all"
-              />
+              <select
+                id="period-end-year"
+                value={periodEndYear === '' ? '' : String(periodEndYear)}
+                onChange={(e) => handlePeriodEndYearChange(e.target.value)}
+                className="w-full text-xs bg-slate-50 border border-slate-200 rounded-lg pl-3.5 pr-10 py-2 focus:outline-none focus:ring-2 focus:ring-indigo-100 focus:border-indigo-500 focus:bg-white transition-all appearance-none cursor-pointer"
+              >
+                <option value="">-- Toutes les années --</option>
+                {endYearOptions.map((year) => (
+                  <option key={`end-${year}`} value={year}>
+                    {year}
+                  </option>
+                ))}
+              </select>
               <Calendar className="absolute right-3.5 top-2.5 h-4 w-4 text-slate-400 pointer-events-none" />
             </div>
           </div>

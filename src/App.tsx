@@ -151,10 +151,12 @@ export default function App() {
   };
 
   // Handler to update administrator options
-  const handleUpdateSettings = (newSettings: AdminSettings) => {
+  const handleUpdateSettings = (newSettings: AdminSettings, options?: { silent?: boolean }) => {
     setSettings(newSettings);
     localStorage.setItem('p_admin_settings', JSON.stringify(newSettings));
-    triggerToast("⚙️ Les options administratives ont été appliquées avec succès !");
+    if (!options?.silent) {
+      triggerToast("⚙️ Les options administratives ont été appliquées avec succès !");
+    }
   };
 
   const recordAudit = useCallback((partial: Omit<AuditLogEntry, 'id' | 'timestamp' | 'userId' | 'userDisplayName'>) => {
@@ -286,6 +288,8 @@ export default function App() {
                 settings={settings} 
                 projectToEdit={editingProject as ProjectBilateral}
                 onSave={handleSaveProject} 
+                onUpdateSettings={handleUpdateSettings}
+                canManageReferentials={currentUser.profile === 'admin'}
                 onCancel={() => {
                   setSaisieType('selection');
                   setEditingProject(null);
@@ -306,6 +310,8 @@ export default function App() {
                 settings={settings} 
                 projectToEdit={editingProject as ProjectMultilateral}
                 onSave={handleSaveProject} 
+                onUpdateSettings={handleUpdateSettings}
+                canManageReferentials={currentUser.profile === 'admin'}
                 onCancel={() => {
                   setSaisieType('selection');
                   setEditingProject(null);
@@ -438,9 +444,10 @@ export default function App() {
   return (
     <div className="min-h-screen bg-slate-50 text-slate-900 font-sans" id="applet-frame">
       
-      {/* 1. MAIN GLOBAL HEADER BAR */}
-      <header className="bg-white border-b border-slate-200 sticky top-0 z-40 shadow-xs" id="main-navbar-bar">
-        <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-4 flex flex-col sm:flex-row items-center justify-between gap-4">
+      {/* Header + barre de navigation (sticky groupés) */}
+      <div id="app-sticky-header-nav">
+        <header className="bg-white border-b border-slate-200 shadow-xs" id="main-navbar-bar">
+          <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-4 flex flex-col sm:flex-row items-center justify-between gap-4">
           
           {/* Logo representation */}
           <div className="flex items-center gap-3">
@@ -489,30 +496,8 @@ export default function App() {
         </div>
       </header>
 
-      {/* 2. SUCCESS FLOATING SUCCESS TOAST NOTIFICATION */}
-      <AnimatePresence>
-        {toastMessage && (
-          <motion.div
-            initial={{ opacity: 0, y: -30, scale: 0.95 }}
-            animate={{ opacity: 1, y: 0, scale: 1 }}
-            exit={{ opacity: 0, y: -20 }}
-            className="fixed top-18 left-1/2 transform -translate-x-1/2 z-50 px-4 py-2.5 bg-slate-900 border border-slate-800 text-white text-xs font-semibold rounded-xl shadow-2xl flex items-center gap-2"
-            id="global-toast-notification"
-          >
-            <span>{toastMessage}</span>
-            <button 
-              id="btn-dismiss-toast" 
-              onClick={() => setToastMessage(null)} 
-              className="ml-2 hover:bg-slate-800 rounded p-1 transition-colors"
-            >
-              <Check className="h-3.5 w-3.5 text-indigo-400" />
-            </button>
-          </motion.div>
-        )}
-      </AnimatePresence>
-
-      {/* Nav tabs — sticky below header */}
-      <div className="sticky top-[73px] z-30 bg-slate-50 border-b border-slate-200/80 shadow-sm">
+      {/* Nav tabs — espacement supérieur via .navbar (10px) */}
+      <nav className="navbar bg-slate-50 border-b border-slate-200/80 shadow-sm" id="main-navigation-wrapper">
         <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 flex border-b border-slate-200/80" id="main-navigation-tabs">
           <button
             id="tab-btn-dashboard"
@@ -590,7 +575,30 @@ export default function App() {
             </button>
           )}
         </div>
+      </nav>
       </div>
+
+      {/* 2. SUCCESS FLOATING SUCCESS TOAST NOTIFICATION */}
+      <AnimatePresence>
+        {toastMessage && (
+          <motion.div
+            initial={{ opacity: 0, y: -30, scale: 0.95 }}
+            animate={{ opacity: 1, y: 0, scale: 1 }}
+            exit={{ opacity: 0, y: -20 }}
+            className="fixed top-18 left-1/2 transform -translate-x-1/2 z-50 px-4 py-2.5 bg-slate-900 border border-slate-800 text-white text-xs font-semibold rounded-xl shadow-2xl flex items-center gap-2"
+            id="global-toast-notification"
+          >
+            <span>{toastMessage}</span>
+            <button 
+              id="btn-dismiss-toast" 
+              onClick={() => setToastMessage(null)} 
+              className="ml-2 hover:bg-slate-800 rounded p-1 transition-colors"
+            >
+              <Check className="h-3.5 w-3.5 text-indigo-400" />
+            </button>
+          </motion.div>
+        )}
+      </AnimatePresence>
 
       {/* 3. APPLET MAIN WRAPPER CONTAINER */}
       <main className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8">

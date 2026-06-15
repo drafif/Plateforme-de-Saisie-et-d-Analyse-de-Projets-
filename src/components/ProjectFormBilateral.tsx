@@ -7,6 +7,7 @@ import React, { useState, useEffect } from 'react';
 import { ProjectBilateral, ActivityBilateral, AdminSettings, Material, ActivityBeneficiary } from '../types';
 import { CONTINENTS, COUNTRIES_BY_CONTINENT, calculateDuration, getActivityBeneficiaries, countTotalActivityBeneficiaries } from '../data';
 import ActivityBeneficiariesModal from './ActivityBeneficiariesModal';
+import SelectableEntityWithQuickCreate from './SelectableEntityWithQuickCreate';
 import { Calendar, HelpCircle, Plus, Trash2, ClipboardList, CheckCircle, Info } from 'lucide-react';
 
 interface ProjectFormBilateralProps {
@@ -14,9 +15,18 @@ interface ProjectFormBilateralProps {
   projectToEdit?: ProjectBilateral;
   onSave: (project: ProjectBilateral) => void;
   onCancel: () => void;
+  onUpdateSettings: (settings: AdminSettings, options?: { silent?: boolean }) => void;
+  canManageReferentials?: boolean;
 }
 
-export default function ProjectFormBilateral({ settings, projectToEdit, onSave, onCancel }: ProjectFormBilateralProps) {
+export default function ProjectFormBilateral({
+  settings,
+  projectToEdit,
+  onSave,
+  onCancel,
+  onUpdateSettings,
+  canManageReferentials = false
+}: ProjectFormBilateralProps) {
   // Main form fields
   const [name, setName] = useState('');
   const [acronym, setAcronym] = useState('');
@@ -342,28 +352,19 @@ export default function ProjectFormBilateral({ settings, projectToEdit, onSave, 
           </div>
 
           {/* Type de projet (administrateur) */}
-          <div className="space-y-1.5">
-            <label htmlFor="projectType" className="block text-sm font-medium text-slate-700">
-              Type de Projet <span className="text-red-500">*</span>
-            </label>
-            <select
-              id="projectType"
-              value={projectType}
-              onChange={(e) => setProjectType(e.target.value)}
-              className={`w-full text-sm bg-slate-50 border rounded-lg px-3.5 py-2.5 focus:outline-none focus:ring-2 focus:bg-white transition-all ${
-                errors.projectType ? 'border-red-400 focus:ring-red-100' : 'border-slate-200 focus:ring-indigo-100 focus:border-indigo-500'
-              }`}
-            >
-              <option value="">-- Sélectionner un type --</option>
-              {settings.bilateralTypes.map((t, i) => (
-                <option key={`type-${i}`} value={t}>{t}</option>
-              ))}
-            </select>
-            {errors.projectType && <p className="text-xs text-red-600">{errors.projectType}</p>}
-            <p className="text-[11px] text-slate-400">
-              Les choix disponibles sont gérés dynamiquement dans l'Espace Administrateur.
-            </p>
-          </div>
+          <SelectableEntityWithQuickCreate
+            id="bilateral-project-type"
+            label={<>Type de Projet <span className="text-red-500">*</span></>}
+            options={settings.bilateralTypes}
+            value={projectType}
+            onChange={setProjectType}
+            settingsKey="bilateralTypes"
+            settings={settings}
+            onUpdateSettings={onUpdateSettings}
+            canManage={canManageReferentials}
+            error={errors.projectType}
+            helperText="Les choix disponibles sont gérés dynamiquement dans l'Espace Administrateur."
+          />
         </div>
 
         {/* Description (facultatif Zone de texte) */}
@@ -545,37 +546,19 @@ export default function ProjectFormBilateral({ settings, projectToEdit, onSave, 
         </div>
 
         {/* Domaines - Choix multiple de l'administrateur */}
-        <div className="space-y-2">
-          <label className="block text-sm font-medium text-slate-700">
-            Domaines d'Intervention <span className="text-slate-400 font-normal">(Choix multiples)</span>
-          </label>
-          <p className="text-xs text-slate-500 mb-2">Sélectionnez tous les domaines concernés par ce projet bilatéral.</p>
-          
-          <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 gap-2.5 max-h-48 overflow-y-auto p-3 bg-slate-50 border border-slate-100 rounded-lg">
-            {settings.bilateralDomains.map((dom, i) => {
-              const isChecked = selectedDomains.includes(dom);
-              return (
-                <div
-                  key={`domsec-${i}`}
-                  onClick={() => handleToggleDomain(dom)}
-                  className={`flex items-center gap-2.5 p-2 rounded-md border text-xs cursor-pointer select-none transition-all ${
-                    isChecked
-                      ? 'bg-indigo-50 border-indigo-200 text-indigo-900'
-                      : 'bg-white border-slate-200 text-slate-600 hover:bg-slate-100'
-                  }`}
-                >
-                  <input
-                    type="checkbox"
-                    checked={isChecked}
-                    readOnly
-                    className="h-3.5 w-3.5 text-indigo-600 rounded border-slate-350 focus:ring-0"
-                  />
-                  <span className="font-normal">{dom}</span>
-                </div>
-              );
-            })}
-          </div>
-        </div>
+        <SelectableEntityWithQuickCreate
+          id="bilateral-domains"
+          mode="multiselect"
+          label={<>Domaines d'Intervention <span className="text-slate-400 font-normal">(Choix multiples)</span></>}
+          description="Sélectionnez tous les domaines concernés par ce projet bilatéral."
+          options={settings.bilateralDomains}
+          selectedValues={selectedDomains}
+          onToggle={handleToggleDomain}
+          settingsKey="bilateralDomains"
+          settings={settings}
+          onUpdateSettings={onUpdateSettings}
+          canManage={canManageReferentials}
+        />
       </div>
 
       {/* BLOCK 5: Budgets */}

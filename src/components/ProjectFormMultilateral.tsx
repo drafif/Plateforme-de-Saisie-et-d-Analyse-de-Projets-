@@ -7,6 +7,7 @@ import React, { useState, useEffect } from 'react';
 import { ProjectMultilateral, ActivityMultilateral, AdminSettings, Material, ActivityBeneficiary } from '../types';
 import { TUNISIAN_GOVERNORATES, calculateDuration, getActivityBeneficiaries, countTotalActivityBeneficiaries } from '../data';
 import ActivityBeneficiariesModal from './ActivityBeneficiariesModal';
+import SelectableEntityWithQuickCreate from './SelectableEntityWithQuickCreate';
 import { Calendar, Plus, Trash2, ClipboardCheck, Info, CheckCircle, Percent } from 'lucide-react';
 
 interface ProjectFormMultilateralProps {
@@ -14,9 +15,18 @@ interface ProjectFormMultilateralProps {
   projectToEdit?: ProjectMultilateral;
   onSave: (project: ProjectMultilateral) => void;
   onCancel: () => void;
+  onUpdateSettings: (settings: AdminSettings, options?: { silent?: boolean }) => void;
+  canManageReferentials?: boolean;
 }
 
-export default function ProjectFormMultilateral({ settings, projectToEdit, onSave, onCancel }: ProjectFormMultilateralProps) {
+export default function ProjectFormMultilateral({
+  settings,
+  projectToEdit,
+  onSave,
+  onCancel,
+  onUpdateSettings,
+  canManageReferentials = false
+}: ProjectFormMultilateralProps) {
   // Multilateral Form fields
   const [name, setName] = useState('');
   const [acronym, setAcronym] = useState('');
@@ -734,25 +744,18 @@ export default function ProjectFormMultilateral({ settings, projectToEdit, onSav
         
         <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
           {/* Type de projet (administrateur unique) */}
-          <div className="space-y-1.5">
-            <label htmlFor="mul-project-type" className="block text-sm font-medium text-slate-700">
-              Type de Projet Multilatéral <span className="text-red-500">*</span>
-            </label>
-            <select
-              id="mul-project-type"
-              value={projectType}
-              onChange={(e) => setProjectType(e.target.value)}
-              className={`w-full text-sm bg-slate-50 border rounded-lg px-3.5 py-2.5 focus:outline-none focus:ring-2 focus:bg-white transition-all ${
-                errors.projectType ? 'border-red-400 focus:ring-red-100' : 'border-slate-200 focus:ring-indigo-100 focus:border-indigo-500'
-              }`}
-            >
-              <option value="">-- Sélectionner un type --</option>
-              {settings.multilateralTypes.map((t, i) => (
-                <option key={`mul-type-${i}`} value={t}>{t}</option>
-              ))}
-            </select>
-            {errors.projectType && <p className="text-xs text-red-600">{errors.projectType}</p>}
-          </div>
+          <SelectableEntityWithQuickCreate
+            id="multilateral-project-type"
+            label={<>Type de Projet Multilatéral <span className="text-red-500">*</span></>}
+            options={settings.multilateralTypes}
+            value={projectType}
+            onChange={setProjectType}
+            settingsKey="multilateralTypes"
+            settings={settings}
+            onUpdateSettings={onUpdateSettings}
+            canManage={canManageReferentials}
+            error={errors.projectType}
+          />
 
           {/* Taux de Réalisation (%) */}
           <div className="space-y-1.5">
@@ -787,35 +790,18 @@ export default function ProjectFormMultilateral({ settings, projectToEdit, onSav
         </div>
 
         {/* Groupe cible (multiple choices administrateur) */}
-        <div className="space-y-2">
-          <label className="block text-sm font-medium text-slate-700 animate-fade-in">
-            Groupes Cibles Visés <span className="text-slate-400 font-normal">(Choix multiples)</span>
-          </label>
-          <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 gap-2.5 max-h-48 overflow-y-auto p-3 bg-slate-50 border border-slate-100 rounded-lg">
-            {settings.multilateralTargetGroups.map((group, i) => {
-              const isChecked = selectedTargetGroups.includes(group);
-              return (
-                <div
-                  key={`targetgroup-${i}`}
-                  onClick={() => handleToggleTargetGroup(group)}
-                  className={`flex items-center gap-2.5 p-2 rounded-md border text-xs cursor-pointer select-none transition-all ${
-                    isChecked
-                      ? 'bg-indigo-50 border-indigo-200 text-indigo-900'
-                      : 'bg-white border-slate-200 text-slate-600 hover:bg-slate-100'
-                  }`}
-                >
-                  <input
-                    type="checkbox"
-                    checked={isChecked}
-                    readOnly
-                    className="h-3.5 w-3.5 text-indigo-600 rounded focus:ring-0"
-                  />
-                  <span>{group}</span>
-                </div>
-              );
-            })}
-          </div>
-        </div>
+        <SelectableEntityWithQuickCreate
+          id="multilateral-target-groups"
+          mode="multiselect"
+          label={<>Groupes Cibles Visés <span className="text-slate-400 font-normal">(Choix multiples)</span></>}
+          options={settings.multilateralTargetGroups}
+          selectedValues={selectedTargetGroups}
+          onToggle={handleToggleTargetGroup}
+          settingsKey="multilateralTargetGroups"
+          settings={settings}
+          onUpdateSettings={onUpdateSettings}
+          canManage={canManageReferentials}
+        />
       </div>
 
       {/* BLOCK 6: Dates de projet multilatéraux */}

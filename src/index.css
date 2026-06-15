@@ -6,3 +6,13 @@
   --font-display: "Outfit", var(--font-sans);
   --font-mono: "JetBrains Mono", ui-monospace, monospace;
 }
+
+.navbar {
+  padding-top: 10px;
+}
+
+#app-sticky-header-nav {
+  position: sticky;
+  top: 0;
+  z-index: 40;
+}
