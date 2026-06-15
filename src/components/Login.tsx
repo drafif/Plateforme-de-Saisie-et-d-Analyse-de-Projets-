@@ -5,8 +5,9 @@
 
 import React, { useState } from 'react';
 import { User } from '../types';
-import { Mail, Lock, ShieldAlert, Key, AlertCircle, CheckCircle, RefreshCw, ArrowLeft } from 'lucide-react';
+import { Mail, Lock, Key, AlertCircle, CheckCircle, RefreshCw, ArrowLeft } from 'lucide-react';
 import { motion, AnimatePresence } from 'motion/react';
+import platformLogo from '@/img/logoV1.png';
 
 interface LoginProps {
   users: User[];
@@ -123,8 +124,12 @@ export default function Login({ users, onLoginSuccess }: LoginProps) {
         
         {/* Header/Logo */}
         <div className="text-center mb-8 space-y-2.5">
-          <div className="inline-flex p-3.5 bg-indigo-650/10 border border-indigo-500/20 text-indigo-400 rounded-2xl shadow-xl shadow-indigo-950/20">
-            <ShieldAlert className="h-7 w-7" />
+          <div className="inline-flex items-center justify-center size-[100px] max-sm:size-[72px] bg-indigo-650/10 border border-indigo-500/20 rounded-2xl shadow-xl shadow-indigo-950/20 overflow-hidden">
+            <img
+              src={platformLogo}
+              alt="Logo du ministère de la jeunesse et des sports"
+              className="h-full w-full object-contain p-1.5"
+            />
           </div>
           <div>
             <h1 className="text-xl font-bold tracking-tight text-white font-display">

@@ -26,6 +26,7 @@ import {
   GitBranch, ShieldCheck, Check, AlertCircle, Sparkles, HelpCircle, LogOut, Search
 } from 'lucide-react';
 import { motion, AnimatePresence } from 'motion/react';
+import platformLogo from '@/img/logoV1.png';
 
 export default function App() {
   // Global States persisted in localStorage
@@ -451,8 +452,12 @@ export default function App() {
           
           {/* Logo representation */}
           <div className="flex items-center gap-3">
-            <div className="p-2.5 bg-indigo-600 text-white rounded-xl shadow-md shadow-indigo-100">
-              <Database className="h-5 w-5" />
+            <div className="h-10 w-10 shrink-0 rounded-xl shadow-md shadow-indigo-100 overflow-hidden flex items-center justify-center bg-white">
+              <img
+                src={platformLogo}
+                alt="Logo du ministère de la jeunesse et des sports"
+                className="h-full w-full object-contain"
+              />
             </div>
             <div>
               <h1 className="text-lg font-bold tracking-tight text-slate-900 font-display">

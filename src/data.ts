@@ -118,6 +118,22 @@ export function activityIntersectsPeriod(
   return true;
 }
 
+/** Vérifie que les dates d'une activité sont incluses dans la période du projet (bornes inclusives). */
+export function isActivityWithinProjectPeriod(
+  activityStart: string,
+  activityEnd: string,
+  projectStart: string,
+  projectEnd: string
+): boolean {
+  if (!activityStart || !activityEnd || !projectStart || !projectEnd) {
+    return true;
+  }
+  return activityStart >= projectStart && activityEnd <= projectEnd;
+}
+
+export const ACTIVITY_OUTSIDE_PROJECT_PERIOD_MESSAGE =
+  'Les dates de début et de fin de chaque activité doivent être incluses dans la période du projet.';
+
 // Continents and Countries lists
 export const CONTINENTS = [
   'Afrique',

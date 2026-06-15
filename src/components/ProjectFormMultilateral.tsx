@@ -5,7 +5,7 @@
 
 import React, { useState, useEffect } from 'react';
 import { ProjectMultilateral, ActivityMultilateral, AdminSettings, Material, ActivityBeneficiary } from '../types';
-import { TUNISIAN_GOVERNORATES, calculateDuration, getActivityBeneficiaries, countTotalActivityBeneficiaries } from '../data';
+import { TUNISIAN_GOVERNORATES, calculateDuration, getActivityBeneficiaries, countTotalActivityBeneficiaries, isActivityWithinProjectPeriod, ACTIVITY_OUTSIDE_PROJECT_PERIOD_MESSAGE } from '../data';
 import ActivityBeneficiariesModal from './ActivityBeneficiariesModal';
 import SelectableEntityWithQuickCreate from './SelectableEntityWithQuickCreate';
 import { Calendar, Plus, Trash2, ClipboardCheck, Info, CheckCircle, Percent } from 'lucide-react';
@@ -287,6 +287,15 @@ export default function ProjectFormMultilateral({
     const timelineErr = activities.some(act => act.startDate && act.endDate && new Date(act.endDate) < new Date(act.startDate));
     if (timelineErr) {
       newErrors.activities = "La date fin d'une activité ne peut pas être antérieure à sa date de début.";
+    }
+
+    if (!newErrors.activities && startDate && endDate) {
+      const outsideProject = activities.some(
+        (act) => act.startDate && act.endDate && !isActivityWithinProjectPeriod(act.startDate, act.endDate, startDate, endDate)
+      );
+      if (outsideProject) {
+        newErrors.activities = ACTIVITY_OUTSIDE_PROJECT_PERIOD_MESSAGE;
+      }
     }
 
     // Validate materials
@@ -1033,6 +1042,8 @@ export default function ProjectFormMultilateral({
                       id={`mul-activity-start-${indexInArray}`}
                       type="date"
                       value={activity.startDate}
+                      min={startDate || undefined}
+                      max={endDate || undefined}
                       onChange={(e) => handleUpdateActivity(indexInArray, 'startDate', e.target.value)}
                       onClick={(e) => (e.target as HTMLInputElement).showPicker?.()}
                       className="w-full text-xs bg-white border border-slate-200 rounded-md p-1 focus:outline-none"
@@ -1044,6 +1055,8 @@ export default function ProjectFormMultilateral({
                       id={`mul-activity-end-${indexInArray}`}
                       type="date"
                       value={activity.endDate}
+                      min={activity.startDate || startDate || undefined}
+                      max={endDate || undefined}
                       onChange={(e) => handleUpdateActivity(indexInArray, 'endDate', e.target.value)}
                       onClick={(e) => (e.target as HTMLInputElement).showPicker?.()}
                       className="w-full text-xs bg-white border border-slate-200 rounded-md p-1 focus:outline-none"

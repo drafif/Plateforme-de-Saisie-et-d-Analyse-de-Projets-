@@ -5,7 +5,7 @@
 
 import React, { useState, useEffect } from 'react';
 import { ProjectBilateral, ActivityBilateral, AdminSettings, Material, ActivityBeneficiary } from '../types';
-import { CONTINENTS, COUNTRIES_BY_CONTINENT, calculateDuration, getActivityBeneficiaries, countTotalActivityBeneficiaries } from '../data';
+import { CONTINENTS, COUNTRIES_BY_CONTINENT, calculateDuration, getActivityBeneficiaries, countTotalActivityBeneficiaries, isActivityWithinProjectPeriod, ACTIVITY_OUTSIDE_PROJECT_PERIOD_MESSAGE } from '../data';
 import ActivityBeneficiariesModal from './ActivityBeneficiariesModal';
 import SelectableEntityWithQuickCreate from './SelectableEntityWithQuickCreate';
 import { Calendar, HelpCircle, Plus, Trash2, ClipboardList, CheckCircle, Info } from 'lucide-react';
@@ -226,6 +226,15 @@ export default function ProjectFormBilateral({
     );
     if (timelineErr) {
       newErrors.activities = "La date fin d'une activité ne peut pas être antérieure à sa date de début.";
+    }
+
+    if (!newErrors.activities && startDate && endDate) {
+      const outsideProject = activities.some(
+        (act) => act.startDate && act.endDate && !isActivityWithinProjectPeriod(act.startDate, act.endDate, startDate, endDate)
+      );
+      if (outsideProject) {
+        newErrors.activities = ACTIVITY_OUTSIDE_PROJECT_PERIOD_MESSAGE;
+      }
     }
 
     // Validate materials
@@ -704,6 +713,8 @@ export default function ProjectFormBilateral({
                       id={`activity-start-${indexInArray}`}
                       type="date"
                       value={activity.startDate}
+                      min={startDate || undefined}
+                      max={endDate || undefined}
                       onChange={(e) => handleUpdateActivity(indexInArray, 'startDate', e.target.value)}
                       onClick={(e) => (e.target as HTMLInputElement).showPicker?.()}
                       className="w-full text-xs bg-white border border-slate-200 rounded-md p-1 focus:outline-none"
@@ -715,6 +726,8 @@ export default function ProjectFormBilateral({
                       id={`activity-end-${indexInArray}`}
                       type="date"
                       value={activity.endDate}
+                      min={activity.startDate || startDate || undefined}
+                      max={endDate || undefined}
                       onChange={(e) => handleUpdateActivity(indexInArray, 'endDate', e.target.value)}
                       onClick={(e) => (e.target as HTMLInputElement).showPicker?.()}
                       className="w-full text-xs bg-white border border-slate-200 rounded-md p-1 focus:outline-none"
