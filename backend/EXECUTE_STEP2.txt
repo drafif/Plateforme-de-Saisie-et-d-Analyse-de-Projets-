@@ -1,0 +1,124 @@
+╔═══════════════════════════════════════════════════════════════╗
+║                    ÉTAPE 2 - PRÊTE À EXÉCUTER                 ║
+╚═══════════════════════════════════════════════════════════════╝
+
+📍 SITUATION ACTUELLE
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+✅ Étape 1 : Configuration .env créée avec JWT secrets
+🔄 Étape 2 : Migration Base de Données (EN ATTENTE D'EXÉCUTION)
+
+⚠️  BLOCAGE TECHNIQUE
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+Le wrapper PowerShell de l'environnement Cursor a un problème
+qui empêche l'exécution automatique des commandes shell.
+
+💡 SOLUTION : Exécution manuelle dans un terminal externe
+
+🚀 INSTRUCTIONS D'EXÉCUTION
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+
+OPTION 1 : Script Node.js automatique (RECOMMANDÉ)
+───────────────────────────────────────────────────────────────
+
+1. Ouvrir un terminal Windows (CMD, PowerShell, ou Terminal Windows)
+
+2. Copier-coller cette commande complète :
+
+   cd "C:\xampp\htdocs\V2plateforme-de-saisie-et-d'analyse-de-projets V2\backend" && node run-migrations-prisma.js
+
+3. Appuyer sur Entrée
+
+
+OPTION 2 : Commandes Prisma manuelles
+───────────────────────────────────────────────────────────────
+
+Si l'Option 1 échoue, exécuter ces commandes une par une :
+
+cd "C:\xampp\htdocs\V2plateforme-de-saisie-et-d'analyse-de-projets V2\backend"
+
+npx prisma generate
+
+npx prisma migrate deploy
+
+npm run db:verify
+
+
+📋 CE QUE FAIT CETTE ÉTAPE
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+
+1. Génère le client Prisma TypeScript
+2. Crée 7 tables dans MySQL (plateforme_projets) :
+   • users          (comptes utilisateurs)
+   • projects       (projets bilatéraux/multilatéraux)
+   • activities     (activités des projets)
+   • materials      (matériaux/équipements)
+   • admin_settings (référentiels métier)
+   • audit_logs     (journal d'audit)
+   • jwt_blacklist  (tokens révoqués)
+3. Applique les contraintes de clés étrangères
+4. Vérifie la connexion Prisma → MySQL
+
+
+✅ VÉRIFICATION DU SUCCÈS
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+
+Si la migration réussit, vous verrez :
+
+   ✅ Migration terminée avec succès!
+   📋 Tables créées: 1-7
+
+Vous pouvez aussi vérifier dans phpMyAdmin :
+   http://localhost/phpmyadmin
+   → Base de données "plateforme_projets"
+   → Devrait contenir 7 tables vides
+
+
+🐛 DÉPANNAGE
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+
+Erreur "MySQL n'est pas accessible"
+→ Ouvrir XAMPP Control Panel et démarrer MySQL
+
+Erreur "DATABASE_URL is invalid"  
+→ Vérifier que backend/.env existe et contient DATABASE_URL=mysql://root:@localhost:3306/plateforme_projets
+
+Erreur "Command 'npx' not found"
+→ Installer Node.js depuis https://nodejs.org/
+
+Erreur "Cannot find module '@prisma/client'"
+→ Exécuter d'abord : npm install
+
+
+📢 APRÈS L'EXÉCUTION
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+
+Une fois les commandes exécutées, veuillez me répondre avec :
+
+✅ "Étape 2 terminée - Migration réussie"
+
+ou
+
+❌ "Erreur rencontrée : [copier ici le message d'erreur complet]"
+
+
+Cela me permettra de :
+• Mettre à jour le statut de la TODO
+• Passer à l'Étape 3 (Export des données localStorage)
+
+
+📊 PROGRESSION GLOBALE
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+
+✅ 1/8 - Configuration .env (COMPLÉTÉ)
+🔄 2/8 - Migration Base de Données (EN COURS - PRÊT À EXÉCUTER)
+⏳ 3/8 - Export données localStorage
+⏳ 4/8 - Validation structure JSON
+⏳ 5/8 - Import données dans MySQL
+⏳ 6/8 - Tests automatisés (22 tests)
+⏳ 7/8 - Démarrage services (Backend + Frontend)
+⏳ 8/8 - Validation manuelle UI
+
+╔═══════════════════════════════════════════════════════════════╗
+║    Tout est prêt ! Il suffit d'exécuter les commandes ci-   ║
+║    dessus dans un terminal Windows pour continuer.           ║
+╚═══════════════════════════════════════════════════════════════╝

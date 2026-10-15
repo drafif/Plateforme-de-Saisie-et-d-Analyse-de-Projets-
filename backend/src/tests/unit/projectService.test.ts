@@ -1,0 +1,337 @@
+import { ProjectService } from '../../services/projectService';
+
+const tx = {
+  project: {
+    findUnique: jest.fn(),
+    findMany: jest.fn(),
+    create: jest.fn(),
+    update: jest.fn(),
+    delete: jest.fn(),
+  },
+};
+
+const prismaProject = {
+  findMany: jest.fn(),
+  findUnique: jest.fn(),
+};
+
+const logAction = jest.fn();
+
+jest.mock('../../config/database', () => ({
+  prisma: {
+    project: {
+      findMany: (...a: unknown[]) => prismaProject.findMany(...a),
+      findUnique: (...a: unknown[]) => prismaProject.findUnique(...a),
+    },
+    $transaction: (fn: (client: unknown) => unknown) => fn(tx),
+  },
+}));
+
+jest.mock('../../services/auditService', () => ({
+  AuditService: jest.fn().mockImplementation(() => ({
+    logAction: (...a: unknown[]) => logAction(...a),
+  })),
+}));
+
+const service = new ProjectService();
+
+const USER_ID = 'user-1';
+const START = '2025-01-01T00:00:00.000Z';
+const END = '2025-12-31T00:00:00.000Z';
+
+const validBilateral = {
+  type: 'bilateral',
+  name: 'Projet bilatéral',
+  startDate: START,
+  endDate: END,
+  acronym: 'BIL',
+  projectType: 'Coopération technique',
+  continent: 'Afrique',
+  country: 'Tunisie',
+  tunisianPartner: 'Partenaire TN',
+  foreignPartner: 'Partenaire FR',
+  domains: ['Santé'],
+};
+
+function existingProject(overrides: Record<string, unknown> = {}) {
+  return {
+    id: 'project-1',
+    name: 'Projet bilatéral',
+    type: 'bilateral',
+    createdBy: USER_ID,
+    ...overrides,
+  };
+}
+
+beforeEach(() => {
+  logAction.mockResolvedValue(undefined);
+  tx.project.findMany.mockResolvedValue([]);
+  tx.project.create.mockResolvedValue({
+    id: 'project-1',
+    name: 'Projet bilatéral',
+    displayCode: 'BILL-1',
+  });
+  tx.project.update.mockResolvedValue({ id: 'project-1', name: 'Projet modifié' });
+  tx.project.delete.mockResolvedValue({ id: 'project-1' });
+});
+
+describe('ProjectService.createProject', () => {
+  test('crée le projet et journalise la création dans la même transaction', async () => {
+    const project = await service.createProject(validBilateral, USER_ID);
+
+    expect(project).toMatchObject({ id: 'project-1' });
+    expect(logAction).toHaveBeenCalledWith(
+      USER_ID,
+      'creation',
+      'project-1',
+      'Projet bilatéral',
+      'Projet créé: Projet bilatéral',
+      tx
+    );
+  });
+
+  test('rattache le projet à son créateur', async () => {
+    await service.createProject(validBilateral, USER_ID);
+
+    expect(tx.project.create.mock.calls[0][0].data.user).toEqual({
+      connect: { id: USER_ID },
+    });
+  });
+
+  test('attribue un code projet lisible (BILL-n)', async () => {
+    await service.createProject(validBilateral, USER_ID);
+
+    expect(tx.project.create.mock.calls[0][0].data.displayCode).toBe('BILL-1');
+  });
+
+  test('rejette une entrée invalide sans rien écrire', async () => {
+    await expect(
+      service.createProject({ ...validBilateral, name: '' }, USER_ID)
+    ).rejects.toThrow();
+    expect(tx.project.create).not.toHaveBeenCalled();
+    expect(logAction).not.toHaveBeenCalled();
+  });
+
+  test('rejette une période inversée', async () => {
+    await expect(
+      service.createProject(
+        { ...validBilateral, startDate: END, endDate: START },
+        USER_ID
+      )
+    ).rejects.toThrow();
+    expect(tx.project.create).not.toHaveBeenCalled();
+  });
+});
+
+describe('ProjectService.getUserProjects', () => {
+  test('ne filtre pas pour un admin', async () => {
+    prismaProject.findMany.mockResolvedValue([]);
+
+    await service.getUserProjects(USER_ID, true);
+
+    expect(prismaProject.findMany.mock.calls[0][0].where).toBeUndefined();
+  });
+
+  test('restreint aux projets du créateur pour un utilisateur standard', async () => {
+    prismaProject.findMany.mockResolvedValue([]);
+
+    await service.getUserProjects(USER_ID, false);
+
+    expect(prismaProject.findMany.mock.calls[0][0].where).toEqual({
+      createdBy: USER_ID,
+    });
+  });
+
+  test('trie du plus récent au plus ancien', async () => {
+    prismaProject.findMany.mockResolvedValue([]);
+
+    await service.getUserProjects(USER_ID, true);
+
+    expect(prismaProject.findMany.mock.calls[0][0].orderBy).toEqual({
+      createdAt: 'desc',
+    });
+  });
+});
+
+describe('ProjectService.getProjectById', () => {
+  test('retourne le projet du propriétaire', async () => {
+    prismaProject.findUnique.mockResolvedValue(existingProject());
+
+    await expect(
+      service.getProjectById('project-1', USER_ID, false)
+    ).resolves.toMatchObject({ id: 'project-1' });
+  });
+
+  test('refuse l’accès au projet d’un autre utilisateur', async () => {
+    prismaProject.findUnique.mockResolvedValue(
+      existingProject({ createdBy: 'autre' })
+    );
+
+    await expect(
+      service.getProjectById('project-1', USER_ID, false)
+    ).rejects.toThrow('Non autorisé');
+  });
+
+  test('autorise un admin sur le projet d’un autre utilisateur', async () => {
+    prismaProject.findUnique.mockResolvedValue(
+      existingProject({ createdBy: 'autre' })
+    );
+
+    await expect(
+      service.getProjectById('project-1', USER_ID, true)
+    ).resolves.toBeTruthy();
+  });
+
+  test('signale un projet inexistant', async () => {
+    prismaProject.findUnique.mockResolvedValue(null);
+
+    await expect(
+      service.getProjectById('inconnu', USER_ID, true)
+    ).rejects.toThrow('Projet non trouvé');
+  });
+});
+
+describe('ProjectService.updateProject', () => {
+  test('applique un patch partiel et journalise la modification', async () => {
+    tx.project.findUnique.mockResolvedValue(existingProject());
+
+    await service.updateProject(
+      'project-1',
+      { type: 'bilateral', name: 'Projet modifié' },
+      USER_ID,
+      false
+    );
+
+    expect(tx.project.update.mock.calls[0][0].data).toEqual({
+      name: 'Projet modifié',
+    });
+    expect(logAction).toHaveBeenCalledWith(
+      USER_ID,
+      'modification',
+      'project-1',
+      'Projet modifié',
+      'Projet modifié: Projet modifié',
+      tx
+    );
+  });
+
+  test('recalcule la durée quand les deux dates sont fournies', async () => {
+    tx.project.findUnique.mockResolvedValue(existingProject());
+
+    await service.updateProject(
+      'project-1',
+      { type: 'bilateral', startDate: START, endDate: END },
+      USER_ID,
+      false
+    );
+
+    expect(tx.project.update.mock.calls[0][0].data).toMatchObject({
+      startDate: new Date(START),
+      endDate: new Date(END),
+      durationString: '364 jours',
+    });
+  });
+
+  test.each([
+    ['startDate seule', { startDate: START }],
+    ['endDate seule', { endDate: END }],
+  ])('refuse %s', async (_label, dates) => {
+    tx.project.findUnique.mockResolvedValue(existingProject());
+
+    await expect(
+      service.updateProject(
+        'project-1',
+        { type: 'bilateral', ...dates },
+        USER_ID,
+        false
+      )
+    ).rejects.toThrow('startDate et endDate doivent être fournis ensemble');
+  });
+
+  test('refuse une période inversée', async () => {
+    tx.project.findUnique.mockResolvedValue(existingProject());
+
+    await expect(
+      service.updateProject(
+        'project-1',
+        { type: 'bilateral', startDate: END, endDate: START },
+        USER_ID,
+        false
+      )
+    ).rejects.toThrow('Date fin doit être après date début');
+    expect(tx.project.update).not.toHaveBeenCalled();
+  });
+
+  test('refuse de changer le type d’un projet existant', async () => {
+    tx.project.findUnique.mockResolvedValue(existingProject({ type: 'bilateral' }));
+
+    await expect(
+      service.updateProject('project-1', { type: 'multilateral' }, USER_ID, false)
+    ).rejects.toThrow('Le type de projet ne peut pas être modifié');
+  });
+
+  test('vérifie la propriété avant de valider le corps de la requête', async () => {
+    tx.project.findUnique.mockResolvedValue(
+      existingProject({ createdBy: 'autre' })
+    );
+
+    await expect(
+      service.updateProject('project-1', { type: 'bilateral' }, USER_ID, false)
+    ).rejects.toThrow('Non autorisé');
+  });
+
+  test('signale un projet inexistant', async () => {
+    tx.project.findUnique.mockResolvedValue(null);
+
+    await expect(
+      service.updateProject('inconnu', { type: 'bilateral' }, USER_ID, true)
+    ).rejects.toThrow('Projet non trouvé');
+  });
+});
+
+describe('ProjectService.deleteProject', () => {
+  test('supprime le projet et journalise la suppression', async () => {
+    tx.project.findUnique.mockResolvedValue(existingProject());
+
+    await service.deleteProject('project-1', USER_ID, false);
+
+    expect(tx.project.delete).toHaveBeenCalledWith({ where: { id: 'project-1' } });
+    expect(logAction).toHaveBeenCalledWith(
+      USER_ID,
+      'suppression',
+      'project-1',
+      'Projet bilatéral',
+      'Projet supprimé: Projet bilatéral',
+      tx
+    );
+  });
+
+  test('refuse la suppression du projet d’un autre utilisateur', async () => {
+    tx.project.findUnique.mockResolvedValue(
+      existingProject({ createdBy: 'autre' })
+    );
+
+    await expect(
+      service.deleteProject('project-1', USER_ID, false)
+    ).rejects.toThrow('Non autorisé');
+    expect(tx.project.delete).not.toHaveBeenCalled();
+  });
+
+  test('autorise un admin à supprimer le projet d’un autre utilisateur', async () => {
+    tx.project.findUnique.mockResolvedValue(
+      existingProject({ createdBy: 'autre' })
+    );
+
+    await service.deleteProject('project-1', USER_ID, true);
+
+    expect(tx.project.delete).toHaveBeenCalled();
+  });
+
+  test('signale un projet inexistant', async () => {
+    tx.project.findUnique.mockResolvedValue(null);
+
+    await expect(
+      service.deleteProject('inconnu', USER_ID, true)
+    ).rejects.toThrow('Projet non trouvé');
+  });
+});

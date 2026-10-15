@@ -299,7 +299,7 @@ export const TUNISIAN_GOVERNORATES: Record<string, GovernorateData> = {
 
 export function getDelegationsForGovernorate(governorate: string): string[] {
   const data = TUNISIAN_GOVERNORATES[governorate];
-  if (!data) return [];
+  if (!data?.delegations) return [];
   return Object.keys(data.delegations).sort((a, b) => a.localeCompare(b, 'fr'));
 }
 
@@ -373,6 +373,7 @@ export function calculateDuration(startDateStr: string, endDateStr: string): str
 export const INITIAL_PROJECT_DATA: Project[] = [
   {
     id: 'bil-1',
+    displayCode: 'BILL-1',
     type: 'bilateral',
     name: 'Transition Agricole Numérique et Intelligente',
     acronym: 'TRANS-AGRI',
@@ -406,6 +407,7 @@ export const INITIAL_PROJECT_DATA: Project[] = [
   },
   {
     id: 'bil-2',
+    displayCode: 'BILL-2',
     type: 'bilateral',
     name: 'Sécurité Numérique et Dossier Médical National',
     acronym: 'SANTE-TUN-FR',
@@ -438,6 +440,7 @@ export const INITIAL_PROJECT_DATA: Project[] = [
   },
   {
     id: 'bil-3',
+    displayCode: 'BILL-3',
     type: 'bilateral',
     name: 'Stockage et Distribution Provinciale d\'Eau Potable',
     acronym: 'EAU-DISTRIC',
@@ -468,6 +471,7 @@ export const INITIAL_PROJECT_DATA: Project[] = [
   },
   {
     id: 'mul-1',
+    displayCode: 'MULT-1',
     type: 'multilateral',
     name: 'Programme National d\'Éco-Entrepreneuriat Vert',
     acronym: 'ECO-VENTURE',
@@ -531,6 +535,7 @@ export const INITIAL_PROJECT_DATA: Project[] = [
   },
   {
     id: 'mul-2',
+    displayCode: 'MULT-2',
     type: 'multilateral',
     name: 'Initiative pour l\'Insertion Professionnelle Numérique des Jeunes',
     acronym: 'DIGI-JOB',

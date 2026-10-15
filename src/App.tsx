@@ -5,16 +5,10 @@
 
 import React, { useState, useEffect, useCallback } from 'react';
 import { Project, AdminSettings, ProjectBilateral, ProjectMultilateral, User, AuditLogEntry } from './types';
-import { DEFAULT_ADMIN_SETTINGS, INITIAL_PROJECT_DATA, INITIAL_USER_DATA, migrateProjectActivities, migrateUsers } from './data';
-import {
-  loadAuditLogs,
-  saveAuditLogs,
-  createAuditEntry,
-  buildCreationDescription,
-  buildModificationDescription,
-  buildDeletionDescription,
-  getProjectLabel
-} from './auditLog';
+import { DEFAULT_ADMIN_SETTINGS } from './data';
+import { getProjectLabel } from './auditLog';
+import { ApiClientError, apiClient } from './services/apiClient';
+import { platformApi } from './services/platformApi';
 import Dashboard from './components/Dashboard';
 import ProjectFormBilateral from './components/ProjectFormBilateral';
 import ProjectFormMultilateral from './components/ProjectFormMultilateral';
@@ -50,47 +44,65 @@ export default function App() {
 
   // Success Notification banner
   const [toastMessage, setToastMessage] = useState<string | null>(null);
+  const [authReady, setAuthReady] = useState(false);
+  const [dataLoading, setDataLoading] = useState(false);
+  const [loadError, setLoadError] = useState<string | null>(null);
+  const [isSavingProject, setIsSavingProject] = useState(false);
 
-  // Initial Load from LocalStorage
-  useEffect(() => {
+  const loadWorkspaceData = useCallback(async (user: User) => {
+    setDataLoading(true);
+    setLoadError(null);
     try {
-      const storedProjects = localStorage.getItem('p_projets_list');
-      if (storedProjects) {
-        setProjects(migrateProjectActivities(JSON.parse(storedProjects)));
+      const [fetchedProjects, fetchedSettings, fetchedLogs] = await Promise.all([
+        platformApi.fetchProjects(),
+        platformApi.fetchAdminSettings(),
+        platformApi.fetchAuditLogs(),
+      ]);
+      setProjects(fetchedProjects);
+      setSettings(fetchedSettings);
+      setAuditLogs(fetchedLogs);
+      if (user.profile === 'admin') {
+        setUsers(await platformApi.fetchUsers());
       } else {
-        setProjects(INITIAL_PROJECT_DATA);
-        localStorage.setItem('p_projets_list', JSON.stringify(INITIAL_PROJECT_DATA));
+        setUsers([]);
       }
-
-      const storedSettings = localStorage.getItem('p_admin_settings');
-      if (storedSettings) {
-        setSettings(JSON.parse(storedSettings));
-      } else {
-        setSettings(DEFAULT_ADMIN_SETTINGS);
-        localStorage.setItem('p_admin_settings', JSON.stringify(DEFAULT_ADMIN_SETTINGS));
-      }
-
-      const storedUsers = localStorage.getItem('p_users_list');
-      if (storedUsers) {
-        setUsers(migrateUsers(JSON.parse(storedUsers)));
-      } else {
-        setUsers(INITIAL_USER_DATA);
-        localStorage.setItem('p_users_list', JSON.stringify(INITIAL_USER_DATA));
-      }
-
-      const storedCurrentUser = localStorage.getItem('p_current_user');
-      if (storedCurrentUser) {
-        setCurrentUser(JSON.parse(storedCurrentUser));
-      }
-
-      setAuditLogs(loadAuditLogs());
-    } catch (e) {
-      console.error("Erreur de chargement du localStorage, fallback aux graines.");
-      setProjects(INITIAL_PROJECT_DATA);
-      setSettings(DEFAULT_ADMIN_SETTINGS);
-      setUsers(INITIAL_USER_DATA);
+    } catch (error) {
+      const message =
+        error instanceof ApiClientError
+          ? error.message
+          : 'Impossible de charger les données depuis le serveur.';
+      setLoadError(message);
+    } finally {
+      setDataLoading(false);
     }
   }, []);
+
+  useEffect(() => {
+    apiClient.setSessionExpiredHandler(() => {
+      setCurrentUser(null);
+      setProjects([]);
+      setUsers([]);
+      setAuditLogs([]);
+    });
+
+    (async () => {
+      if (!apiClient.isAuthenticated()) {
+        setAuthReady(true);
+        return;
+      }
+      try {
+        const user = await platformApi.fetchCurrentUser();
+        setCurrentUser(user);
+        await loadWorkspaceData(user);
+      } catch {
+        apiClient.clearTokens();
+      } finally {
+        setAuthReady(true);
+      }
+    })();
+
+    return () => apiClient.setSessionExpiredHandler(null);
+  }, [loadWorkspaceData]);
 
   const handlePreOpenConsumed = useCallback(() => setPreOpenProjectId(null), []);
 
@@ -102,8 +114,12 @@ export default function App() {
     }, 4500);
   };
 
-  const refreshAuditLogs = useCallback(() => {
-    setAuditLogs(loadAuditLogs());
+  const refreshAuditLogs = useCallback(async () => {
+    try {
+      setAuditLogs(await platformApi.fetchAuditLogs());
+    } catch (error) {
+      console.error(error);
+    }
   }, []);
 
   // Recharger les logs à la connexion et à l'ouverture du panneau admin (même principe que les projets)
@@ -113,115 +129,115 @@ export default function App() {
     }
   }, [activeTab, currentUser?.profile, refreshAuditLogs]);
 
-  // Handler for login success
-  const handleLoginSuccess = (user: User) => {
+  const handleLoginSuccess = async (user: User) => {
     setCurrentUser(user);
-    localStorage.setItem('p_current_user', JSON.stringify(user));
-    setAuditLogs(loadAuditLogs());
-    try {
-      const storedProjects = localStorage.getItem('p_projets_list');
-      if (storedProjects) {
-        setProjects(migrateProjectActivities(JSON.parse(storedProjects)));
-      }
-    } catch {
-      /* conserver l'état projets actuel */
-    }
+    await loadWorkspaceData(user);
     triggerToast(`👋 Bienvenue, ${user.firstName} ${user.lastName} !`);
   };
 
-  // Handler for logout
-  const handleLogout = () => {
-    setCurrentUser(null);
-    localStorage.removeItem('p_current_user');
-    setActiveTab('dashboard');
-    setSaisieType('selection');
-    setEditingProject(null);
-  };
-
-  // Handler to update users
-  const handleUpdateUsers = (newUsers: User[]) => {
-    setUsers(newUsers);
-    localStorage.setItem('p_users_list', JSON.stringify(newUsers));
-    if (currentUser) {
-      const refreshed = newUsers.find((u) => u.id === currentUser.id);
-      if (refreshed) {
-        setCurrentUser(refreshed);
-        localStorage.setItem('p_current_user', JSON.stringify(refreshed));
+  const handleLogout = async () => {
+    const refreshToken = localStorage.getItem('refreshToken');
+    try {
+      if (refreshToken && apiClient.isAuthenticated()) {
+        await apiClient.post('/auth/logout', { refreshToken });
       }
+    } catch {
+      /* déconnexion locale même si l'API échoue */
+    } finally {
+      apiClient.clearTokens();
+      setCurrentUser(null);
+      setProjects([]);
+      setUsers([]);
+      setAuditLogs([]);
+      setActiveTab('dashboard');
+      setSaisieType('selection');
+      setEditingProject(null);
     }
   };
 
-  // Handler to update administrator options
-  const handleUpdateSettings = (newSettings: AdminSettings, options?: { silent?: boolean }) => {
-    setSettings(newSettings);
-    localStorage.setItem('p_admin_settings', JSON.stringify(newSettings));
-    if (!options?.silent) {
-      triggerToast("⚙️ Les options administratives ont été appliquées avec succès !");
+  const handleUpdateSettings = async (
+    newSettings: AdminSettings,
+    options?: { silent?: boolean }
+  ) => {
+    try {
+      const saved = await platformApi.updateAdminSettings(newSettings);
+      setSettings(saved);
+      if (!options?.silent) {
+        triggerToast('⚙️ Les options administratives ont été appliquées avec succès !');
+      }
+    } catch (error) {
+      alert(error instanceof Error ? error.message : 'Enregistrement des options impossible.');
     }
   };
 
-  const recordAudit = useCallback((partial: Omit<AuditLogEntry, 'id' | 'timestamp' | 'userId' | 'userDisplayName'>) => {
-    if (!currentUser) return;
-    const entry = createAuditEntry(partial, currentUser);
-    const current = loadAuditLogs();
-    const updated = [entry, ...current];
-    saveAuditLogs(updated);
-    setAuditLogs(updated);
-  }, [currentUser]);
+  const syncUsersState = useCallback(
+    async (updater: () => Promise<User[]>) => {
+      const list = await updater();
+      setUsers(list);
+      if (currentUser) {
+        const refreshed = list.find((u) => u.id === currentUser.id);
+        if (refreshed) setCurrentUser(refreshed);
+      }
+    },
+    [currentUser]
+  );
 
-  // Handler to save new or modified project
-  const handleSaveProject = (savedProject: Project) => {
-    let updated: Project[];
-    if (editingProject) {
-      const finalProject = {
-        ...savedProject,
-        id: editingProject.id,
-        createdAt: editingProject.createdAt
-      } as Project;
-      updated = projects.map(p =>
-        p.id === editingProject.id ? finalProject : p
+  const recordAudit = useCallback(
+    async (partial: Omit<AuditLogEntry, 'id' | 'timestamp' | 'userId' | 'userDisplayName'>) => {
+      if (partial.actionType === 'exportation' && partial.projectId) {
+        try {
+          await platformApi.logProjectExport(partial.projectId);
+          setAuditLogs(await platformApi.fetchAuditLogs());
+        } catch (error) {
+          console.error(error);
+        }
+      }
+    },
+    []
+  );
+
+  const handleSaveProject = async (savedProject: Project) => {
+    if (isSavingProject) return;
+    setIsSavingProject(true);
+    try {
+      const isEdit = Boolean(editingProject);
+      const payload = isEdit
+        ? ({ ...savedProject, id: editingProject!.id, createdAt: editingProject!.createdAt } as Project)
+        : savedProject;
+      const persisted = await platformApi.saveProject(payload, isEdit);
+      setProjects((prev) => {
+        const without = prev.filter((p) => p.id !== persisted.id);
+        return [persisted, ...without];
+      });
+      setAuditLogs(await platformApi.fetchAuditLogs());
+      const label =
+        savedProject.type === 'bilateral'
+          ? (savedProject as ProjectBilateral).acronym
+          : (savedProject as ProjectMultilateral).name;
+      triggerToast(
+        isEdit
+          ? `💾 Projet mis à jour : ${label} a été enregistré !`
+          : `🎉 Projet enregistré : ${label} est disponible !`
       );
-      recordAudit({
-        actionType: 'modification',
-        projectId: finalProject.id,
-        projectLabel: getProjectLabel(finalProject),
-        description: buildModificationDescription(editingProject, finalProject)
-      });
-      triggerToast(`💾 Projet mis à jour : ${savedProject.type === 'bilateral' ? (savedProject as ProjectBilateral).acronym : (savedProject as ProjectMultilateral).name} a été enregistré !`);
-    } else {
-      updated = [savedProject, ...projects];
-      recordAudit({
-        actionType: 'creation',
-        projectId: savedProject.id,
-        projectLabel: getProjectLabel(savedProject),
-        description: buildCreationDescription(savedProject)
-      });
-      triggerToast(`🎉 Projet enregistré : ${savedProject.type === 'bilateral' ? (savedProject as ProjectBilateral).acronym : (savedProject as ProjectMultilateral).name} est disponible !`);
+      setEditingProject(null);
+      setSaisieType('selection');
+      setActiveTab('dashboard');
+    } catch (error) {
+      alert(error instanceof Error ? error.message : 'Enregistrement du projet impossible.');
+    } finally {
+      setIsSavingProject(false);
     }
-    setProjects(updated);
-    localStorage.setItem('p_projets_list', JSON.stringify(updated));
-    
-    // reset form state and redirect to dashboard
-    setEditingProject(null);
-    setSaisieType('selection');
-    setActiveTab('dashboard');
   };
 
-  // Handler to delete project
-  const handleDeleteProject = (id: string) => {
-    const projectToDelete = projects.find(p => p.id === id);
-    if (projectToDelete) {
-      recordAudit({
-        actionType: 'suppression',
-        projectId: projectToDelete.id,
-        projectLabel: getProjectLabel(projectToDelete),
-        description: buildDeletionDescription(projectToDelete)
-      });
+  const handleDeleteProject = async (id: string) => {
+    try {
+      await platformApi.deleteProject(id);
+      setProjects((prev) => prev.filter((p) => p.id !== id));
+      setAuditLogs(await platformApi.fetchAuditLogs());
+      triggerToast(`🗑️ Projet retiré définitivement.`);
+    } catch (error) {
+      alert(error instanceof Error ? error.message : 'Suppression impossible.');
     }
-    const updated = projects.filter(p => p.id !== id);
-    setProjects(updated);
-    localStorage.setItem('p_projets_list', JSON.stringify(updated));
-    triggerToast(`🗑️ Projet ${id.toUpperCase()} retiré définitivement.`);
   };
 
   // Handler to initiate edit project
@@ -424,7 +440,21 @@ export default function App() {
               settings={settings} 
               onUpdateSettings={handleUpdateSettings} 
               users={users}
-              onUpdateUsers={handleUpdateUsers}
+              onCreateUser={async (input) => {
+                await syncUsersState(() => platformApi.createUser({ ...input, active: true }));
+              }}
+              onDeleteUser={async (userId) => {
+                await syncUsersState(() => platformApi.deleteUser(userId));
+              }}
+              onResetUserPassword={async (userId, password) => {
+                await syncUsersState(() => platformApi.updateUser(userId, { password }));
+              }}
+              onSaveEditedUser={async (userId, data) => {
+                await syncUsersState(() => platformApi.updateUser(userId, data));
+              }}
+              onToggleUserActive={async (userId, active) => {
+                await syncUsersState(() => platformApi.updateUser(userId, { active }));
+              }}
               currentUser={currentUser}
               auditLogs={auditLogs}
               onRefreshAuditLogs={refreshAuditLogs}
@@ -438,8 +468,16 @@ export default function App() {
   };
 
   // Redirect if logged out or if user tries to bypass tabs
+  if (!authReady) {
+    return (
+      <div className="min-h-screen flex items-center justify-center bg-slate-50 text-slate-600 text-sm">
+        Chargement de la session…
+      </div>
+    );
+  }
+
   if (!currentUser) {
-    return <Login users={users} onLoginSuccess={handleLoginSuccess} />;
+    return <Login onLoginSuccess={handleLoginSuccess} />;
   }
 
   return (
@@ -607,6 +645,18 @@ export default function App() {
 
       {/* 3. APPLET MAIN WRAPPER CONTAINER */}
       <main className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8">
+        {loadError && (
+          <div className="mb-4 flex items-center gap-2 rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-800">
+            <AlertCircle className="h-4 w-4 shrink-0" />
+            <span>{loadError}</span>
+          </div>
+        )}
+        {dataLoading && (
+          <p className="mb-4 text-sm text-slate-500">Synchronisation avec le serveur…</p>
+        )}
+        {isSavingProject && (
+          <p className="mb-4 text-sm text-indigo-600">Enregistrement du projet en cours…</p>
+        )}
         <div className="min-h-96" id="applet-subview-panel">
           <AnimatePresence mode="wait">
             {renderSubView()}

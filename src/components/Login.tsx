@@ -8,13 +8,14 @@ import { User } from '../types';
 import { Mail, Lock, Key, AlertCircle, CheckCircle, RefreshCw, ArrowLeft } from 'lucide-react';
 import { motion, AnimatePresence } from 'motion/react';
 import platformLogo from '@/img/logoV1.png';
+import { ApiClientError, apiClient } from '../services/apiClient';
+import { platformApi } from '../services/platformApi';
 
 interface LoginProps {
-  users: User[];
   onLoginSuccess: (user: User) => void;
 }
 
-export default function Login({ users, onLoginSuccess }: LoginProps) {
+export default function Login({ onLoginSuccess }: LoginProps) {
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [loginError, setLoginError] = useState<string | null>(null);
@@ -25,24 +26,30 @@ export default function Login({ users, onLoginSuccess }: LoginProps) {
   const [recoveryMessage, setRecoveryMessage] = useState<string | null>(null);
   const [recoveryError, setRecoveryError] = useState<string | null>(null);
   const [simulatedPassword, setSimulatedPassword] = useState<string | null>(null);
+  const [isSubmitting, setIsSubmitting] = useState(false);
 
-  const handleLogin = (e: React.FormEvent) => {
+  const handleLogin = async (e: React.FormEvent) => {
     e.preventDefault();
     setLoginError(null);
+    setIsSubmitting(true);
 
-    const user = users.find(
-      (u) => u.email.toLowerCase() === email.toLowerCase().trim() && u.password === password
-    );
-
-    if (user && user.active === false) {
-      setLoginError("Ce compte est désactivé. Contactez un administrateur.");
-      return;
-    }
-
-    if (user) {
+    try {
+      await apiClient.login(email.trim(), password);
+      const user = await platformApi.fetchCurrentUser();
+      if (!user.active) {
+        apiClient.clearTokens();
+        setLoginError('Ce compte est désactivé. Contactez un administrateur.');
+        return;
+      }
       onLoginSuccess(user);
-    } else {
-      setLoginError("Identifiant (e-mail) ou mot de passe incorrect.");
+    } catch (error) {
+      const message =
+        error instanceof ApiClientError
+          ? error.message
+          : 'Identifiant (e-mail) ou mot de passe incorrect.';
+      setLoginError(message);
+    } finally {
+      setIsSubmitting(false);
     }
   };
 
@@ -52,57 +59,15 @@ export default function Login({ users, onLoginSuccess }: LoginProps) {
     setRecoveryMessage(null);
     setSimulatedPassword(null);
 
-    const targetUser = users.find(
-      (u) => u.email.toLowerCase() === recoveryEmail.toLowerCase().trim()
+    setRecoveryError(
+      "La réinitialisation automatique n'est plus disponible. Contactez un administrateur."
     );
-
-    if (!targetUser) {
-      setRecoveryError("Aucun compte n'est enregistré avec cette adresse e-mail.");
-      return;
-    }
-
-    // Go to choose option or execute simulated reset immediately
-    // Let's prompt options: Reset simulated, or show Admins
   };
 
-  const executeSimulatedReset = (user: User) => {
-    // Generate a random password
-    const chars = 'abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789!@#$%';
-    let newPass = '';
-    for (let i = 0; i < 8; i++) {
-      newPass += chars.charAt(Math.floor(Math.random() * chars.length));
-    }
-
-    // In a real database we would update the password here, but since this is passed down as users
-    // we can update it in localStorage and locally. Wait! To make it actually work, we should handle this
-    // in the parent component App.tsx where the user accounts state is.
-    // So let's write a callback for reset password or let the login page display the simulated reset,
-    // but how do we update the user's password in localStorage?
-    // We can retrieve the users from localStorage directly, modify the password, and write it back!
-    // That is fully functional and guarantees it actually works!
-    try {
-      const storedUsers = localStorage.getItem('p_users_list');
-      if (storedUsers) {
-        const allUsers: User[] = JSON.parse(storedUsers);
-        const updatedUsers = allUsers.map(u => {
-          if (u.id === user.id) {
-            return { ...u, password: newPass };
-          }
-          return u;
-        });
-        localStorage.setItem('p_users_list', JSON.stringify(updatedUsers));
-        
-        // Force the app users list to reload (since we are updating localStorage, the next time Login accesses the updated localStorage list, it will have the new password!)
-        // Wait, to make it immediately valid in this component session, we can mutate our current local instance or trigger a reload.
-        // Even simpler: we can display the new password, and since the localStorage is updated, the user can immediately log in with it!
-        user.password = newPass; // update in-memory reference as well
-      }
-    } catch (e) {
-      console.error(e);
-    }
-
-    setSimulatedPassword(newPass);
-    setRecoveryStep('reset-email');
+  const executeSimulatedReset = () => {
+    setRecoveryError(
+      "Demandez à un administrateur de réinitialiser votre mot de passe depuis le panneau d'administration."
+    );
   };
 
   const showAdminsInfo = () => {
@@ -110,7 +75,7 @@ export default function Login({ users, onLoginSuccess }: LoginProps) {
   };
 
   const getAdmins = () => {
-    return users.filter(u => u.profile === 'admin');
+    return [] as User[];
   };
 
   return (
@@ -219,9 +184,10 @@ export default function Login({ users, onLoginSuccess }: LoginProps) {
                   <button
                     id="btn-submit-login"
                     type="submit"
-                    className="w-full py-2.5 bg-indigo-600 hover:bg-indigo-700 text-white rounded-lg text-xs font-semibold transition-all shadow-md hover:shadow-lg shadow-indigo-950/30 cursor-pointer mt-2"
+                    disabled={isSubmitting}
+                    className="w-full py-2.5 bg-indigo-600 hover:bg-indigo-700 disabled:opacity-60 text-white rounded-lg text-xs font-semibold transition-all shadow-md hover:shadow-lg shadow-indigo-950/30 cursor-pointer mt-2"
                   >
-                    Se connecter de manière sécurisée
+                    {isSubmitting ? 'Connexion…' : 'Se connecter de manière sécurisée'}
                   </button>
                 </form>
 
@@ -293,12 +259,11 @@ export default function Login({ users, onLoginSuccess }: LoginProps) {
                     <button
                       type="button"
                       onClick={() => {
-                        const targetUser = users.find(u => u.email.toLowerCase() === recoveryEmail.toLowerCase().trim());
-                        if (targetUser) {
-                          executeSimulatedReset(targetUser);
-                        } else {
-                          setRecoveryError("Aucun compte n'est enregistré avec cette adresse e-mail.");
+                        if (!recoveryEmail.trim()) {
+                          setRecoveryError('Veuillez saisir votre adresse e-mail.');
+                          return;
                         }
+                        executeSimulatedReset();
                       }}
                       className="w-full py-2.5 bg-indigo-600 hover:bg-indigo-700 text-white rounded-lg text-xs font-semibold transition-all shadow-md flex items-center justify-center gap-2 cursor-pointer"
                     >
@@ -309,12 +274,11 @@ export default function Login({ users, onLoginSuccess }: LoginProps) {
                     <button
                       type="button"
                       onClick={() => {
-                        const targetUser = users.find(u => u.email.toLowerCase() === recoveryEmail.toLowerCase().trim());
-                        if (targetUser) {
-                          showAdminsInfo();
-                        } else {
-                          setRecoveryError("Aucun compte n'est enregistré avec cette adresse e-mail.");
+                        if (!recoveryEmail.trim()) {
+                          setRecoveryError('Veuillez saisir votre adresse e-mail.');
+                          return;
                         }
+                        showAdminsInfo();
                       }}
                       className="w-full py-2.5 bg-slate-800 hover:bg-slate-700 text-white rounded-lg text-xs font-semibold transition-all border border-slate-750 flex items-center justify-center gap-2 cursor-pointer"
                     >

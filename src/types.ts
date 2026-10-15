@@ -32,6 +32,7 @@ export interface ActivityMultilateral {
 
 export interface ProjectBilateral {
   id: string;
+  displayCode?: string;
   type: 'bilateral';
   name: string; // Mandatory project name
   acronym: string;
@@ -55,6 +56,7 @@ export interface ProjectBilateral {
 
 export interface ProjectMultilateral {
   id: string;
+  displayCode?: string;
   type: 'multilateral';
   name: string;
   acronym?: string;
@@ -125,6 +127,30 @@ export interface AuditLogEntry {
   projectId: string | null;
   projectLabel: string | null;
   description: string;
+}
+
+export interface ApiErrorBody {
+  error: string;
+  details?: unknown;
+}
+
+export interface AuthUserSummary {
+  id: string;
+  email: string;
+  firstName: string;
+  lastName: string;
+  profile: 'admin' | 'user';
+}
+
+export interface AuthTokens {
+  accessToken: string;
+  refreshToken: string;
+  user: AuthUserSummary;
+}
+
+export interface RefreshTokenResponse {
+  accessToken: string;
+  refreshToken: string;
 }
 
 

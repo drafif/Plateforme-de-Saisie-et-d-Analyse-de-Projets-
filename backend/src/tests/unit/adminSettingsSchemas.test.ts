@@ -1,0 +1,90 @@
+import { AdminSettingsSchema } from '../../schemas/adminSettingsSchemas';
+
+const REQUIRED_KEYS = [
+  'bilateralTypes',
+  'bilateralDomains',
+  'multilateralTypes',
+  'multilateralTargetGroups',
+] as const;
+
+const validSettings = {
+  bilateralTypes: ['Coopération technique'],
+  bilateralDomains: ['Santé', 'Éducation'],
+  multilateralTypes: ['Programme'],
+  multilateralTargetGroups: ['Jeunes'],
+};
+
+describe('AdminSettingsSchema', () => {
+  test('accepte une configuration complète', () => {
+    expect(AdminSettingsSchema.safeParse(validSettings).success).toBe(true);
+  });
+
+  test.each(REQUIRED_KEYS)('rejette l’absence de %s', (key) => {
+    const input: Record<string, unknown> = { ...validSettings };
+    delete input[key];
+
+    expect(AdminSettingsSchema.safeParse(input).success).toBe(false);
+  });
+
+  test.each(REQUIRED_KEYS)('rejette une liste %s vide', (key) => {
+    const result = AdminSettingsSchema.safeParse({ ...validSettings, [key]: [] });
+
+    expect(result.success).toBe(false);
+    if (!result.success) {
+      expect(result.error.issues[0]?.message).toMatch(
+        /: au moins une valeur requise$/
+      );
+    }
+  });
+
+  test('rejette une valeur vide dans une liste', () => {
+    const result = AdminSettingsSchema.safeParse({
+      ...validSettings,
+      bilateralDomains: ['Santé', ''],
+    });
+
+    expect(result.success).toBe(false);
+    if (!result.success) {
+      expect(result.error.issues[0]?.path.join('.')).toBe('bilateralDomains.1');
+    }
+  });
+
+  test('rejette une liste contenant un non-string', () => {
+    expect(
+      AdminSettingsSchema.safeParse({ ...validSettings, bilateralTypes: [42] })
+        .success
+    ).toBe(false);
+  });
+
+  test('rejette une valeur non tableau', () => {
+    expect(
+      AdminSettingsSchema.safeParse({
+        ...validSettings,
+        multilateralTypes: 'Programme',
+      }).success
+    ).toBe(false);
+  });
+
+  test('nomme le référentiel fautif dans le message d’erreur', () => {
+    const result = AdminSettingsSchema.safeParse({
+      ...validSettings,
+      multilateralTargetGroups: [],
+    });
+
+    expect(result.success).toBe(false);
+    if (!result.success) {
+      expect(result.error.issues[0]?.message).toBe(
+        'Groupes cibles multilatéraux : au moins une valeur requise'
+      );
+    }
+  });
+
+  test('ignore les référentiels non déclarés', () => {
+    const parsed = AdminSettingsSchema.parse({
+      ...validSettings,
+      unknownReferential: ['X'],
+    });
+
+    expect('unknownReferential' in parsed).toBe(false);
+  });
+});

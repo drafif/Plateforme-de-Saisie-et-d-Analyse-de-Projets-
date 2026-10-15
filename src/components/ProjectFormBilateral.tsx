@@ -214,11 +214,11 @@ export default function ProjectFormBilateral({
 
     // Validate activities
     const invalidActivity = activities.some(act =>
-      !act.label.trim() || act.beneficiaries.length === 0 || !act.result.trim() || !act.startDate || !act.endDate
+      !act.label.trim() || !act.result.trim() || !act.startDate || !act.endDate
       || act.beneficiaries.some(b => !b.label.trim() || b.count < 1)
     );
     if (invalidActivity) {
-      newErrors.activities = "Chaque activité doit avoir un libellé, un résultat, au moins un bénéficiaire et une période de réalisation définie.";
+      newErrors.activities = "Chaque activité doit avoir un libellé, un résultat et une période de réalisation définie.";
     }
 
     const timelineErr = activities.some(act =>
@@ -270,6 +270,7 @@ export default function ProjectFormBilateral({
 
     const project: ProjectBilateral = {
       id: projectToEdit ? projectToEdit.id : `bil-${Date.now()}`,
+      displayCode: projectToEdit?.displayCode,
       type: 'bilateral',
       name: name.trim(),
       acronym: acronym.trim(),
@@ -751,7 +752,7 @@ export default function ProjectFormBilateral({
 
                 <div className="md:col-span-12 space-y-1">
                   <label className="block text-[11px] font-semibold text-slate-500 uppercase">
-                    Bénéficiaires <span className="text-red-500">*</span>
+                    Bénéficiaires <span className="text-slate-400 font-normal">(Facultatif)</span>
                   </label>
                   <ActivityBeneficiariesModal
                     beneficiaries={activity.beneficiaries}

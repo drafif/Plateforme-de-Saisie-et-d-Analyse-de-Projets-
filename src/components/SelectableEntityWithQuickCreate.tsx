@@ -161,7 +161,7 @@ export default function SelectableEntityWithQuickCreate(props: SelectableEntityW
 
   const handleQuickCreate = (rawValue: string) => {
     const result = addReferentialValue(settings, settingsKey, rawValue);
-    if (!result.success) {
+    if (result.success === false) {
       setModalError(result.error);
       return;
     }

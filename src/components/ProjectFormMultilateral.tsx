@@ -276,11 +276,11 @@ export default function ProjectFormMultilateral({
 
     // Activities verification
     const invalidAct = activities.some(act =>
-      !act.label.trim() || act.beneficiaries.length === 0 || !act.result.trim() || !act.startDate || !act.endDate
+      !act.label.trim() || !act.result.trim() || !act.startDate || !act.endDate
       || act.beneficiaries.some(b => !b.label.trim() || b.count < 1)
     );
     if (invalidAct) {
-      newErrors.activities = "Toutes les activités doivent avoir un libellé, un résultat, au moins un bénéficiaire et une période de réalisation définis.";
+      newErrors.activities = "Toutes les activités doivent avoir un libellé, un résultat et une période de réalisation définis.";
     }
 
     // Activity timeline validation
@@ -332,6 +332,7 @@ export default function ProjectFormMultilateral({
 
     const project: ProjectMultilateral = {
       id: projectToEdit ? projectToEdit.id : `mul-${Date.now()}`,
+      displayCode: projectToEdit?.displayCode,
       type: 'multilateral',
       name: name.trim(),
       acronym: acronym.trim() || undefined,
@@ -931,7 +932,7 @@ export default function ProjectFormMultilateral({
         <div className="flex items-center justify-between">
           <div className="space-y-0.5">
             <h3 className="text-md font-bold font-display text-slate-800 border-l-3 border-indigo-600 pl-2">8. Liste des Activités avec Périodes</h3>
-            <p className="text-xs text-slate-500">Chaque activité multilatérale est définie obligatoirement par son bénéficiaire et sa plage temporelle d'exécution.</p>
+            <p className="text-xs text-slate-500">Chaque activité doit comporter un libellé, un résultat et une plage temporelle d'exécution ; les bénéficiaires sont facultatifs.</p>
           </div>
           
           <button
@@ -1040,7 +1041,7 @@ export default function ProjectFormMultilateral({
                 </div>
 
                 <div className="md:col-span-12 space-y-1">
-                  <label className="block text-[11px] font-semibold text-slate-500 uppercase">Bénéficiaires <span className="text-red-500">*</span></label>
+                  <label className="block text-[11px] font-semibold text-slate-500 uppercase">Bénéficiaires <span className="text-slate-400 font-normal">(Facultatif)</span></label>
                   <ActivityBeneficiariesModal
                     beneficiaries={activity.beneficiaries}
                     onChange={(beneficiaries) => handleUpdateActivityBeneficiaries(indexInArray, beneficiaries)}

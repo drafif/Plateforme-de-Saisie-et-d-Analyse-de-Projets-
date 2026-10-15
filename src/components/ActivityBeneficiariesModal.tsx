@@ -79,8 +79,9 @@ export default function ActivityBeneficiariesModal({
   };
 
   const handleSave = () => {
-    if (draft.length === 0) {
-      alert('Ajoutez au moins un bénéficiaire avec un effectif.');
+    const invalidEntry = draft.some((b) => !b.label.trim() || b.count < 1);
+    if (invalidEntry) {
+      alert('Chaque bénéficiaire doit avoir un libellé et un effectif positif.');
       return;
     }
     onChange(draft);

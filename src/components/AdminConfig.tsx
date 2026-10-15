@@ -12,19 +12,45 @@ import SystemAuditLog from './SystemAuditLog';
 
 interface AdminConfigProps {
   settings: AdminSettings;
-  onUpdateSettings: (newSettings: AdminSettings) => void;
+  onUpdateSettings: (newSettings: AdminSettings, options?: { silent?: boolean }) => void | Promise<void>;
   users: User[];
-  onUpdateUsers: (newUsers: User[]) => void;
+  onCreateUser: (input: {
+    lastName: string;
+    firstName: string;
+    email: string;
+    position: string;
+    profile: 'admin' | 'user';
+    password: string;
+  }) => Promise<void>;
+  onDeleteUser: (userId: string) => Promise<void>;
+  onResetUserPassword: (userId: string, password: string) => Promise<void>;
+  onSaveEditedUser: (
+    userId: string,
+    data: {
+      lastName: string;
+      firstName: string;
+      email: string;
+      position: string;
+      profile: 'admin' | 'user';
+      active: boolean;
+      password?: string;
+    }
+  ) => Promise<void>;
+  onToggleUserActive: (userId: string, active: boolean) => Promise<void>;
   currentUser: User | null;
   auditLogs: AuditLogEntry[];
-  onRefreshAuditLogs: () => void;
+  onRefreshAuditLogs: () => void | Promise<void>;
 }
 
 export default function AdminConfig({ 
   settings, 
   onUpdateSettings,
   users,
-  onUpdateUsers,
+  onCreateUser,
+  onDeleteUser,
+  onResetUserPassword,
+  onSaveEditedUser,
+  onToggleUserActive,
   currentUser,
   auditLogs,
   onRefreshAuditLogs
@@ -54,7 +80,7 @@ export default function AdminConfig({
   const [editActive, setEditActive] = useState(true);
 
   // Handler to create user
-  const handleCreateUser = (e: React.FormEvent) => {
+  const handleCreateUser = async (e: React.FormEvent) => {
     e.preventDefault();
     const emailTrim = newEmail.trim().toLowerCase();
     if (!newLastName.trim() || !newFirstName.trim() || !emailTrim || !newPosition.trim() || !newPassword) {
@@ -62,37 +88,34 @@ export default function AdminConfig({
       return;
     }
     
-    // Check if email already exists
     if (users.some(u => u.email.toLowerCase() === emailTrim)) {
       alert("Cet e-mail est déjà utilisé par un autre compte.");
       return;
     }
 
-    const newUser: User = {
-      id: Math.random().toString(36).substring(2, 15),
-      lastName: newLastName.trim(),
-      firstName: newFirstName.trim(),
-      email: emailTrim,
-      position: newPosition.trim(),
-      profile: newProfile,
-      password: newPassword,
-      active: true
-    };
-
-    onUpdateUsers([...users, newUser]);
-    
-    // Reset form
-    setNewLastName('');
-    setNewFirstName('');
-    setNewEmail('');
-    setNewPosition('');
-    setNewProfile('user');
-    setNewPassword('');
-    setShowAddUserForm(false);
+    try {
+      await onCreateUser({
+        lastName: newLastName.trim(),
+        firstName: newFirstName.trim(),
+        email: emailTrim,
+        position: newPosition.trim(),
+        profile: newProfile,
+        password: newPassword,
+      });
+      setNewLastName('');
+      setNewFirstName('');
+      setNewEmail('');
+      setNewPosition('');
+      setNewProfile('user');
+      setNewPassword('');
+      setShowAddUserForm(false);
+    } catch (error) {
+      alert(error instanceof Error ? error.message : 'Impossible de créer le compte.');
+    }
   };
 
   // Handler to delete user (only simple users)
-  const handleDeleteUser = (userId: string, userEmail: string) => {
+  const handleDeleteUser = async (userId: string, userEmail: string) => {
     if (userId === currentUser?.id) {
       alert("Vous ne pouvez pas supprimer votre propre compte.");
       return;
@@ -104,26 +127,28 @@ export default function AdminConfig({
     }
 
     if (confirm(`Êtes-vous sûr de vouloir supprimer définitivement le compte de ${userEmail} ?`)) {
-      const updated = users.filter(u => u.id !== userId);
-      onUpdateUsers(updated);
+      try {
+        await onDeleteUser(userId);
+      } catch (error) {
+        alert(error instanceof Error ? error.message : 'Suppression impossible.');
+      }
     }
   };
 
   // Handler to reset password
-  const handleResetPassword = (userId: string) => {
+  const handleResetPassword = async (userId: string) => {
     if (!resetPasswordValue.trim()) {
       alert("Veuillez saisir un mot de passe valide.");
       return;
     }
-    const updated = users.map(u => 
-      u.id === userId 
-        ? { ...u, password: resetPasswordValue.trim() } 
-        : u
-    );
-    onUpdateUsers(updated);
-    setResettingUserId(null);
-    setResetPasswordValue('');
-    alert("Le mot de passe a été réinitialisé avec succès.");
+    try {
+      await onResetUserPassword(userId, resetPasswordValue.trim());
+      setResettingUserId(null);
+      setResetPasswordValue('');
+      alert("Le mot de passe a été réinitialisé avec succès.");
+    } catch (error) {
+      alert(error instanceof Error ? error.message : 'Réinitialisation impossible.');
+    }
   };
 
   const openEditUserModal = (user: User) => {
@@ -142,7 +167,7 @@ export default function AdminConfig({
     setEditPassword('');
   };
 
-  const handleSaveEditedUser = (e: React.FormEvent) => {
+  const handleSaveEditedUser = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!editingUser) return;
 
@@ -162,26 +187,24 @@ export default function AdminConfig({
       return;
     }
 
-    const updated = users.map((u) => {
-      if (u.id !== editingUser.id) return u;
-      return {
-        ...u,
+    try {
+      await onSaveEditedUser(editingUser.id, {
         lastName: editLastName.trim(),
         firstName: editFirstName.trim(),
         email: emailTrim,
         position: editPosition.trim(),
         profile: editProfile,
         active: editActive,
-        password: editPassword.trim() ? editPassword.trim() : u.password
-      };
-    });
-
-    onUpdateUsers(updated);
-    closeEditUserModal();
-    alert('Les informations du compte ont été mises à jour.');
+        password: editPassword.trim() || undefined,
+      });
+      closeEditUserModal();
+      alert('Les informations du compte ont été mises à jour.');
+    } catch (error) {
+      alert(error instanceof Error ? error.message : 'Mise à jour impossible.');
+    }
   };
 
-  const handleToggleUserActive = (user: User) => {
+  const handleToggleUserActive = async (user: User) => {
     if (user.id === currentUser?.id && user.active !== false) {
       alert("Vous ne pouvez pas désactiver votre propre compte pendant votre session.");
       return;
@@ -193,9 +216,11 @@ export default function AdminConfig({
       return;
     }
 
-    onUpdateUsers(
-      users.map((u) => (u.id === user.id ? { ...u, active: nextActive } : u))
-    );
+    try {
+      await onToggleUserActive(user.id, nextActive);
+    } catch (error) {
+      alert(error instanceof Error ? error.message : 'Action impossible.');
+    }
   };
 
   // Local states for inputs and editing items
@@ -218,7 +243,7 @@ export default function AdminConfig({
   // Generic helpers to modify arrays in Settings
   const addValue = (key: keyof AdminSettings, value: string, resetFn: () => void) => {
     const result = addReferentialValue(settings, key, value);
-    if (!result.success) {
+    if (result.success === false) {
       alert(result.error);
       return;
     }

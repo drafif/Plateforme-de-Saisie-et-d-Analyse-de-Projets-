@@ -14,6 +14,7 @@ import {
   buildCsvExportDescription,
   buildMaterialsPdfExportDescription
 } from '../auditLog';
+import { getProjectDisplayCode } from '../projectDisplayCode';
 import ProjectActivityLog from './ProjectActivityLog';
 import { 
   Building2, Globe2, Landmark, PieChart, Users, Milestone, Calendar, 
@@ -371,6 +372,7 @@ export default function Dashboard({
         let matchesSearch = true;
         if (term) {
           const searchableText = [
+            getProjectDisplayCode(p),
             p.type === 'bilateral' ? `${p.name || ''} ${p.acronym || ''} ${p.description || ''}` : `${p.name || ''} ${p.acronym || ''} ${p.programName || ''}`,
             p.projectType,
             p.type === 'bilateral' ? p.tunisianPartner : p.implementationPartner,
@@ -479,7 +481,7 @@ export default function Dashboard({
     }
 
     const headers = [
-      'ID', 'Type', 'Acronyme', 'Nom Complet', 'Programme', 'Type Projet',
+      'Code Projet', 'Type', 'Acronyme', 'Nom Complet', 'Programme', 'Type Projet',
       'Localisation / Continent', 'Détails Géo / Pays', 'Partenaire Principal', 
       'Partenaire Secondaire / Bailleur', 'Budget TND', 'Budget Devise', 'Devise Symbol',
       'Chef Projet / Responsable', 'E-mail', 'Taux de réalisation (%)',
@@ -489,7 +491,7 @@ export default function Dashboard({
     const rows = filteredProjects.map((p) => {
       const isBilateral = p.type === 'bilateral';
       return [
-        p.id,
+        getProjectDisplayCode(p),
         p.type.toUpperCase(),
         p.acronym || '',
         p.name || '',
@@ -665,7 +667,7 @@ export default function Dashboard({
 
     const isBilateral = project.type === 'bilateral';
     const projName = isBilateral ? (project as ProjectBilateral).acronym : (project as ProjectMultilateral).name;
-    const projectCode = project.id.toUpperCase();
+    const projectCode = getProjectDisplayCode(project);
 
     // Prepare Materials HTML
     const mats = project.materials || [];
@@ -2402,7 +2404,7 @@ export default function Dashboard({
                           <div className="space-y-1.5 max-w-sm">
                             <div className="flex items-center gap-1.5 flex-wrap">
                               <span className="bg-slate-100 text-slate-700 px-2 py-0.5 rounded text-[9px] font-bold font-mono uppercase tracking-wide">
-                                {p.id.toUpperCase()}
+                                {getProjectDisplayCode(p)}
                               </span>
                               {p.acronym && (
                                 <span className="bg-indigo-50 text-indigo-700 px-1.5 py-0.5 rounded text-[9.5px] font-extrabold tracking-wider uppercase font-sans border border-indigo-100">
@@ -2525,7 +2527,7 @@ export default function Dashboard({
                             <button
                               id={`btn-delete-${p.id}`}
                               onClick={() => {
-                                if (confirm(`Êtes-vous sûr de vouloir supprimer définitivement ce projet ${p.id} ?`)) {
+                                if (confirm(`Êtes-vous sûr de vouloir supprimer définitivement ce projet ${getProjectDisplayCode(p)} ?`)) {
                                   onDeleteProject(p.id);
                                 }
                               }}
@@ -2568,7 +2570,7 @@ export default function Dashboard({
                 <div className="space-y-1 bg-transparent">
                   <div className="flex gap-2 items-center">
                     <span className="px-2 py-0.5 rounded text-[9px] font-bold uppercase font-mono bg-indigo-100 text-indigo-700">
-                      {selectedProject.id}
+                      {getProjectDisplayCode(selectedProject)}
                     </span>
                     <span className={`px-2 py-0.5 rounded-full text-[9px] font-bold ${
                       selectedProject.type === 'bilateral' ? 'bg-blue-105 text-blue-700' : 'bg-indigo-105 text-indigo-750'

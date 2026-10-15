@@ -1,0 +1,119 @@
+import { z } from 'zod';
+
+const isoDateTime = z.string().datetime({ message: 'Format date invalide (ISO 8601)' });
+
+function addProjectRefinements(
+  data: z.infer<typeof ProjectBilateralObjectSchema> | z.infer<typeof ProjectMultilateralObjectSchema>,
+  ctx: z.RefinementCtx
+) {
+  if (new Date(data.startDate) > new Date(data.endDate)) {
+    ctx.addIssue({
+      code: z.ZodIssueCode.custom,
+      message: 'Date fin doit être après date début',
+      path: ['endDate'],
+    });
+  }
+
+  if (
+    data.type === 'multilateral' &&
+    data.localizationType === 'local' &&
+    !data.governorate
+  ) {
+    ctx.addIssue({
+      code: z.ZodIssueCode.custom,
+      message: 'Gouvernorat obligatoire si localisation locale',
+      path: ['governorate'],
+    });
+  }
+}
+
+const ProjectBaseSchema = z.object({
+  name: z.string().min(1, 'Nom obligatoire').max(500),
+  startDate: isoDateTime,
+  endDate: isoDateTime,
+  budgetTND: z.number().positive().optional(),
+  budgetDevise: z.number().positive().optional(),
+  budgetCurrencySymbol: z
+    .string()
+    .regex(/^[A-Z]{3}$/, 'Format devise invalide (ex: EUR, USD)')
+    .optional(),
+});
+
+const ProjectBilateralObjectSchema = ProjectBaseSchema.extend({
+  type: z.literal('bilateral'),
+  acronym: z.string().min(1, 'Acronyme obligatoire pour bilateral'),
+  description: z.string().optional(),
+  projectType: z.string().min(1),
+  continent: z.string().min(1),
+  country: z.string().min(1),
+  tunisianPartner: z.string().min(1),
+  foreignPartner: z.string().min(1),
+  domains: z.array(z.string().min(1)).min(1, 'Au moins un domaine requis'),
+});
+
+const ProjectMultilateralObjectSchema = ProjectBaseSchema.extend({
+  type: z.literal('multilateral'),
+  budgetTND: z.number().positive('Budget obligatoire pour multilateral'),
+  acronym: z.string().optional(),
+  programName: z.string().optional(),
+  localizationType: z.enum(['national', 'local']),
+  governorate: z.string().optional(),
+  delegation: z.string().optional(),
+  municipality: z.string().optional(),
+  implementationPartner: z.string().min(1),
+  financialPartner: z.string().min(1),
+  projectManager: z.string().min(1),
+  contactName: z.string().min(1),
+  responsibleDepartment: z.string().min(1),
+  email: z.string().email('Email invalide'),
+  projectType: z.string().min(1),
+  targetGroups: z.array(z.string().min(1)).min(1),
+  summary: z.string().min(10, 'Résumé obligatoire (min 10 caractères)'),
+  objective: z.string().min(10, 'Objectifs obligatoires (min 10 caractères)'),
+  results: z.array(z.string()),
+  completionPercentage: z.number().int().min(0).max(100).default(0),
+});
+
+export const CreateProjectBilateralSchema = ProjectBilateralObjectSchema.superRefine(
+  (data, ctx) => addProjectRefinements(data, ctx)
+);
+
+export const CreateProjectMultilateralSchema =
+  ProjectMultilateralObjectSchema.superRefine((data, ctx) =>
+    addProjectRefinements(data, ctx)
+  );
+
+export const CreateProjectSchema = z
+  .discriminatedUnion('type', [
+    ProjectBilateralObjectSchema,
+    ProjectMultilateralObjectSchema,
+  ])
+  .superRefine((data, ctx) => addProjectRefinements(data, ctx));
+
+export const UpdateProjectBilateralSchema = ProjectBilateralObjectSchema.partial().extend(
+  {
+    type: z.literal('bilateral'),
+  }
+);
+
+export const UpdateProjectMultilateralSchema =
+  ProjectMultilateralObjectSchema.partial().extend({
+    type: z.literal('multilateral'),
+  });
+
+export const UpdateProjectSchema = z.discriminatedUnion('type', [
+  UpdateProjectBilateralSchema,
+  UpdateProjectMultilateralSchema,
+]);
+
+export type CreateProjectInput = z.infer<typeof CreateProjectSchema>;
+export type UpdateProjectInput = z.infer<typeof UpdateProjectSchema>;
+
+/** Champs renvoyés par l'API (displayCode généré côté serveur, non modifiable). */
+export const ProjectApiResponseSchema = z.object({
+  id: z.string().uuid(),
+  displayCode: z.string().regex(/^(BILL|MULT)-\d+$/, 'Code projet invalide'),
+  type: z.enum(['bilateral', 'multilateral']),
+});
+
+export type ProjectApiResponse = z.infer<typeof ProjectApiResponseSchema>;

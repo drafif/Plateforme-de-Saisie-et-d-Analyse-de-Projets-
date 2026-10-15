@@ -6,6 +6,7 @@
 import React, { useMemo, useState } from 'react';
 import { Project, ProjectBilateral, ProjectMultilateral } from '../types';
 import { getActivityBeneficiaries } from '../data';
+import { getProjectDisplayCode } from '../projectDisplayCode';
 import { Search, Eye, Percent, Calendar, Landmark } from 'lucide-react';
 import { motion } from 'motion/react';
 
@@ -63,6 +64,7 @@ function makeSnippet(text: string, term: string, maxLen = 120): string {
 
 function collectSearchableEntries(project: Project): Array<{ field: string; value: string }> {
   const entries: Array<{ field: string; value: string }> = [];
+  entries.push({ field: 'Code projet', value: getProjectDisplayCode(project) });
 
   if (project.type === 'bilateral') {
     const p = project as ProjectBilateral;
