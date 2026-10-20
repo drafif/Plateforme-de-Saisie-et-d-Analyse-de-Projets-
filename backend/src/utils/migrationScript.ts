@@ -396,11 +396,13 @@ export async function migrateFromLocalStorage(data: LocalStorageData) {
 
       const createdBy = resolveCreatedBy(oldProject, data, userIdMapping);
 
+      const displayCode = await generateNextDisplayCode(oldProject.type, tx);
       let projectData: Prisma.ProjectUncheckedCreateInput;
 
       if (oldProject.type === 'bilateral') {
         projectData = {
           id: oldProject.id,
+          displayCode,
           type: oldProject.type,
           name: oldProject.name,
           startDate,
@@ -425,6 +427,7 @@ export async function migrateFromLocalStorage(data: LocalStorageData) {
       } else {
         projectData = {
           id: oldProject.id,
+          displayCode,
           type: oldProject.type,
           name: oldProject.name,
           startDate,
@@ -465,8 +468,6 @@ export async function migrateFromLocalStorage(data: LocalStorageData) {
             (oldProject.completionPercentage as number | undefined) ?? 0,
         };
       }
-
-      projectData.displayCode = await generateNextDisplayCode(oldProject.type, tx);
 
       const project = await tx.project.create({
         data: projectData,

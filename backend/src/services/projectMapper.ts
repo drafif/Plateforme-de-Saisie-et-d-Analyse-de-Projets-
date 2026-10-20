@@ -2,14 +2,16 @@ import type { Prisma } from '@prisma/client';
 import type { CreateProjectInput, UpdateProjectInput } from '../schemas/projectSchemas';
 import { computeDurationString } from '../utils/dateUtils';
 
+export type ProjectCreateDataWithoutCode = Omit<Prisma.ProjectCreateInput, 'displayCode'>;
+
 export function mapCreateProjectToDb(
   validated: CreateProjectInput,
   userId: string
-): Prisma.ProjectCreateInput {
+): ProjectCreateDataWithoutCode {
   const startDate = new Date(validated.startDate);
   const endDate = new Date(validated.endDate);
 
-  const base: Prisma.ProjectCreateInput = {
+  const base: ProjectCreateDataWithoutCode = {
     type: validated.type,
     name: validated.name,
     startDate,
