@@ -4,6 +4,7 @@
  */
 
 import { Project, AdminSettings, User, Material, ActivityBeneficiary } from './types';
+import { DEFAULT_DASHBOARD_VISIBILITY } from './dashboard/dashboardVisibilityCatalog';
 
 export const PREDEFINED_BENEFICIARIES = [
   'jeune',
@@ -343,7 +344,9 @@ export const DEFAULT_ADMIN_SETTINGS: AdminSettings = {
     'Société Civile & ONGs',
     'Agriculteurs Locaux',
     'Startups Innovantes'
-  ]
+  ],
+  budgetCurrencies: ['EUR', 'USD', 'GBP', 'CHF', 'JPY', 'CAD'],
+  dashboardVisibility: DEFAULT_DASHBOARD_VISIBILITY
 };
 
 // Helper utility to calculate the project duration between two dates

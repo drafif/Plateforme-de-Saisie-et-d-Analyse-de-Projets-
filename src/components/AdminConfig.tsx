@@ -4,11 +4,13 @@
  */
 
 import React, { useState } from 'react';
-import { addReferentialValue } from '../referentialUtils';
+import { addReferentialValue, type ReferentialKey } from '../referentialUtils';
+import { getCurrencySelectLabel, isValidCurrencyCode, normalizeCurrencyCode } from '../utils/currencyLabels';
 import { AdminSettings, User, AuditLogEntry } from '../types';
-import { Plus, Edit2, Trash2, Check, X, ShieldAlert, Settings, Users, Key, Power, ScrollText } from 'lucide-react';
+import { Plus, Edit2, Trash2, Check, X, ShieldAlert, Settings, Users, Key, Power, ScrollText, LayoutDashboard, Coins } from 'lucide-react';
 import { motion, AnimatePresence } from 'motion/react';
 import SystemAuditLog from './SystemAuditLog';
+import DashboardVisibilitySettings from './admin/DashboardVisibilitySettings';
 
 interface AdminConfigProps {
   settings: AdminSettings;
@@ -40,6 +42,7 @@ interface AdminConfigProps {
   currentUser: User | null;
   auditLogs: AuditLogEntry[];
   onRefreshAuditLogs: () => void | Promise<void>;
+  onNavigateToDashboard?: () => void;
 }
 
 export default function AdminConfig({ 
@@ -53,9 +56,10 @@ export default function AdminConfig({
   onToggleUserActive,
   currentUser,
   auditLogs,
-  onRefreshAuditLogs
+  onRefreshAuditLogs,
+  onNavigateToDashboard,
 }: AdminConfigProps) {
-  const [adminTab, setAdminTab] = useState<'settings' | 'users' | 'audit'>('settings');
+  const [adminTab, setAdminTab] = useState<'settings' | 'dashboard' | 'users' | 'audit'>('settings');
   // User Management states
   const [showAddUserForm, setShowAddUserForm] = useState(false);
   const [newLastName, setNewLastName] = useState('');
@@ -240,8 +244,12 @@ export default function AdminConfig({
   const [editingMultilateralTargetGroupIdx, setEditingMultilateralTargetGroupIdx] = useState<number | null>(null);
   const [editingMultilateralTargetGroupVal, setEditingMultilateralTargetGroupVal] = useState('');
 
+  const [newCurrencyCode, setNewCurrencyCode] = useState('');
+  const [editingCurrencyIdx, setEditingCurrencyIdx] = useState<number | null>(null);
+  const [editingCurrencyVal, setEditingCurrencyVal] = useState('');
+
   // Generic helpers to modify arrays in Settings
-  const addValue = (key: keyof AdminSettings, value: string, resetFn: () => void) => {
+  const addValue = (key: ReferentialKey, value: string, resetFn: () => void) => {
     const result = addReferentialValue(settings, key, value);
     if (result.success === false) {
       alert(result.error);
@@ -257,16 +265,31 @@ export default function AdminConfig({
   };
 
   const saveEdit = (
-    key: keyof AdminSettings,
+    key: ReferentialKey,
     index: number,
     value: string,
     setIdx: (i: number | null) => void,
     valList: string[]
   ) => {
-    const trimmed = value.trim();
+    let trimmed = value.trim();
     if (!trimmed) return;
+
+    if (key === 'budgetCurrencies') {
+      trimmed = normalizeCurrencyCode(trimmed);
+      if (!isValidCurrencyCode(trimmed)) {
+        alert('Code devise invalide : 3 lettres majuscules (ex. EUR, USD).');
+        return;
+      }
+    }
+
     // Check duplicity excluding current index
-    const exists = valList.some((item, idx) => item.toLowerCase() === trimmed.toLowerCase() && idx !== index);
+    const exists = valList.some((item, idx) => {
+      if (idx === index) return false;
+      if (key === 'budgetCurrencies') {
+        return item.toUpperCase() === trimmed;
+      }
+      return item.toLowerCase() === trimmed.toLowerCase();
+    });
     if (exists) {
       alert('Cette valeur existe déjà dans la liste.');
       return;
@@ -283,7 +306,11 @@ export default function AdminConfig({
     setIdx(null);
   };
 
-  const deleteValue = (key: keyof AdminSettings, index: number, value: string) => {
+  const deleteValue = (key: ReferentialKey, index: number, value: string) => {
+    if (key === 'budgetCurrencies' && settings.budgetCurrencies.length <= 1) {
+      alert('Au moins une devise doit rester disponible.');
+      return;
+    }
     if (confirm(`Êtes-vous sûr de vouloir supprimer "${value}" ?\nCette valeur ne sera plus disponible dans les nouveaux formulaires.`)) {
       const updatedArray = settings[key].filter((_, idx) => idx !== index);
       const updated = {
@@ -331,6 +358,19 @@ export default function AdminConfig({
         </button>
         <button
           type="button"
+          id="admin-tab-dashboard"
+          onClick={() => setAdminTab('dashboard')}
+          className={`flex items-center gap-2 pb-3 px-5 text-sm font-bold border-b-2 tracking-tight transition-all cursor-pointer ${
+            adminTab === 'dashboard'
+              ? 'border-indigo-600 text-indigo-600'
+              : 'border-transparent text-slate-500 hover:text-slate-800'
+          }`}
+        >
+          <LayoutDashboard className="h-4 w-4" />
+          <span>Tableau de bord</span>
+        </button>
+        <button
+          type="button"
           id="admin-tab-users"
           onClick={() => setAdminTab('users')}
           className={`flex items-center gap-2 pb-3 px-5 text-sm font-bold border-b-2 tracking-tight transition-all cursor-pointer ${
@@ -361,6 +401,7 @@ export default function AdminConfig({
       </div>
 
       {adminTab === 'settings' && (
+      <div className="space-y-8">
       <div className="grid grid-cols-1 md:grid-cols-2 gap-8" id="admin-config-grids">
         
         {/* --- SECTION 1 : PROJETS BILATERAUX --- */}
@@ -792,6 +833,135 @@ export default function AdminConfig({
         </div>
 
       </div>
+
+      <div className="bg-white rounded-xl p-5 border border-slate-200 shadow-xs space-y-4" id="admin-sec-currencies">
+        <div className="flex items-center justify-between border-b border-slate-100 pb-3">
+          <div className="space-y-0.5">
+            <h3 className="text-lg font-bold font-display text-slate-900 flex items-center gap-2">
+              <Coins className="h-5 w-5 text-amber-600" />
+              <span>Devises (budget en devise étrangère)</span>
+            </h3>
+            <p className="text-xs text-slate-500">
+              Codes ISO 4217 (3 lettres, ex. EUR, USD). Proposés dans les fiches projet bilatérales et multilatérales.
+            </p>
+          </div>
+          <span className="text-xs font-semibold px-2.5 py-1 bg-amber-50 text-amber-800 rounded-md">Global</span>
+        </div>
+
+        <div className="flex gap-2 max-w-md">
+          <input
+            id="input-add-currency"
+            type="text"
+            placeholder="Ex: EUR, USD..."
+            value={newCurrencyCode}
+            onChange={(e) => setNewCurrencyCode(e.target.value.toUpperCase())}
+            maxLength={3}
+            onKeyDown={(e) => {
+              if (e.key === 'Enter') addValue('budgetCurrencies', newCurrencyCode, () => setNewCurrencyCode(''));
+            }}
+            className="flex-1 text-sm font-mono uppercase bg-slate-50 border border-slate-200 rounded-lg px-3 py-1.5 focus:outline-none focus:border-indigo-500 focus:ring-1 focus:ring-indigo-500"
+          />
+          <button
+            id="btn-add-currency"
+            type="button"
+            onClick={() => addValue('budgetCurrencies', newCurrencyCode, () => setNewCurrencyCode(''))}
+            className="bg-indigo-600 hover:bg-indigo-700 text-white rounded-lg p-2 transition-colors flex items-center justify-center cursor-pointer"
+            title="Ajouter une devise"
+          >
+            <Plus className="h-4 w-4" />
+          </button>
+        </div>
+
+        <div className="border border-slate-100 rounded-lg divide-y divide-slate-100 max-h-60 overflow-y-auto">
+          <AnimatePresence initial={false}>
+            {settings.budgetCurrencies.length === 0 ? (
+              <p className="text-xs text-slate-400 p-4 text-center">Aucune devise configurée.</p>
+            ) : (
+              settings.budgetCurrencies.map((item, idx) => (
+                <motion.div
+                  key={`currency-${item}-${idx}`}
+                  initial={{ opacity: 0, y: -4 }}
+                  animate={{ opacity: 1, y: 0 }}
+                  exit={{ opacity: 0, scale: 0.95 }}
+                  className="p-2.5 flex items-center justify-between gap-2 text-sm text-slate-700"
+                >
+                  {editingCurrencyIdx === idx ? (
+                    <div className="flex items-center gap-1.5 flex-1">
+                      <input
+                        id={`edit-input-currency-${idx}`}
+                        type="text"
+                        value={editingCurrencyVal}
+                        onChange={(e) => setEditingCurrencyVal(e.target.value.toUpperCase())}
+                        maxLength={3}
+                        onKeyDown={(e) => {
+                          if (e.key === 'Enter') {
+                            saveEdit('budgetCurrencies', idx, editingCurrencyVal, setEditingCurrencyIdx, settings.budgetCurrencies);
+                          }
+                          if (e.key === 'Escape') setEditingCurrencyIdx(null);
+                        }}
+                        className="bg-slate-100 border border-slate-300 rounded px-2 py-0.5 text-xs font-mono uppercase w-24 focus:outline-none focus:border-indigo-500"
+                        autoFocus
+                      />
+                      <button
+                        type="button"
+                        id={`btn-save-currency-${idx}`}
+                        onClick={() =>
+                          saveEdit('budgetCurrencies', idx, editingCurrencyVal, setEditingCurrencyIdx, settings.budgetCurrencies)
+                        }
+                        className="text-green-600 hover:bg-green-50 p-1 rounded cursor-pointer"
+                      >
+                        <Check className="h-4 w-4" />
+                      </button>
+                      <button
+                        type="button"
+                        id={`btn-cancel-currency-${idx}`}
+                        onClick={() => setEditingCurrencyIdx(null)}
+                        className="text-slate-400 hover:bg-slate-100 p-1 rounded cursor-pointer"
+                      >
+                        <X className="h-4 w-4" />
+                      </button>
+                    </div>
+                  ) : (
+                    <>
+                      <span className="font-mono font-semibold">{item}</span>
+                      <span className="text-xs text-slate-500 truncate flex-1">{getCurrencySelectLabel(item)}</span>
+                      <div className="flex items-center gap-1 shrink-0">
+                        <button
+                          type="button"
+                          id={`btn-edit-currency-${idx}`}
+                          onClick={() => startEdit(idx, item, setEditingCurrencyIdx, setEditingCurrencyVal)}
+                          className="text-slate-400 hover:text-slate-600 hover:bg-slate-50 p-1 rounded cursor-pointer transition-colors"
+                          title="Modifier"
+                        >
+                          <Edit2 className="h-3.5 w-3.5" />
+                        </button>
+                        <button
+                          type="button"
+                          id={`btn-delete-currency-${idx}`}
+                          onClick={() => deleteValue('budgetCurrencies', idx, item)}
+                          className="text-slate-400 hover:text-red-600 hover:bg-red-50 p-1 rounded cursor-pointer transition-colors"
+                          title="Supprimer"
+                        >
+                          <Trash2 className="h-3.5 w-3.5" />
+                        </button>
+                      </div>
+                    </>
+                  )}
+                </motion.div>
+              ))
+            )}
+          </AnimatePresence>
+        </div>
+      </div>
+      </div>
+      )}
+
+      {adminTab === 'dashboard' && (
+        <DashboardVisibilitySettings
+          settings={settings}
+          onUpdateSettings={onUpdateSettings}
+          onNavigateToDashboard={onNavigateToDashboard}
+        />
       )}
 
       {adminTab === 'users' && (

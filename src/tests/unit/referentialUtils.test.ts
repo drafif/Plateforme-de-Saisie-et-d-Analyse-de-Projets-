@@ -6,6 +6,7 @@
 import { describe, expect, test } from 'vitest';
 import { addReferentialValue } from '../../referentialUtils';
 import type { AdminSettings } from '../../types';
+import { DEFAULT_DASHBOARD_VISIBILITY } from '../../dashboard/dashboardVisibilityCatalog';
 
 function settings(overrides: Partial<AdminSettings> = {}): AdminSettings {
   return {
@@ -13,6 +14,8 @@ function settings(overrides: Partial<AdminSettings> = {}): AdminSettings {
     bilateralDomains: ['Santé Publique', 'Agriculture Durable'],
     multilateralTypes: ['Programme'],
     multilateralTargetGroups: ['Jeunes Diplômés'],
+    budgetCurrencies: ['EUR', 'USD'],
+    dashboardVisibility: DEFAULT_DASHBOARD_VISIBILITY,
     ...overrides,
   };
 }

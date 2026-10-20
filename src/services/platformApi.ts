@@ -11,8 +11,10 @@ import {
   type ApiMaterial,
   type ApiProject,
   type ApiUser,
+  activityMatchesApiPayload,
   activityToApiPayload,
   isPersistedEntityId,
+  materialMatchesApiPayload,
   mapAdminSettings,
   mapApiAuditLog,
   mapApiProject,
@@ -33,6 +35,11 @@ async function syncActivities(projectId: string, project: Project): Promise<void
     if (isPersistedEntityId(activity.id)) {
       const exists = serverActivities.some((a) => a.id === activity.id);
       if (exists) {
+        const serverAct = serverActivities.find((a) => a.id === activity.id);
+        if (serverAct && activityMatchesApiPayload(serverAct, payload)) {
+          kept.add(activity.id);
+          continue;
+        }
         await apiClient.put(`/projects/${projectId}/activities/${activity.id}`, payload);
         kept.add(activity.id);
         continue;
@@ -64,6 +71,11 @@ async function syncMaterials(projectId: string, project: Project): Promise<void>
     if (isPersistedEntityId(material.id)) {
       const exists = serverMaterials.some((m) => m.id === material.id);
       if (exists) {
+        const serverMat = serverMaterials.find((m) => m.id === material.id);
+        if (serverMat && materialMatchesApiPayload(serverMat, payload)) {
+          kept.add(material.id);
+          continue;
+        }
         await apiClient.put(`/projects/${projectId}/materials/${material.id}`, payload);
         kept.add(material.id);
         continue;
@@ -174,7 +186,11 @@ export const platformApi = {
     return (res.data ?? []).map(mapApiAuditLog);
   },
 
-  async logProjectExport(projectId: string): Promise<void> {
-    await apiClient.get(`/projects/${projectId}/export`);
+  async logExportAudit(entry: {
+    projectId: string | null;
+    projectLabel: string | null;
+    description: string;
+  }): Promise<void> {
+    await apiClient.post('/audit-logs/export-events', entry);
   },
 };

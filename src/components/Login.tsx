@@ -3,13 +3,13 @@
  * SPDX-License-Identifier: Apache-2.0
  */
 
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { User } from '../types';
-import { Mail, Lock, Key, AlertCircle, CheckCircle, RefreshCw, ArrowLeft } from 'lucide-react';
-import { motion, AnimatePresence } from 'motion/react';
-import platformLogo from '@/img/logoV1.png';
 import { ApiClientError, apiClient } from '../services/apiClient';
 import { platformApi } from '../services/platformApi';
+import ministryLogo from '@/img/logoV2.png';
+import LoginCard from './login/LoginCard';
+import { REMEMBER_EMAIL_STORAGE_KEY } from './login/loginStats';
 
 interface LoginProps {
   onLoginSuccess: (user: User) => void;
@@ -18,15 +18,17 @@ interface LoginProps {
 export default function Login({ onLoginSuccess }: LoginProps) {
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
+  const [rememberSession, setRememberSession] = useState(false);
   const [loginError, setLoginError] = useState<string | null>(null);
-
-  // Recovery views: 'login' | 'forgot' | 'reset-email' | 'contact-admin'
-  const [recoveryStep, setRecoveryStep] = useState<'login' | 'forgot' | 'reset-email' | 'contact-admin'>('login');
-  const [recoveryEmail, setRecoveryEmail] = useState('');
-  const [recoveryMessage, setRecoveryMessage] = useState<string | null>(null);
-  const [recoveryError, setRecoveryError] = useState<string | null>(null);
-  const [simulatedPassword, setSimulatedPassword] = useState<string | null>(null);
   const [isSubmitting, setIsSubmitting] = useState(false);
+
+  useEffect(() => {
+    const remembered = localStorage.getItem(REMEMBER_EMAIL_STORAGE_KEY);
+    if (remembered) {
+      setEmail(remembered);
+      setRememberSession(true);
+    }
+  }, []);
 
   const handleLogin = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -41,6 +43,13 @@ export default function Login({ onLoginSuccess }: LoginProps) {
         setLoginError('Ce compte est désactivé. Contactez un administrateur.');
         return;
       }
+
+      if (rememberSession) {
+        localStorage.setItem(REMEMBER_EMAIL_STORAGE_KEY, email.trim());
+      } else {
+        localStorage.removeItem(REMEMBER_EMAIL_STORAGE_KEY);
+      }
+
       onLoginSuccess(user);
     } catch (error) {
       const message =
@@ -53,341 +62,65 @@ export default function Login({ onLoginSuccess }: LoginProps) {
     }
   };
 
-  const handleForgotPasswordSubmit = (e: React.FormEvent) => {
-    e.preventDefault();
-    setRecoveryError(null);
-    setRecoveryMessage(null);
-    setSimulatedPassword(null);
-
-    setRecoveryError(
-      "La réinitialisation automatique n'est plus disponible. Contactez un administrateur."
-    );
-  };
-
-  const executeSimulatedReset = () => {
-    setRecoveryError(
-      "Demandez à un administrateur de réinitialiser votre mot de passe depuis le panneau d'administration."
-    );
-  };
-
-  const showAdminsInfo = () => {
-    setRecoveryStep('contact-admin');
-  };
-
-  const getAdmins = () => {
-    return [] as User[];
-  };
-
   return (
-    <div className="min-h-screen flex items-center justify-center bg-radial from-slate-900 via-slate-950 to-black p-4 relative overflow-hidden font-sans">
-      
-      {/* Background blobs for premium aesthetic */}
-      <div className="absolute top-[-20%] left-[-10%] w-[60%] h-[60%] rounded-full bg-indigo-500/10 blur-[120px]" />
-      <div className="absolute bottom-[-20%] right-[-10%] w-[60%] h-[60%] rounded-full bg-emerald-500/5 blur-[120px]" />
+    <div className="grid min-h-[100dvh] w-full grid-cols-1 bg-[#F7F4EF] font-sans lg:h-[100dvh] lg:grid-cols-2 lg:overflow-hidden">
+      <section
+        className="relative flex items-center justify-center overflow-hidden bg-[radial-gradient(120%_90%_at_20%_10%,#9E2240_0%,#5C1022_42%,#2A0812_100%)] px-8 py-14 lg:px-14"
+        aria-label="Ministère de la Jeunesse et des Sports"
+      >
+        <div className="login-glow pointer-events-none absolute left-1/2 top-1/2 h-[28rem] w-[28rem] -translate-x-1/2 -translate-y-1/2 rounded-full bg-[#E11D48]/25 blur-3xl" aria-hidden />
+        <svg className="pointer-events-none absolute -right-16 -top-10 h-[420px] w-[420px] text-white/10" viewBox="0 0 200 200" aria-hidden>
+          <path fill="currentColor" d="M126 24 A74 74 0 1 0 126 176 A52 52 0 1 1 126 24 Z" />
+        </svg>
+        <div
+          className="pointer-events-none absolute inset-0 opacity-25"
+          style={{
+            backgroundImage: 'linear-gradient(rgba(255,255,255,0.08) 1px, transparent 1px), linear-gradient(90deg, rgba(255,255,255,0.08) 1px, transparent 1px)',
+            backgroundSize: '48px 48px',
+            maskImage: 'radial-gradient(circle at center, black, transparent 72%)',
+          }}
+          aria-hidden
+        />
+        <div className="relative overflow-hidden rounded-[32px] bg-white p-7 shadow-[0_40px_90px_-30px_rgba(0,0,0,0.65)] ring-1 ring-white/80 sm:p-9">
+          <div className="login-sheen pointer-events-none absolute inset-y-0 left-0 w-1/3 bg-gradient-to-r from-transparent via-white to-transparent" aria-hidden />
+          <img
+            src={ministryLogo}
+            alt="وزارة الشباب والرياضة — Ministère de la Jeunesse et des Sports"
+            className="relative h-auto w-full max-w-[230px] object-contain sm:max-w-[280px] lg:max-h-[min(56vh,500px)] lg:max-w-[340px]"
+            decoding="async"
+          />
+        </div>
+      </section>
 
-      <div className="w-full max-w-md" id="login-container">
-        
-        {/* Header/Logo */}
-        <div className="text-center mb-8 space-y-2.5">
-          <div className="inline-flex items-center justify-center size-[100px] max-sm:size-[72px] bg-indigo-650/10 border border-indigo-500/20 rounded-2xl shadow-xl shadow-indigo-950/20 overflow-hidden">
-            <img
-              src={platformLogo}
-              alt="Logo du ministère de la jeunesse et des sports"
-              className="h-full w-full object-contain p-1.5"
+      <main className="relative flex items-center justify-center overflow-hidden px-5 py-12 sm:px-10" id="login-container">
+        <div className="pointer-events-none absolute inset-0 bg-[radial-gradient(60%_50%_at_80%_0%,rgba(183,15,58,0.08),transparent_70%)]" aria-hidden />
+        <div className="login-rise w-full max-w-[440px] rounded-[28px] border border-white/80 bg-white/80 p-7 shadow-[0_24px_70px_-36px_rgba(42,8,18,0.45)] backdrop-blur-md sm:p-8">
+          <div className="mb-6 h-1 w-12 rounded-full bg-[#9E1230]" />
+          <p className="text-[12px] font-semibold uppercase tracking-[0.2em] text-[#9E1230]">
+            Espace professionnel
+          </p>
+          <h1 className="mt-2 text-[34px] font-semibold leading-none tracking-tight text-[#1C1917]">
+            Connexion
+          </h1>
+          <p className="mt-3 text-[15px] leading-relaxed text-[#6B625A]">
+            Identifiez-vous pour accéder au suivi des projets.
+          </p>
+
+          <div className="mt-8">
+            <LoginCard
+              email={email}
+              password={password}
+              rememberSession={rememberSession}
+              loginError={loginError}
+              isSubmitting={isSubmitting}
+              onEmailChange={setEmail}
+              onPasswordChange={setPassword}
+              onRememberChange={setRememberSession}
+              onSubmit={handleLogin}
             />
           </div>
-          <div>
-            <h1 className="text-xl font-bold tracking-tight text-white font-display">
-              Plateforme de Saisie et d'Analyse
-            </h1>
-            <p className="text-xs text-slate-400 font-medium tracking-wide">
-              Système National de Planification et de Suivi de Projets
-            </p>
-          </div>
         </div>
-
-        {/* Auth Card */}
-        <div className="bg-slate-900/60 backdrop-blur-md border border-slate-800/80 rounded-2xl p-6 md:p-8 shadow-2xl relative">
-          
-          <AnimatePresence mode="wait">
-            
-            {/* 1. Login View */}
-            {recoveryStep === 'login' && (
-              <motion.div
-                key="step-login"
-                initial={{ opacity: 0, x: -10 }}
-                animate={{ opacity: 1, x: 0 }}
-                exit={{ opacity: 0, x: 10 }}
-                transition={{ duration: 0.15 }}
-                className="space-y-6"
-              >
-                <div className="space-y-1 text-center md:text-left">
-                  <h2 className="text-lg font-bold text-white">Connexion à votre espace</h2>
-                  <p className="text-xs text-slate-400">Veuillez saisir vos identifiants professionnels.</p>
-                </div>
-
-                {loginError && (
-                  <div className="p-3 bg-red-500/10 border border-red-500/20 text-red-200 text-xs rounded-lg flex items-center gap-2" id="login-error-alert">
-                    <AlertCircle className="h-4 w-4 shrink-0 text-red-400" />
-                    <span>{loginError}</span>
-                  </div>
-                )}
-
-                <form onSubmit={handleLogin} className="space-y-4">
-                  {/* Email */}
-                  <div className="space-y-1.5">
-                    <label htmlFor="login-email" className="block text-xs font-semibold text-slate-350 uppercase tracking-wider">
-                      Adresse e-mail
-                    </label>
-                    <div className="relative">
-                      <input
-                        id="login-email"
-                        type="email"
-                        required
-                        placeholder="nom@plateforme.tn"
-                        value={email}
-                        onChange={(e) => setEmail(e.target.value)}
-                        className="w-full text-xs text-white bg-slate-950/60 border border-slate-800 focus:border-indigo-500 rounded-lg pl-9 pr-3.5 py-2.5 focus:outline-none transition-all placeholder:text-slate-600"
-                      />
-                      <Mail className="absolute left-3 top-3 h-4 w-4 text-slate-500" />
-                    </div>
-                  </div>
-
-                  {/* Password */}
-                  <div className="space-y-1.5">
-                    <div className="flex justify-between items-center">
-                      <label htmlFor="login-password" className="block text-xs font-semibold text-slate-350 uppercase tracking-wider">
-                        Mot de passe
-                      </label>
-                      <button
-                        type="button"
-                        onClick={() => setRecoveryStep('forgot')}
-                        className="text-[11px] font-semibold text-indigo-400 hover:text-indigo-350 hover:underline cursor-pointer"
-                      >
-                        Mot de passe oublié ?
-                      </button>
-                    </div>
-                    <div className="relative">
-                      <input
-                        id="login-password"
-                        type="password"
-                        required
-                        placeholder="••••••••"
-                        value={password}
-                        onChange={(e) => setPassword(e.target.value)}
-                        className="w-full text-xs text-white bg-slate-950/60 border border-slate-800 focus:border-indigo-500 rounded-lg pl-9 pr-3.5 py-2.5 focus:outline-none transition-all placeholder:text-slate-600"
-                      />
-                      <Lock className="absolute left-3 top-3 h-4 w-4 text-slate-500" />
-                    </div>
-                  </div>
-
-                  <button
-                    id="btn-submit-login"
-                    type="submit"
-                    disabled={isSubmitting}
-                    className="w-full py-2.5 bg-indigo-600 hover:bg-indigo-700 disabled:opacity-60 text-white rounded-lg text-xs font-semibold transition-all shadow-md hover:shadow-lg shadow-indigo-950/30 cursor-pointer mt-2"
-                  >
-                    {isSubmitting ? 'Connexion…' : 'Se connecter de manière sécurisée'}
-                  </button>
-                </form>
-
-                {/* Info badge */}
-                <div className="p-3 bg-slate-950/50 border border-slate-850/50 rounded-lg text-[11px] text-slate-400 leading-normal text-center space-y-1.5">
-                  <p className="font-semibold text-indigo-400">ℹ️ Identifiants par défaut pour test :</p>
-                  <p>Admin : <span className="font-mono text-slate-200">admin@plateforme.tn</span> / MDP : <span className="font-mono text-slate-200">admin</span></p>
-                  <p>Utilisateur : <span className="font-mono text-slate-200">user@plateforme.tn</span> / MDP : <span className="font-mono text-slate-200">user</span></p>
-                </div>
-              </motion.div>
-            )}
-
-            {/* 2. Forgot Password Input View */}
-            {recoveryStep === 'forgot' && (
-              <motion.div
-                key="step-forgot"
-                initial={{ opacity: 0, x: 10 }}
-                animate={{ opacity: 1, x: 0 }}
-                exit={{ opacity: 0, x: -10 }}
-                transition={{ duration: 0.15 }}
-                className="space-y-6"
-              >
-                <div className="flex items-center gap-2">
-                  <button
-                    onClick={() => {
-                      setRecoveryStep('login');
-                      setRecoveryError(null);
-                      setRecoveryEmail('');
-                    }}
-                    className="p-1 hover:bg-slate-800 border border-slate-800 text-slate-400 rounded-md cursor-pointer transition-colors"
-                  >
-                    <ArrowLeft className="h-4 w-4" />
-                  </button>
-                  <h2 className="text-lg font-bold text-white">Récupération de compte</h2>
-                </div>
-
-                <p className="text-xs text-slate-450 leading-relaxed">
-                  Entrez votre adresse e-mail professionnelle pour localiser votre compte et procéder à la réinitialisation de votre mot de passe.
-                </p>
-
-                {recoveryError && (
-                  <div className="p-3 bg-red-500/10 border border-red-500/20 text-red-200 text-xs rounded-lg flex items-center gap-2">
-                    <AlertCircle className="h-4 w-4 shrink-0 text-red-400" />
-                    <span>{recoveryError}</span>
-                  </div>
-                )}
-
-                <form onSubmit={handleForgotPasswordSubmit} className="space-y-4">
-                  <div className="space-y-1.5">
-                    <label htmlFor="recovery-email" className="block text-xs font-semibold text-slate-350 uppercase tracking-wider">
-                      Votre adresse e-mail
-                    </label>
-                    <div className="relative">
-                      <input
-                        id="recovery-email"
-                        type="email"
-                        required
-                        placeholder="nom@plateforme.tn"
-                        value={recoveryEmail}
-                        onChange={(e) => setRecoveryEmail(e.target.value)}
-                        className="w-full text-xs text-white bg-slate-950/60 border border-slate-800 focus:border-indigo-500 rounded-lg pl-9 pr-3.5 py-2.5 focus:outline-none transition-all placeholder:text-slate-600"
-                      />
-                      <Mail className="absolute left-3 top-3 h-4 w-4 text-slate-500" />
-                    </div>
-                  </div>
-
-                  {/* Actions for local/simulated recovery */}
-                  <div className="space-y-3 pt-2">
-                    <button
-                      type="button"
-                      onClick={() => {
-                        if (!recoveryEmail.trim()) {
-                          setRecoveryError('Veuillez saisir votre adresse e-mail.');
-                          return;
-                        }
-                        executeSimulatedReset();
-                      }}
-                      className="w-full py-2.5 bg-indigo-600 hover:bg-indigo-700 text-white rounded-lg text-xs font-semibold transition-all shadow-md flex items-center justify-center gap-2 cursor-pointer"
-                    >
-                      <Key className="h-4 w-4" />
-                      <span>Simuler une réinitialisation par e-mail</span>
-                    </button>
-
-                    <button
-                      type="button"
-                      onClick={() => {
-                        if (!recoveryEmail.trim()) {
-                          setRecoveryError('Veuillez saisir votre adresse e-mail.');
-                          return;
-                        }
-                        showAdminsInfo();
-                      }}
-                      className="w-full py-2.5 bg-slate-800 hover:bg-slate-700 text-white rounded-lg text-xs font-semibold transition-all border border-slate-750 flex items-center justify-center gap-2 cursor-pointer"
-                    >
-                      <RefreshCw className="h-4 w-4" />
-                      <span>Contacter un Administrateur</span>
-                    </button>
-                  </div>
-                </form>
-              </motion.div>
-            )}
-
-            {/* 3. Recovery Email Simulated success View */}
-            {recoveryStep === 'reset-email' && (
-              <motion.div
-                key="step-reset-email"
-                initial={{ opacity: 0, scale: 0.95 }}
-                animate={{ opacity: 1, scale: 1 }}
-                exit={{ opacity: 0 }}
-                className="space-y-6 text-center"
-              >
-                <div className="inline-flex p-3 bg-emerald-500/10 border border-emerald-500/20 text-emerald-400 rounded-full">
-                  <CheckCircle className="h-8 w-8" />
-                </div>
-
-                <div className="space-y-2">
-                  <h2 className="text-lg font-bold text-white">Réinitialisation simulée effectuée !</h2>
-                  <p className="text-xs text-slate-400 leading-relaxed">
-                    Un e-mail de récupération a été simulé. Le système a réinitialisé le mot de passe du compte.
-                  </p>
-                </div>
-
-                <div className="bg-slate-950 p-4 border border-slate-850 rounded-xl space-y-2">
-                  <span className="block text-[10px] text-slate-500 font-bold uppercase">Nouveau mot de passe généré :</span>
-                  <span className="font-mono text-lg font-extrabold text-emerald-400 select-all tracking-wider">{simulatedPassword}</span>
-                  <p className="text-[10px] text-slate-500 italic">Copiez ce mot de passe temporaire pour vous connecter.</p>
-                </div>
-
-                <button
-                  onClick={() => {
-                    setRecoveryStep('login');
-                    setPassword(simulatedPassword || '');
-                    setEmail(recoveryEmail);
-                    setRecoveryEmail('');
-                    setSimulatedPassword(null);
-                  }}
-                  className="w-full py-2.5 bg-indigo-650 hover:bg-indigo-750 text-white rounded-lg text-xs font-semibold transition-all cursor-pointer"
-                >
-                  Retourner à la page de connexion
-                </button>
-              </motion.div>
-            )}
-
-            {/* 4. Contact Admin View */}
-            {recoveryStep === 'contact-admin' && (
-              <motion.div
-                key="step-contact-admin"
-                initial={{ opacity: 0, x: 10 }}
-                animate={{ opacity: 1, x: 0 }}
-                exit={{ opacity: 0, x: -10 }}
-                transition={{ duration: 0.15 }}
-                className="space-y-6"
-              >
-                <div className="flex items-center gap-2">
-                  <button
-                    onClick={() => setRecoveryStep('forgot')}
-                    className="p-1 hover:bg-slate-800 border border-slate-800 text-slate-400 rounded-md cursor-pointer transition-colors"
-                  >
-                    <ArrowLeft className="h-4 w-4" />
-                  </button>
-                  <h2 className="text-lg font-bold text-white">Admins de la plateforme</h2>
-                </div>
-
-                <p className="text-xs text-slate-400 leading-relaxed">
-                  Veuillez contacter l'un des administrateurs ci-dessous par e-mail ou sur leur poste pour qu'ils réinitialisent votre mot de passe depuis leur espace d'administration.
-                </p>
-
-                <div className="space-y-3 max-h-60 overflow-y-auto pr-1">
-                  {getAdmins().map((adm, i) => (
-                    <div key={`admrec-${i}`} className="bg-slate-950 p-3.5 border border-slate-850 rounded-xl space-y-1.5 text-left text-xs">
-                      <div className="flex justify-between items-center">
-                        <span className="font-bold text-white">{adm.firstName} {adm.lastName}</span>
-                        <span className="text-[9px] font-bold uppercase tracking-wide bg-indigo-500/10 text-indigo-300 px-2 py-0.5 rounded border border-indigo-500/20">Admin</span>
-                      </div>
-                      <p className="text-[11px] text-slate-500">{adm.position}</p>
-                      <a href={`mailto:${adm.email}`} className="block text-[11px] text-indigo-400 hover:underline pt-1 truncate">
-                        ✉️ {adm.email}
-                      </a>
-                    </div>
-                  ))}
-                </div>
-
-                <button
-                  onClick={() => {
-                    setRecoveryStep('login');
-                    setRecoveryEmail('');
-                  }}
-                  className="w-full py-2.5 bg-slate-800 hover:bg-slate-700 text-white border border-slate-750 rounded-lg text-xs font-semibold transition-all cursor-pointer"
-                >
-                  Retourner à la page de connexion
-                </button>
-              </motion.div>
-            )}
-
-          </AnimatePresence>
-
-        </div>
-
-      </div>
-
+      </main>
     </div>
   );
 }

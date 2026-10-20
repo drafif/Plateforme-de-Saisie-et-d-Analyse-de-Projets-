@@ -40,6 +40,18 @@ const validMaterial = {
   price: 2500,
 };
 
+function storedMaterial(overrides: Record<string, unknown> = {}) {
+  return {
+    id: 'mat-1',
+    projectId: PROJECT_ID,
+    reference: 'MAT-001',
+    label: 'Ordinateurs portables',
+    quantity: 10,
+    price: 2500,
+    ...overrides,
+  };
+}
+
 beforeEach(() => {
   logAction.mockResolvedValue(undefined);
   tx.project.findUnique.mockResolvedValue({
@@ -132,7 +144,7 @@ describe('MaterialService.createMaterial', () => {
 
 describe('MaterialService.updateMaterial', () => {
   test('n’envoie que les champs fournis', async () => {
-    tx.material.findFirst.mockResolvedValue({ id: 'mat-1' });
+    tx.material.findFirst.mockResolvedValue(storedMaterial());
 
     await service.updateMaterial(
       PROJECT_ID,
@@ -145,16 +157,17 @@ describe('MaterialService.updateMaterial', () => {
     expect(tx.material.update.mock.calls[0][0].data).toEqual({ quantity: 12 });
   });
 
-  test('accepte un patch vide', async () => {
-    tx.material.findFirst.mockResolvedValue({ id: 'mat-1' });
+  test('ignore un patch vide sans écrire ni journaliser', async () => {
+    tx.material.findFirst.mockResolvedValue(storedMaterial());
 
     await service.updateMaterial(PROJECT_ID, 'mat-1', {}, USER_ID, false);
 
-    expect(tx.material.update.mock.calls[0][0].data).toEqual({});
+    expect(tx.material.update).not.toHaveBeenCalled();
+    expect(logAction).not.toHaveBeenCalled();
   });
 
   test('cherche le matériel dans le périmètre du projet', async () => {
-    tx.material.findFirst.mockResolvedValue({ id: 'mat-1' });
+    tx.material.findFirst.mockResolvedValue(storedMaterial());
 
     await service.updateMaterial(PROJECT_ID, 'mat-1', {}, USER_ID, false);
 
@@ -173,7 +186,7 @@ describe('MaterialService.updateMaterial', () => {
   });
 
   test('rejette un patch invalide', async () => {
-    tx.material.findFirst.mockResolvedValue({ id: 'mat-1' });
+    tx.material.findFirst.mockResolvedValue(storedMaterial());
 
     await expect(
       service.updateMaterial(PROJECT_ID, 'mat-1', { price: -5 }, USER_ID, false)

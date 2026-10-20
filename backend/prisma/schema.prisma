@@ -143,6 +143,8 @@ model AdminSettings {
   bilateralDomains         Json     @map("bilateral_domains")
   multilateralTypes        Json     @map("multilateral_types")
   multilateralTargetGroups Json     @map("multilateral_target_groups")
+  budgetCurrencies         Json?    @map("budget_currencies")
+  dashboardVisibility      Json?    @map("dashboard_visibility")
   updatedAt                DateTime @updatedAt @map("updated_at")
   updatedBy                String   @map("updated_by")
 

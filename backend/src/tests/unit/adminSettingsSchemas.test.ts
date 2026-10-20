@@ -1,10 +1,13 @@
 import { AdminSettingsSchema } from '../../schemas/adminSettingsSchemas';
+import { buildDefaultDashboardVisibility } from '../../dashboard/dashboardVisibilityDefaults';
 
 const REQUIRED_KEYS = [
   'bilateralTypes',
   'bilateralDomains',
   'multilateralTypes',
   'multilateralTargetGroups',
+  'budgetCurrencies',
+  'dashboardVisibility',
 ] as const;
 
 const validSettings = {
@@ -12,6 +15,8 @@ const validSettings = {
   bilateralDomains: ['Santé', 'Éducation'],
   multilateralTypes: ['Programme'],
   multilateralTargetGroups: ['Jeunes'],
+  budgetCurrencies: ['EUR', 'USD'],
+  dashboardVisibility: buildDefaultDashboardVisibility(),
 };
 
 describe('AdminSettingsSchema', () => {
@@ -86,5 +91,24 @@ describe('AdminSettingsSchema', () => {
     });
 
     expect('unknownReferential' in parsed).toBe(false);
+  });
+
+  test('rejette un code devise invalide', () => {
+    const result = AdminSettingsSchema.safeParse({
+      ...validSettings,
+      budgetCurrencies: ['EURO'],
+    });
+    expect(result.success).toBe(false);
+  });
+
+  test('rejette lorsque les trois sections dashboard sont masquées', () => {
+    const result = AdminSettingsSchema.safeParse({
+      ...validSettings,
+      dashboardVisibility: {
+        ...buildDefaultDashboardVisibility(),
+        sections: { common: false, bilateral: false, multilateral: false },
+      },
+    });
+    expect(result.success).toBe(false);
   });
 });

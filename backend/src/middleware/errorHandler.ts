@@ -16,7 +16,11 @@ export function errorHandler(
   }
 
   if (err instanceof Error) {
-    const message = err.message;
+    let message = err.message;
+    if (message.includes('adminSettings.update') || message.includes('adminSettings.create')) {
+      message =
+        'Enregistrement des paramètres admin impossible. Redémarrez le serveur API après avoir exécuté dans le dossier backend : npx prisma migrate deploy && npx prisma generate';
+    }
     if (message.includes('CORS policy')) {
       res.status(403).json({ error: message });
       return;

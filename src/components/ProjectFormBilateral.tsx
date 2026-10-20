@@ -9,6 +9,15 @@ import { CONTINENTS, COUNTRIES_BY_CONTINENT, calculateDuration, getActivityBenef
 import ActivityBeneficiariesModal from './ActivityBeneficiariesModal';
 import SelectableEntityWithQuickCreate from './SelectableEntityWithQuickCreate';
 import { Calendar, HelpCircle, Plus, Trash2, ClipboardList, CheckCircle, Info } from 'lucide-react';
+import {
+  CURRENCY_SELECT_PLACEHOLDER_LABEL,
+  CURRENCY_SELECT_PLACEHOLDER_VALUE,
+  getCurrencySelectLabel,
+  isValidCurrencyCode,
+  normalizeCurrencyCode,
+  normalizeProjectForeignBudget,
+  parseForeignBudgetInput
+} from '../utils/currencyLabels';
 
 interface ProjectFormBilateralProps {
   settings: AdminSettings;
@@ -41,7 +50,7 @@ export default function ProjectFormBilateral({
   const [selectedDomains, setSelectedDomains] = useState<string[]>([]);
   const [budgetTND, setBudgetTND] = useState<string>('');
   const [budgetDevise, setBudgetDevise] = useState<string>('');
-  const [budgetCurrencySymbol, setBudgetCurrencySymbol] = useState('EUR');
+  const [budgetCurrencySymbol, setBudgetCurrencySymbol] = useState(CURRENCY_SELECT_PLACEHOLDER_VALUE);
 
   // List of activities
   const [activities, setActivities] = useState<Omit<ActivityBilateral, 'id'>[]>([
@@ -54,6 +63,29 @@ export default function ProjectFormBilateral({
   // Derived states
   const [durationString, setDurationString] = useState<string>('');
   const [errors, setErrors] = useState<Record<string, string>>({});
+
+  const currencyOptions =
+    settings.budgetCurrencies?.length > 0 ? settings.budgetCurrencies : ['EUR'];
+
+  useEffect(() => {
+    const amount = parseForeignBudgetInput(budgetDevise);
+    if (amount == null) {
+      if (budgetCurrencySymbol !== CURRENCY_SELECT_PLACEHOLDER_VALUE) {
+        setBudgetCurrencySymbol(CURRENCY_SELECT_PLACEHOLDER_VALUE);
+      }
+      return;
+    }
+    if (
+      budgetCurrencySymbol &&
+      budgetCurrencySymbol !== CURRENCY_SELECT_PLACEHOLDER_VALUE &&
+      !currencyOptions.includes(budgetCurrencySymbol)
+    ) {
+      setBudgetCurrencySymbol(CURRENCY_SELECT_PLACEHOLDER_VALUE);
+    }
+  }, [budgetDevise, currencyOptions, budgetCurrencySymbol]);
+
+  const foreignBudgetAmount = parseForeignBudgetInput(budgetDevise);
+  const currencySelectRequired = foreignBudgetAmount != null;
 
   // Load initial values if editing
   useEffect(() => {
@@ -71,7 +103,11 @@ export default function ProjectFormBilateral({
       setSelectedDomains(projectToEdit.domains);
       setBudgetTND(projectToEdit.budgetTND?.toString() || '');
       setBudgetDevise(projectToEdit.budgetDevise?.toString() || '');
-      setBudgetCurrencySymbol(projectToEdit.budgetCurrencySymbol || 'EUR');
+      setBudgetCurrencySymbol(
+        projectToEdit.budgetDevise && projectToEdit.budgetDevise > 0
+          ? projectToEdit.budgetCurrencySymbol || CURRENCY_SELECT_PLACEHOLDER_VALUE
+          : CURRENCY_SELECT_PLACEHOLDER_VALUE
+      );
       
       setActivities(projectToEdit.activities.map(act => ({
         index: act.index,
@@ -212,6 +248,12 @@ export default function ProjectFormBilateral({
     if (!tunisianPartner.trim()) newErrors.tunisianPartner = "Le partenaire tunisien est obligatoire.";
     if (!foreignPartner.trim()) newErrors.foreignPartner = "Le partenaire étranger est obligatoire.";
 
+    const foreignAmount = parseForeignBudgetInput(budgetDevise);
+    if (foreignAmount != null && !isValidCurrencyCode(normalizeCurrencyCode(budgetCurrencySymbol))) {
+      newErrors.budgetCurrencySymbol =
+        'Veuillez choisir une devise lorsque le budget en devise étrangère est renseigné.';
+    }
+
     // Validate activities
     const invalidActivity = activities.some(act =>
       !act.label.trim() || !act.result.trim() || !act.startDate || !act.endDate
@@ -268,6 +310,11 @@ export default function ProjectFormBilateral({
       };
     });
 
+    const foreignBudget = normalizeProjectForeignBudget(
+      foreignAmount,
+      budgetCurrencySymbol || undefined
+    );
+
     const project: ProjectBilateral = {
       id: projectToEdit ? projectToEdit.id : `bil-${Date.now()}`,
       displayCode: projectToEdit?.displayCode,
@@ -285,8 +332,7 @@ export default function ProjectFormBilateral({
       foreignPartner: foreignPartner.trim(),
       domains: selectedDomains,
       budgetTND: budgetTND ? parseFloat(budgetTND) : undefined,
-      budgetDevise: budgetDevise ? parseFloat(budgetDevise) : undefined,
-      budgetCurrencySymbol,
+      ...foreignBudget,
       activities: finalActivities,
       materials: finalMaterials,
       createdAt: projectToEdit ? projectToEdit.createdAt : new Date().toISOString()
@@ -608,7 +654,13 @@ export default function ProjectFormBilateral({
               step="any"
               placeholder="Ex: 1500000"
               value={budgetDevise}
-              onChange={(e) => setBudgetDevise(e.target.value)}
+              onChange={(e) => {
+                const next = e.target.value;
+                setBudgetDevise(next);
+                if (parseForeignBudgetInput(next) == null) {
+                  setBudgetCurrencySymbol(CURRENCY_SELECT_PLACEHOLDER_VALUE);
+                }
+              }}
               className="w-full text-sm bg-slate-50 border border-slate-200 rounded-lg px-3.5 py-2 focus:outline-none focus:ring-2 focus:ring-indigo-100 focus:border-indigo-500 focus:bg-white transition-all"
             />
           </div>
@@ -616,20 +668,30 @@ export default function ProjectFormBilateral({
           {/* Devise choisie */}
           <div className="space-y-1.5">
             <label htmlFor="budgetCurrencySymbol" className="block text-sm font-medium text-slate-700">
-              Type de Devise <span className="text-slate-400 font-normal">(Facultatif)</span>
+              Type de Devise{' '}
+              {currencySelectRequired ? (
+                <span className="text-red-600">*</span>
+              ) : (
+                <span className="text-slate-400 font-normal">(si budget devise)</span>
+              )}
             </label>
             <select
               id="budgetCurrencySymbol"
               value={budgetCurrencySymbol}
               onChange={(e) => setBudgetCurrencySymbol(e.target.value)}
-              className="w-full text-sm bg-slate-50 border border-slate-200 rounded-lg px-3.5 py-2.5 focus:outline-none focus:ring-2 focus:ring-indigo-100 focus:border-indigo-500 focus:bg-white transition-all"
+              disabled={!currencySelectRequired}
+              className="w-full text-sm bg-slate-50 border border-slate-200 rounded-lg px-3.5 py-2.5 focus:outline-none focus:ring-2 focus:ring-indigo-100 focus:border-indigo-500 focus:bg-white transition-all disabled:opacity-60 disabled:cursor-not-allowed"
             >
-              <option value="EUR">Euro (€ - EUR)</option>
-              <option value="USD">Dollar ($ - USD)</option>
-              <option value="CHF">Franc Suisse (CHF)</option>
-              <option value="JPY">Yen Japonais (¥ - JPY)</option>
-              <option value="CAD">Dollar Canadien ($ - CAD)</option>
+              <option value={CURRENCY_SELECT_PLACEHOLDER_VALUE}>{CURRENCY_SELECT_PLACEHOLDER_LABEL}</option>
+              {currencyOptions.map((code) => (
+                <option key={code} value={code}>
+                  {getCurrencySelectLabel(code)}
+                </option>
+              ))}
             </select>
+            {errors.budgetCurrencySymbol && (
+              <p className="text-xs text-red-600">{errors.budgetCurrencySymbol}</p>
+            )}
           </div>
         </div>
       </div>

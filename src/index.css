@@ -1,5 +1,11 @@
-@import url('https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&family=Outfit:wght@400;500;600;700;800&family=JetBrains+Mono:wght@400;500;600&display=swap');
+@import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=Manrope:wght@500;600;700;800&family=Outfit:wght@400;500;600;700;800&family=JetBrains+Mono:wght@400;500;600&display=swap');
 @import "tailwindcss";
+
+html,
+body,
+#root {
+  min-height: 100%;
+}
 
 @theme {
   --font-sans: "Inter", ui-sans-serif, system-ui, sans-serif;
@@ -15,4 +21,70 @@
   position: sticky;
   top: 0;
   z-index: 40;
+}
+
+@keyframes login-glow {
+  0%,
+  100% {
+    opacity: 0.45;
+    transform: scale(1);
+  }
+  50% {
+    opacity: 0.8;
+    transform: scale(1.08);
+  }
+}
+
+@keyframes login-sheen {
+  0%,
+  62% {
+    transform: translateX(-140%) skewX(-16deg);
+    opacity: 0;
+  }
+  72% {
+    opacity: 0.55;
+  }
+  100% {
+    transform: translateX(240%) skewX(-16deg);
+    opacity: 0;
+  }
+}
+
+@keyframes login-rise {
+  from {
+    opacity: 0;
+    transform: translateY(14px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+.login-glow {
+  animation: login-glow 9s ease-in-out infinite;
+}
+
+.login-sheen {
+  animation: login-sheen 7s ease-in-out infinite;
+}
+
+.login-rise {
+  animation: login-rise 0.7s cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+.login-rise-delay {
+  animation-delay: 0.12s;
+}
+
+.login-field:focus-within .login-field-icon {
+  color: #9e1230;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .login-glow,
+  .login-sheen,
+  .login-rise {
+    animation: none;
+  }
 }

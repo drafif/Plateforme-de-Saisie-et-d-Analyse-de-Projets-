@@ -2,14 +2,16 @@ import { Router } from 'express';
 import { authenticateToken } from '../middleware/auth';
 import { requireProjectOwner } from '../middleware/authorization';
 import { withCrudLimiter, withExportLimiter } from '../middleware/rateLimiting';
-import { AuditService } from '../services/auditService';
 import { ProjectService } from '../services/projectService';
+import {
+  buildProjectPdfExportDescription,
+  getProjectLabel,
+} from '../utils/projectAuditLabels';
 import activityRoutes from './activities';
 import materialRoutes from './materials';
 
 const router = Router();
 const projectService = new ProjectService();
-const auditService = new AuditService();
 
 router.get('/', authenticateToken, async (req, res, next) => {
   try {
@@ -43,14 +45,19 @@ router.get(
   withExportLimiter,
   async (req, res, next) => {
     try {
-      await auditService.logAction(
-        req.user!.userId,
-        'exportation',
+      const isAdmin = req.user!.profile === 'admin';
+      const project = await projectService.getProjectById(
         req.params.id,
-        null,
-        `Export demandé pour le projet ${req.params.id}`
+        req.user!.userId,
+        isAdmin
       );
-      res.json({ message: 'Export en cours de développement' });
+      const projectLabel = getProjectLabel(project);
+
+      res.json({
+        message: 'Export en cours de développement',
+        projectLabel,
+        description: buildProjectPdfExportDescription(project),
+      });
     } catch (error) {
       next(error);
     }

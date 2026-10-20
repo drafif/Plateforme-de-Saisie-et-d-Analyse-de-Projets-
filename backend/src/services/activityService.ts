@@ -3,6 +3,11 @@ import {
   CreateActivitySchema,
   UpdateActivitySchema,
 } from '../schemas/activitySchemas';
+import {
+  activityUpdateHasChanges,
+  describeActivityModification,
+} from '../utils/entityAuditDescriptions';
+import { getProjectLabel } from '../utils/projectAuditLabels';
 import { AuditService } from './auditService';
 
 const auditService = new AuditService();
@@ -89,6 +94,11 @@ export class ActivityService {
       }
 
       const validated = UpdateActivitySchema.parse(data);
+
+      if (!activityUpdateHasChanges(existing, validated)) {
+        return existing;
+      }
+
       const activity = await tx.activity.update({
         where: { id: activityId },
         data: {
@@ -111,8 +121,8 @@ export class ActivityService {
         userId,
         'modification',
         projectId,
-        project.name,
-        `Activité modifiée: ${activity.label}`,
+        getProjectLabel(project),
+        describeActivityModification(existing, validated),
         tx
       );
 

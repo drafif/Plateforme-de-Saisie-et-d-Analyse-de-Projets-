@@ -90,11 +90,40 @@ export interface ProjectMultilateral {
 
 export type Project = ProjectBilateral | ProjectMultilateral;
 
+export type DashboardSectionId = 'common' | 'bilateral' | 'multilateral';
+
+export type DashboardBlockId =
+  | 'common.financial'
+  | 'common.temporal'
+  | 'common.activities'
+  | 'common.materials'
+  | 'common.beneficiaries'
+  | 'bilateral.summary'
+  | 'bilateral.geography'
+  | 'bilateral.domains'
+  | 'bilateral.partnership'
+  | 'bilateral.materials'
+  | 'bilateral.beneficiaries'
+  | 'multilateral.summary'
+  | 'multilateral.localization'
+  | 'multilateral.projectTypes'
+  | 'multilateral.governance'
+  | 'multilateral.materials'
+  | 'multilateral.beneficiaries';
+
+export interface DashboardVisibility {
+  sections: Record<DashboardSectionId, boolean>;
+  blocks: Record<DashboardBlockId, boolean>;
+}
+
 export interface AdminSettings {
   bilateralTypes: string[];
   bilateralDomains: string[];
   multilateralTypes: string[];
   multilateralTargetGroups: string[];
+  /** Codes ISO 4217 (3 lettres majuscules), ex. EUR, USD */
+  budgetCurrencies: string[];
+  dashboardVisibility: DashboardVisibility;
 }
 
 export interface User {

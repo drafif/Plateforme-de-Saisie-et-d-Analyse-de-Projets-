@@ -3,6 +3,7 @@
  * SPDX-License-Identifier: Apache-2.0
  */
 
+import { mergeDashboardVisibility } from '../dashboard/dashboardVisibilityCatalog';
 import type {
   ActivityBilateral,
   ActivityMultilateral,
@@ -240,8 +241,19 @@ export function mapApiUser(raw: ApiUser): User {
   };
 }
 
+const DEFAULT_BUDGET_CURRENCIES = ['EUR', 'USD', 'GBP', 'CHF', 'JPY', 'CAD'];
+
 export function mapAdminSettings(raw: AdminSettings): AdminSettings {
-  return raw;
+  const budgetCurrencies =
+    Array.isArray(raw.budgetCurrencies) && raw.budgetCurrencies.length > 0
+      ? raw.budgetCurrencies
+      : DEFAULT_BUDGET_CURRENCIES;
+
+  return {
+    ...raw,
+    budgetCurrencies,
+    dashboardVisibility: mergeDashboardVisibility(raw.dashboardVisibility),
+  };
 }
 
 export function projectToApiPayload(project: Project): Record<string, unknown> {
@@ -307,6 +319,24 @@ export function activityToApiPayload(
   };
 }
 
+function sameCalendarDayFromApi(left: string, right: string): boolean {
+  return new Date(left).toISOString().slice(0, 10) === new Date(right).toISOString().slice(0, 10);
+}
+
+export function activityMatchesApiPayload(
+  server: ApiActivity,
+  payload: ReturnType<typeof activityToApiPayload>
+): boolean {
+  return (
+    server.label === payload.label &&
+    server.status === payload.status &&
+    server.result === payload.result &&
+    JSON.stringify(server.beneficiaries ?? []) === JSON.stringify(payload.beneficiaries ?? []) &&
+    sameCalendarDayFromApi(server.startDate, String(payload.startDate)) &&
+    sameCalendarDayFromApi(server.endDate, String(payload.endDate))
+  );
+}
+
 export function materialToApiPayload(material: Material): Record<string, unknown> {
   const price = material.price > 0 ? material.price : 0.01;
   return {
@@ -315,6 +345,20 @@ export function materialToApiPayload(material: Material): Record<string, unknown
     quantity: material.quantity,
     price,
   };
+}
+
+export function materialMatchesApiPayload(
+  server: ApiMaterial,
+  payload: ReturnType<typeof materialToApiPayload>
+): boolean {
+  const serverPrice = decimalToNumber(server.price) ?? 0;
+  const payloadPrice = typeof payload.price === 'number' ? payload.price : Number(payload.price);
+  return (
+    server.reference === payload.reference &&
+    server.label === payload.label &&
+    server.quantity === payload.quantity &&
+    Math.abs(serverPrice - payloadPrice) < 0.000_001
+  );
 }
 
 export function isPersistedEntityId(id: string): boolean {

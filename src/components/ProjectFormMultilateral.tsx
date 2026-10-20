@@ -10,6 +10,15 @@ import ActivityBeneficiariesModal from './ActivityBeneficiariesModal';
 import SelectableEntityWithQuickCreate from './SelectableEntityWithQuickCreate';
 import SearchableSelect from './SearchableSelect';
 import { Calendar, Plus, Trash2, ClipboardCheck, Info, CheckCircle, Percent } from 'lucide-react';
+import {
+  CURRENCY_SELECT_PLACEHOLDER_LABEL,
+  CURRENCY_SELECT_PLACEHOLDER_VALUE,
+  getCurrencySelectLabel,
+  isValidCurrencyCode,
+  normalizeCurrencyCode,
+  normalizeProjectForeignBudget,
+  parseForeignBudgetInput
+} from '../utils/currencyLabels';
 
 interface ProjectFormMultilateralProps {
   settings: AdminSettings;
@@ -40,7 +49,7 @@ export default function ProjectFormMultilateral({
   const [financialPartner, setFinancialPartner] = useState('');
   const [budgetTND, setBudgetTND] = useState<string>('');
   const [budgetDevise, setBudgetDevise] = useState<string>('');
-  const [budgetCurrencySymbol, setBudgetCurrencySymbol] = useState('EUR');
+  const [budgetCurrencySymbol, setBudgetCurrencySymbol] = useState(CURRENCY_SELECT_PLACEHOLDER_VALUE);
   const [projectManager, setProjectManager] = useState('');
   const [contactName, setContactName] = useState('');
   const [responsibleDepartment, setResponsibleDepartment] = useState('');
@@ -66,6 +75,29 @@ export default function ProjectFormMultilateral({
   const [durationString, setDurationString] = useState<string>('');
   const [errors, setErrors] = useState<Record<string, string>>({});
 
+  const currencyOptions =
+    settings.budgetCurrencies?.length > 0 ? settings.budgetCurrencies : ['EUR'];
+
+  useEffect(() => {
+    const amount = parseForeignBudgetInput(budgetDevise);
+    if (amount == null) {
+      if (budgetCurrencySymbol !== CURRENCY_SELECT_PLACEHOLDER_VALUE) {
+        setBudgetCurrencySymbol(CURRENCY_SELECT_PLACEHOLDER_VALUE);
+      }
+      return;
+    }
+    if (
+      budgetCurrencySymbol &&
+      budgetCurrencySymbol !== CURRENCY_SELECT_PLACEHOLDER_VALUE &&
+      !currencyOptions.includes(budgetCurrencySymbol)
+    ) {
+      setBudgetCurrencySymbol(CURRENCY_SELECT_PLACEHOLDER_VALUE);
+    }
+  }, [budgetDevise, currencyOptions, budgetCurrencySymbol]);
+
+  const foreignBudgetAmount = parseForeignBudgetInput(budgetDevise);
+  const currencySelectRequired = foreignBudgetAmount != null;
+
   // Load initial values if editing
   useEffect(() => {
     if (projectToEdit) {
@@ -80,7 +112,11 @@ export default function ProjectFormMultilateral({
       setFinancialPartner(projectToEdit.financialPartner);
       setBudgetTND(projectToEdit.budgetTND?.toString() || '');
       setBudgetDevise(projectToEdit.budgetDevise?.toString() || '');
-      setBudgetCurrencySymbol(projectToEdit.budgetCurrencySymbol || 'EUR');
+      setBudgetCurrencySymbol(
+        projectToEdit.budgetDevise && projectToEdit.budgetDevise > 0
+          ? projectToEdit.budgetCurrencySymbol || CURRENCY_SELECT_PLACEHOLDER_VALUE
+          : CURRENCY_SELECT_PLACEHOLDER_VALUE
+      );
       setProjectManager(projectToEdit.projectManager);
       setContactName(projectToEdit.contactName);
       setResponsibleDepartment(projectToEdit.responsibleDepartment);
@@ -238,6 +274,12 @@ export default function ProjectFormMultilateral({
     if (!implementationPartner.trim()) newErrors.implementationPartner = "La partenaire de mise en œuvre est obligatoire.";
     if (!financialPartner.trim()) newErrors.financialPartner = "Le partenaire financier est obligatoire.";
     if (!budgetTND) newErrors.budgetTND = "Le budget de projet en dinar est obligatoire.";
+
+    const foreignAmount = parseForeignBudgetInput(budgetDevise);
+    if (foreignAmount != null && !isValidCurrencyCode(normalizeCurrencyCode(budgetCurrencySymbol))) {
+      newErrors.budgetCurrencySymbol =
+        'Veuillez choisir une devise lorsque le budget en devise est renseigné.';
+    }
     if (!projectManager.trim()) newErrors.projectManager = "Le nom du chef de projet est obligatoire.";
     if (!contactName.trim()) newErrors.contactName = "Le nom de contact est obligatoire.";
     if (!responsibleDepartment.trim()) newErrors.responsibleDepartment = "Le département responsable est obligatoire.";
@@ -330,6 +372,11 @@ export default function ProjectFormMultilateral({
       };
     });
 
+    const foreignBudget = normalizeProjectForeignBudget(
+      foreignAmount,
+      budgetCurrencySymbol || undefined
+    );
+
     const project: ProjectMultilateral = {
       id: projectToEdit ? projectToEdit.id : `mul-${Date.now()}`,
       displayCode: projectToEdit?.displayCode,
@@ -344,8 +391,7 @@ export default function ProjectFormMultilateral({
       implementationPartner: implementationPartner.trim(),
       financialPartner: financialPartner.trim(),
       budgetTND: parseFloat(budgetTND),
-      budgetDevise: budgetDevise ? parseFloat(budgetDevise) : undefined,
-      budgetCurrencySymbol,
+      ...foreignBudget,
       projectManager: projectManager.trim(),
       contactName: contactName.trim(),
       responsibleDepartment: responsibleDepartment.trim(),
@@ -607,26 +653,42 @@ export default function ProjectFormMultilateral({
                 step="any"
                 placeholder="Ex: 7500000"
                 value={budgetDevise}
-                onChange={(e) => setBudgetDevise(e.target.value)}
+                onChange={(e) => {
+                  const next = e.target.value;
+                  setBudgetDevise(next);
+                  if (parseForeignBudgetInput(next) == null) {
+                    setBudgetCurrencySymbol(CURRENCY_SELECT_PLACEHOLDER_VALUE);
+                  }
+                }}
                 className="w-full text-sm bg-slate-50 border border-slate-200 rounded-lg px-3.5 py-2.5 focus:outline-none focus:ring-2 focus:bg-white transition-all focus:border-indigo-500"
               />
             </div>
             <div className="space-y-1.5">
               <label htmlFor="mul-budget-dev-symbol" className="block text-sm font-medium text-slate-700">
-                Devise <span className="text-slate-400 font-normal opacity-0">*</span>
+                Devise{' '}
+                {currencySelectRequired ? (
+                  <span className="text-red-600">*</span>
+                ) : (
+                  <span className="text-slate-400 font-normal text-[11px]">(si budget devise)</span>
+                )}
               </label>
               <select
                 id="mul-budget-dev-symbol"
                 value={budgetCurrencySymbol}
                 onChange={(e) => setBudgetCurrencySymbol(e.target.value)}
-                className="w-full text-sm bg-slate-50 border border-slate-200 rounded-lg px-3.5 py-2.5 focus:outline-none focus:ring-2 focus:bg-white focus:border-indigo-500"
+                disabled={!currencySelectRequired}
+                className="w-full text-sm bg-slate-50 border border-slate-200 rounded-lg px-3.5 py-2.5 focus:outline-none focus:ring-2 focus:bg-white focus:border-indigo-500 disabled:opacity-60 disabled:cursor-not-allowed"
               >
-                <option value="EUR">Euro (€ - EUR)</option>
-                <option value="USD">Dollar ($ - USD)</option>
-                <option value="GBP">Livre Sterling (£ - GBP)</option>
-                <option value="CHF">Franc Suisse (CHF)</option>
-                <option value="JPY">Yen (¥)</option>
+                <option value={CURRENCY_SELECT_PLACEHOLDER_VALUE}>{CURRENCY_SELECT_PLACEHOLDER_LABEL}</option>
+                {currencyOptions.map((code) => (
+                  <option key={code} value={code}>
+                    {getCurrencySelectLabel(code)}
+                  </option>
+                ))}
               </select>
+              {errors.budgetCurrencySymbol && (
+                <p className="text-xs text-red-600">{errors.budgetCurrencySymbol}</p>
+              )}
             </div>
           </div>
         </div>

@@ -1,0 +1,184 @@
+/**
+ * @license
+ * SPDX-License-Identifier: Apache-2.0
+ */
+
+import React from 'react';
+import { Building2, Database, Sparkles } from 'lucide-react';
+import {
+  ResponsiveContainer,
+  BarChart,
+  Bar,
+  XAxis,
+  YAxis,
+  CartesianGrid,
+  Tooltip,
+  Cell
+} from 'recharts';
+import { MaterialsStats } from '../../hooks/dashboard/computeMaterialsStats';
+import { formatCurrencyTND, formatCurrencyTNDCompact } from '../../utils/formatCurrencyTND';
+import { COLORS_PALETTE } from './chartConstants';
+import { formatMaterialsValueAxisTick } from '../../utils/chartAxisFormatters';
+import KPICard from './KPICard';
+
+interface MaterialsAnalysisBlockProps {
+  title?: string;
+  description?: string;
+  stats: MaterialsStats;
+  headerAction?: React.ReactNode;
+  compact?: boolean;
+}
+
+export default function MaterialsAnalysisBlock({
+  title = 'Suivi & Analyse des Matériels Reçus',
+  description = 'Valeur des matériels par projet et par bailleur / source.',
+  stats,
+  headerAction,
+  compact = false
+}: MaterialsAnalysisBlockProps) {
+  const projectChartData = compact ? stats.projectData.slice(0, 10) : stats.projectData;
+  const donorChartData = compact ? stats.donorData.slice(0, 10) : stats.donorData;
+  const projectsWithMaterial = stats.projectData.length;
+  const totalProjectsHint =
+    projectsWithMaterial > 0
+      ? `${projectsWithMaterial} projet${projectsWithMaterial > 1 ? 's' : ''} avec matériel`
+      : undefined;
+
+  return (
+    <div className="bg-white p-5 md:p-6 rounded-xl border border-slate-200 shadow-sm space-y-5">
+      <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3 border-b border-slate-100 pb-3">
+        <div className="space-y-1">
+          <h3 className="text-base font-bold text-slate-900 flex items-center gap-2 font-display">
+            <Sparkles className="h-5 w-5 text-indigo-600" />
+            <span>{title}</span>
+          </h3>
+          <p className="text-xs text-slate-500">{description}</p>
+        </div>
+        {headerAction}
+      </div>
+
+      <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+        <KPICard
+          title="Valeur totale matériels"
+          value={formatCurrencyTNDCompact(stats.totalValue)}
+          valueTitle={formatCurrencyTND(stats.totalValue)}
+          size="financial"
+          icon={Sparkles}
+          subtitle="Cumul des quantités × prix unitaire (TND)"
+          iconClassName="bg-indigo-50 text-indigo-600"
+        />
+        <KPICard
+          title="Nombre d'équipements"
+          value={`${stats.totalQuantity} unités`}
+          icon={Database}
+          subtitle="Quantités enregistrées"
+          iconClassName="bg-emerald-50 text-emerald-600"
+        />
+        <KPICard
+          title="Projets dotés"
+          value={`${projectsWithMaterial}`}
+          icon={Building2}
+          subtitle={totalProjectsHint}
+          iconClassName="bg-amber-50 text-amber-600"
+        />
+      </div>
+
+      <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
+        <div className="bg-slate-50/50 p-4 rounded-xl border border-slate-100 space-y-3">
+          <h4 className="text-xs font-bold text-slate-700 uppercase tracking-wider">
+            Valeur des Matériels par Projet
+          </h4>
+          <div className={compact ? 'h-52' : 'h-64'}>
+            {projectChartData.length === 0 ? (
+              <div className="h-full flex items-center justify-center border border-dashed border-slate-200 rounded-lg">
+                <span className="text-xs text-slate-400">Aucun matériel déclaré.</span>
+              </div>
+            ) : (
+              <ResponsiveContainer width="100%" height="100%">
+                <BarChart
+                  data={projectChartData}
+                  layout="vertical"
+                  margin={{ left: 10, right: 30, top: 10, bottom: 10 }}
+                >
+                  <CartesianGrid strokeDasharray="3 3" stroke="#f1f5f9" />
+                  <XAxis
+                    type="number"
+                    stroke="#94a3b8"
+                    fontSize={10}
+                    tickFormatter={formatMaterialsValueAxisTick}
+                  />
+                  <YAxis
+                    type="category"
+                    dataKey="name"
+                    stroke="#94a3b8"
+                    fontSize={10}
+                    width={120}
+                    tickFormatter={(v) => (v.length > 18 ? `${v.substring(0, 15)}...` : v)}
+                  />
+                  <Tooltip
+                    formatter={(value: number) => [formatCurrencyTND(Number(value)), 'Valeur']}
+                    labelFormatter={(label) => String(label)}
+                  />
+                  <Bar dataKey="value" fill="#6366f1" radius={[0, 4, 4, 0]}>
+                    {projectChartData.map((_, index) => (
+                      <Cell key={`mat-proj-${index}`} fill={COLORS_PALETTE[index % COLORS_PALETTE.length]} />
+                    ))}
+                  </Bar>
+                </BarChart>
+              </ResponsiveContainer>
+            )}
+          </div>
+        </div>
+
+        <div className="bg-slate-50/50 p-4 rounded-xl border border-slate-100 space-y-3">
+          <h4 className="text-xs font-bold text-slate-700 uppercase tracking-wider">
+            Valeur des Matériels par Bailleur / Source
+          </h4>
+          <div className={compact ? 'h-52' : 'h-64'}>
+            {donorChartData.length === 0 ? (
+              <div className="h-full flex items-center justify-center border border-dashed border-slate-200 rounded-lg">
+                <span className="text-xs text-slate-400">Aucun bailleur renseigné.</span>
+              </div>
+            ) : (
+              <ResponsiveContainer width="100%" height="100%">
+                <BarChart
+                  data={donorChartData}
+                  layout="vertical"
+                  margin={{ left: 10, right: 30, top: 10, bottom: 10 }}
+                >
+                  <CartesianGrid strokeDasharray="3 3" stroke="#f1f5f9" />
+                  <XAxis
+                    type="number"
+                    stroke="#94a3b8"
+                    fontSize={10}
+                    tickFormatter={formatMaterialsValueAxisTick}
+                  />
+                  <YAxis
+                    type="category"
+                    dataKey="name"
+                    stroke="#94a3b8"
+                    fontSize={10}
+                    width={120}
+                    tickFormatter={(v) => (v.length > 18 ? `${v.substring(0, 15)}...` : v)}
+                  />
+                  <Tooltip
+                    formatter={(value: number) => [formatCurrencyTND(Number(value)), 'Valeur']}
+                    labelFormatter={(label) => String(label)}
+                  />
+                  <Bar dataKey="value" fill="#06b6d4" radius={[0, 4, 4, 0]}>
+                    {donorChartData.map((_, index) => (
+                      <Cell
+                        key={`mat-donor-${index}`}
+                        fill={COLORS_PALETTE[(index + 3) % COLORS_PALETTE.length]}
+                      />
+                    ))}
+                  </Bar>
+                </BarChart>
+              </ResponsiveContainer>
+            )}
+          </div>
+        </div>
+      </div>
+    </div>
+  );
+}

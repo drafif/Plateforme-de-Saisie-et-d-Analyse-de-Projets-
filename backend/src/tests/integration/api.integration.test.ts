@@ -107,6 +107,64 @@ describe('API Integration', () => {
       expect(res.body.name).toBe('Projet intégration API (modifié)');
     });
 
+    test('PUT /api/projects/:id journalise le détail de la modification', async () => {
+      const res = await request(app).get('/api/audit-logs').set(authHeader());
+      expect(res.status).toBe(200);
+      const entry = res.body.data.find(
+        (log: { actionType: string; projectId: string; description: string }) =>
+          log.actionType === 'modification' &&
+          log.projectId === projectId &&
+          log.description.startsWith('Modification du projet')
+      );
+      expect(entry).toBeTruthy();
+      expect(entry.projectLabel).toBe('INT-API');
+      expect(entry.description).toContain('Modification du projet « INT-API »');
+      expect(entry.description).toContain('nom (Projet intégration API → Projet intégration API (modifié))');
+    });
+
+    test('POST /api/audit-logs/export-events journalise un export PDF fiche projet', async () => {
+      const exportRes = await request(app)
+        .post('/api/audit-logs/export-events')
+        .set(authHeader())
+        .send({
+          projectId,
+          projectLabel: 'INT-API',
+          description: 'Export PDF de la fiche projet « INT-API ».',
+        });
+      expect(exportRes.status).toBe(201);
+
+      const res = await request(app).get('/api/audit-logs').set(authHeader());
+      const entry = res.body.data.find(
+        (log: { actionType: string; projectId: string; description: string }) =>
+          log.actionType === 'exportation' &&
+          log.projectId === projectId &&
+          log.description.includes('Export PDF de la fiche projet')
+      );
+      expect(entry).toBeTruthy();
+      expect(entry.projectLabel).toBe('INT-API');
+    });
+
+    test('POST /api/audit-logs/export-events journalise un export PDF listing', async () => {
+      await request(app)
+        .post('/api/audit-logs/export-events')
+        .set(authHeader())
+        .send({
+          projectId: null,
+          projectLabel: null,
+          description: 'Export PDF rapide de la base interactive (3 projet(s), période : 2025).',
+        })
+        .expect(201);
+
+      const res = await request(app).get('/api/audit-logs').set(authHeader());
+      expect(
+        res.body.data.some(
+          (log: { actionType: string; description: string }) =>
+            log.actionType === 'exportation' &&
+            log.description.includes('Export PDF rapide de la base interactive')
+        )
+      ).toBe(true);
+    });
+
     test('POST /api/projects/:id/activities crée une activité', async () => {
       const res = await request(app)
         .post(`/api/projects/${projectId}/activities`)

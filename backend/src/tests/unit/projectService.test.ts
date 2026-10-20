@@ -59,6 +59,11 @@ function existingProject(overrides: Record<string, unknown> = {}) {
     name: 'Projet bilatéral',
     type: 'bilateral',
     createdBy: USER_ID,
+    acronym: 'BIL',
+    startDate: new Date(START),
+    endDate: new Date(END),
+    activities: [],
+    materials: [],
     ...overrides,
   };
 }
@@ -71,7 +76,12 @@ beforeEach(() => {
     name: 'Projet bilatéral',
     displayCode: 'BILL-1',
   });
-  tx.project.update.mockResolvedValue({ id: 'project-1', name: 'Projet modifié' });
+  tx.project.update.mockImplementation(async ({ data }: { data: Record<string, unknown> }) => ({
+    ...existingProject(),
+    ...data,
+    activities: [],
+    materials: [],
+  }));
   tx.project.delete.mockResolvedValue({ id: 'project-1' });
 });
 
@@ -209,10 +219,23 @@ describe('ProjectService.updateProject', () => {
       USER_ID,
       'modification',
       'project-1',
-      'Projet modifié',
-      'Projet modifié: Projet modifié',
+      'BIL',
+      'Modification du projet « BIL » : nom (Projet bilatéral → Projet modifié)',
       tx
     );
+  });
+
+  test('ne journalise pas une mise à jour sans changement sur le projet', async () => {
+    tx.project.findUnique.mockResolvedValue(existingProject());
+
+    await service.updateProject(
+      'project-1',
+      { type: 'bilateral', name: 'Projet bilatéral' },
+      USER_ID,
+      false
+    );
+
+    expect(logAction).not.toHaveBeenCalled();
   });
 
   test('recalcule la durée quand les deux dates sont fournies', async () => {

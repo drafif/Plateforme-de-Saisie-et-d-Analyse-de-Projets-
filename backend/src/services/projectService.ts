@@ -4,6 +4,14 @@ import {
   UpdateProjectSchema,
 } from '../schemas/projectSchemas';
 import { AuditService } from './auditService';
+import {
+  describeProjectChanges,
+  NO_PROJECT_FIELD_CHANGES_MESSAGE,
+} from '../utils/projectChangesDescriptor';
+import {
+  buildModificationAuditDescription,
+  getProjectLabel,
+} from '../utils/projectAuditLabels';
 import { generateNextDisplayCode } from '../utils/projectDisplayCode';
 import {
   applyProjectDateUpdate,
@@ -79,8 +87,11 @@ export class ProjectService {
     isAdmin: boolean
   ) {
     return prisma.$transaction(async (tx) => {
-      const existing = await tx.project.findUnique({ where: { id: projectId } });
-      
+      const existing = await tx.project.findUnique({
+        where: { id: projectId },
+        include: { activities: true, materials: true },
+      });
+
       if (!existing) {
         throw new Error('Projet non trouvé');
       }
@@ -104,14 +115,17 @@ export class ProjectService {
         include: projectInclude,
       });
 
-      await auditService.logAction(
-        userId,
-        'modification',
-        projectId,
-        updated.name,
-        `Projet modifié: ${updated.name}`,
-        tx
-      );
+      const changeDetail = describeProjectChanges(existing, updated);
+      if (changeDetail !== NO_PROJECT_FIELD_CHANGES_MESSAGE) {
+        await auditService.logAction(
+          userId,
+          'modification',
+          projectId,
+          getProjectLabel(updated),
+          buildModificationAuditDescription(existing, updated, changeDetail),
+          tx
+        );
+      }
 
       return updated;
     });

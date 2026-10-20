@@ -1,4 +1,5 @@
 import { AdminSettingsService } from '../../services/adminSettingsService';
+import { buildDefaultDashboardVisibility } from '../../dashboard/dashboardVisibilityDefaults';
 
 const tx = {
   adminSettings: {
@@ -26,6 +27,8 @@ const validSettings = {
   bilateralDomains: ['Domaine A'],
   multilateralTypes: ['Programme A'],
   multilateralTargetGroups: ['Groupe A'],
+  budgetCurrencies: ['EUR', 'USD'],
+  dashboardVisibility: buildDefaultDashboardVisibility(),
 };
 
 beforeEach(() => {
@@ -52,6 +55,18 @@ describe('AdminSettingsService.getSettings', () => {
     expect(settings.bilateralDomains.length).toBeGreaterThan(0);
     expect(settings.multilateralTypes.length).toBeGreaterThan(0);
     expect(settings.multilateralTargetGroups.length).toBeGreaterThan(0);
+    expect(settings.dashboardVisibility.sections.common).toBe(true);
+  });
+
+  test('fusionne dashboardVisibility null avec les défauts', async () => {
+    prismaAdminSettings.findFirst.mockResolvedValue({
+      id: 'settings-1',
+      ...validSettings,
+      dashboardVisibility: null,
+    });
+
+    const settings = await service.getSettings();
+    expect(settings.dashboardVisibility.blocks['common.financial']).toBe(true);
   });
 
   test('retourne les quatre référentiels et rien d’autre', async () => {
@@ -64,6 +79,8 @@ describe('AdminSettingsService.getSettings', () => {
     expect(Object.keys(await service.getSettings()).sort()).toEqual([
       'bilateralDomains',
       'bilateralTypes',
+      'budgetCurrencies',
+      'dashboardVisibility',
       'multilateralTargetGroups',
       'multilateralTypes',
     ]);

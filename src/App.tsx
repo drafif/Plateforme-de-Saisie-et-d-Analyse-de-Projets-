@@ -6,6 +6,7 @@
 import React, { useState, useEffect, useCallback } from 'react';
 import { Project, AdminSettings, ProjectBilateral, ProjectMultilateral, User, AuditLogEntry } from './types';
 import { DEFAULT_ADMIN_SETTINGS } from './data';
+import { mergeDashboardVisibility } from './dashboard/dashboardVisibilityCatalog';
 import { getProjectLabel } from './auditLog';
 import { ApiClientError, apiClient } from './services/apiClient';
 import { platformApi } from './services/platformApi';
@@ -14,9 +15,9 @@ import ProjectFormBilateral from './components/ProjectFormBilateral';
 import ProjectFormMultilateral from './components/ProjectFormMultilateral';
 import AdminConfig from './components/AdminConfig';
 import Login from './components/Login';
-import AdvancedSearch from './components/AdvancedSearch';
+import AdvancedSearch, { DEFAULT_SEARCH_PARAMS, type SearchParams } from './components/AdvancedSearch';
 import { 
-  Building2, BarChart3, Edit3, Settings, Database, 
+  Building2, BarChart3, Edit3, Settings, 
   GitBranch, ShieldCheck, Check, AlertCircle, Sparkles, HelpCircle, LogOut, Search
 } from 'lucide-react';
 import { motion, AnimatePresence } from 'motion/react';
@@ -32,6 +33,8 @@ export default function App() {
   
   // Navigation active tab: 'dashboard' | 'search' | 'saisie' | 'admin'
   const [activeTab, setActiveTab] = useState<'dashboard' | 'search' | 'saisie' | 'admin'>('dashboard');
+
+  const [searchParams, setSearchParams] = useState<SearchParams>(DEFAULT_SEARCH_PARAMS);
 
   // Open project drawer from advanced search
   const [preOpenProjectId, setPreOpenProjectId] = useState<string | null>(null);
@@ -160,7 +163,20 @@ export default function App() {
     options?: { silent?: boolean }
   ) => {
     try {
-      const saved = await platformApi.updateAdminSettings(newSettings);
+      const payload: AdminSettings = {
+        ...settings,
+        ...newSettings,
+        budgetCurrencies:
+          newSettings.budgetCurrencies?.length > 0
+            ? newSettings.budgetCurrencies
+            : settings.budgetCurrencies?.length > 0
+              ? settings.budgetCurrencies
+              : DEFAULT_ADMIN_SETTINGS.budgetCurrencies,
+        dashboardVisibility: mergeDashboardVisibility(
+          newSettings.dashboardVisibility ?? settings.dashboardVisibility
+        ),
+      };
+      const saved = await platformApi.updateAdminSettings(payload);
       setSettings(saved);
       if (!options?.silent) {
         triggerToast('⚙️ Les options administratives ont été appliquées avec succès !');
@@ -184,13 +200,16 @@ export default function App() {
 
   const recordAudit = useCallback(
     async (partial: Omit<AuditLogEntry, 'id' | 'timestamp' | 'userId' | 'userDisplayName'>) => {
-      if (partial.actionType === 'exportation' && partial.projectId) {
-        try {
-          await platformApi.logProjectExport(partial.projectId);
-          setAuditLogs(await platformApi.fetchAuditLogs());
-        } catch (error) {
-          console.error(error);
-        }
+      if (partial.actionType !== 'exportation') return;
+      try {
+        await platformApi.logExportAudit({
+          projectId: partial.projectId,
+          projectLabel: partial.projectLabel,
+          description: partial.description,
+        });
+        setAuditLogs(await platformApi.fetchAuditLogs());
+      } catch (error) {
+        console.error(error);
       }
     },
     []
@@ -268,6 +287,10 @@ export default function App() {
               currentUser={currentUser}
               auditLogs={auditLogs}
               onRecordAudit={recordAudit}
+              dashboardVisibility={settings.dashboardVisibility}
+              searchParams={searchParams}
+              onSearchParamsChange={setSearchParams}
+              onOpenAdvancedSearch={() => setActiveTab('search')}
             />
           </motion.div>
         );
@@ -283,6 +306,8 @@ export default function App() {
           >
             <AdvancedSearch
               projects={projects}
+              searchParams={searchParams}
+              onSearchParamsChange={setSearchParams}
               onOpenProject={(project) => {
                 setPreOpenProjectId(project.id);
                 setActiveTab('dashboard');
@@ -347,18 +372,6 @@ export default function App() {
               transition={{ duration: 0.15 }}
               className="space-y-6"
             >
-              <div className="bg-white p-6 md:p-8 rounded-xl border border-slate-200 text-center space-y-4 shadow-sm">
-                <div className="inline-flex p-3.5 bg-indigo-50 text-indigo-600 rounded-xl">
-                  <Database className="h-6 w-6" />
-                </div>
-                <div className="max-w-md mx-auto space-y-2">
-                  <h3 className="text-xl font-bold font-display text-slate-900 tracking-tight">Quel type de fiche projet souhaitez-vous consigner ?</h3>
-                  <p className="text-sm text-slate-500">
-                    Chaque type de projet possède un processus de validation, de localisation et de reporting spécifique.
-                  </p>
-                </div>
-              </div>
-
               <div className="grid grid-cols-1 md:grid-cols-2 gap-6" id="saisie-selector-cards">
                 
                 {/* option 1: Bilatéral */}
@@ -458,6 +471,10 @@ export default function App() {
               currentUser={currentUser}
               auditLogs={auditLogs}
               onRefreshAuditLogs={refreshAuditLogs}
+              onNavigateToDashboard={() => {
+                setActiveTab('dashboard');
+                window.scrollTo({ top: 0, behavior: 'smooth' });
+              }}
             />
           </motion.div>
         );

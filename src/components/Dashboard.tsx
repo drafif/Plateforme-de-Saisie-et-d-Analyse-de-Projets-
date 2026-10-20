@@ -4,87 +4,42 @@
  */
 
 import React, { useState, useMemo, useEffect } from 'react';
-import { Project, ProjectBilateral, ProjectMultilateral, ActivityBilateral, ActivityMultilateral, AuditLogEntry, User } from '../types';
-import { PREDEFINED_BENEFICIARIES, getActivityBeneficiaries, activityIntersectsPeriod, getBeneficiaryProjectChartKey, CUSTOM_BENEFICIARIES_CHART_KEY } from '../data';
+import { Project, ProjectBilateral, ProjectMultilateral, ActivityBilateral, ActivityMultilateral, AuditLogEntry, User, DashboardVisibility } from '../types';
+import { mergeDashboardVisibility } from '../dashboard/dashboardVisibilityCatalog';
+import { getActivityBeneficiaries } from '../data';
+import { computeMaterialsStats } from '../hooks/dashboard/computeMaterialsStats';
+import DashboardAnalytics from './dashboard/DashboardAnalytics';
+import type { DashboardTypeFilter } from './dashboard/StickyFilters';
 import { generateAvailableYears, yearToPeriodStart, yearToPeriodEnd } from '../generateAvailableYears';
 import {
   getProjectAuditLogs,
   getProjectLabel,
   buildProjectPdfExportDescription,
   buildCsvExportDescription,
-  buildMaterialsPdfExportDescription
+  buildMaterialsPdfExportDescription,
+  buildListingPdfExportDescription
 } from '../auditLog';
+import { PDF_PRINT_PAGE_STYLES, pdfPrintBannerHtml } from '../utils/pdfPrintTemplate';
+import {
+  matchProject,
+  hasActiveAdvancedCriteria,
+  type SearchParams
+} from './AdvancedSearch';
+import { getProjectCompletionRate } from '../hooks/dashboard/projectMetrics';
+import { getProjectListingPartnerLines } from '../hooks/dashboard/projectListingPartners';
+import {
+  sortProjectListing,
+  type ListingSortField,
+  type SortOrder
+} from '../hooks/dashboard/projectListingSort';
 import { getProjectDisplayCode } from '../projectDisplayCode';
+import { formatCurrencyTND, formatCurrencyTNDCompact } from '../utils/formatCurrencyTND';
 import ProjectActivityLog from './ProjectActivityLog';
-import { 
-  Building2, Globe2, Landmark, PieChart, Users, Milestone, Calendar, 
-  Mail, PhoneCall, ListCollapse, Download, Search, FileSpreadsheet, 
-  Trash2, Eye, Filter, ArrowUpDown, ChevronRight, X, AlertCircle, Percent, Edit2, Printer,
-  Sparkles, Database, History
+import {
+  Milestone, Calendar, Mail, Download,
+  Trash2, Eye, Filter, ArrowUpDown, ChevronRight, X, AlertCircle, Edit2, Printer, History
 } from 'lucide-react';
 import { motion, AnimatePresence } from 'motion/react';
-import { 
-  ResponsiveContainer, 
-  PieChart as RechartsPieChart, 
-  Pie, 
-  Cell, 
-  Tooltip, 
-  Legend,
-  BarChart,
-  Bar,
-  XAxis,
-  YAxis,
-  CartesianGrid
-} from 'recharts';
-
-const COLORS_PALETTE = [
-  '#6366f1', // Indigo
-  '#06b6d4', // Cyan
-  '#10b981', // Emerald
-  '#f59e0b', // Amber
-  '#ec4899', // Pink
-  '#8b5cf6', // Violet
-  '#3b82f6', // Blue
-  '#f43f5e', // Rose
-  '#14b8a6', // Teal
-  '#64748b'  // Slate
-];
-
-const CustomTooltip = ({ active, payload }: any) => {
-  if (active && payload && payload.length && payload[0]) {
-    return (
-      <div className="bg-slate-900 text-white p-3 rounded-lg border border-slate-700 shadow-xl text-xs font-sans space-y-1">
-        <p className="font-bold text-slate-100">{payload[0].name || 'Inconnu'}</p>
-        <div className="flex items-center gap-2">
-          <span className="h-2 w-2 rounded-full" style={{ backgroundColor: payload[0].payload?.fill || payload[0].color || '#6366f1' }} />
-          <span className="text-slate-300">
-            Projets: <span className="font-mono text-emerald-400 font-extrabold">{payload[0].value ?? 0}</span>
-          </span>
-        </div>
-      </div>
-    );
-  }
-  return null;
-};
-
-const CustomBudgetTooltipInside = ({ active, payload }: any) => {
-  if (active && payload && payload.length && payload[0]) {
-    const value = payload[0].value ?? 0;
-    const formatted = new Intl.NumberFormat('fr-TN', { style: 'currency', currency: 'TND', maximumFractionDigits: 0 }).format(value);
-    return (
-      <div className="bg-slate-900 text-white p-3 rounded-lg border border-slate-700 shadow-xl text-xs font-sans space-y-1">
-        <p className="font-bold text-slate-100">{payload[0].name || 'Inconnu'}</p>
-        <div className="flex items-center gap-2">
-          <span className="h-2 w-2 rounded-full" style={{ backgroundColor: payload[0].payload?.fill || payload[0].color || '#3b82f6' }} />
-          <span className="text-slate-300">
-            Budget: <span className="font-mono text-emerald-400 font-extrabold">{formatted}</span>
-          </span>
-        </div>
-      </div>
-    );
-  }
-  return null;
-};
 
 interface DashboardProps {
   projects: Project[];
@@ -95,6 +50,10 @@ interface DashboardProps {
   currentUser: User;
   auditLogs: AuditLogEntry[];
   onRecordAudit: (partial: Omit<AuditLogEntry, 'id' | 'timestamp' | 'userId' | 'userDisplayName'>) => void;
+  dashboardVisibility: DashboardVisibility;
+  searchParams: SearchParams;
+  onSearchParamsChange: (params: SearchParams) => void;
+  onOpenAdvancedSearch: () => void;
 }
 
 export default function Dashboard({
@@ -105,12 +64,18 @@ export default function Dashboard({
   onPreOpenConsumed,
   currentUser,
   auditLogs,
-  onRecordAudit
+  onRecordAudit,
+  dashboardVisibility,
+  searchParams,
+  onSearchParamsChange,
+  onOpenAdvancedSearch
 }: DashboardProps) {
+  const visibility = useMemo(
+    () => mergeDashboardVisibility(dashboardVisibility),
+    [dashboardVisibility]
+  );
   // Filters & State
-  const [searchTerm, setSearchTerm] = useState('');
-  const [typeFilter, setTypeFilter] = useState<'all' | 'bilateral' | 'multilateral'>('all');
-  const [geoFilter, setGeoFilter] = useState<string>('all'); // Continent or Governorate
+  const [listingTypeFilter, setListingTypeFilter] = useState<DashboardTypeFilter>('all');
   const [selectedProject, setSelectedProject] = useState<Project | null>(null);
   const [drawerTab, setDrawerTab] = useState<'fiche' | 'historique'>('fiche');
 
@@ -168,17 +133,25 @@ export default function Dashboard({
   const isPresetActive = (startYear: number | '', endYear: number | '') =>
     periodStartYear === startYear && periodEndYear === endYear;
 
-  // Expanded Advanced filtering options
-  const [showAdvanced, setShowAdvanced] = useState(false);
-  const [progressFilter, setProgressFilter] = useState<'all' | 'not_started' | 'running' | 'completed'>('all');
-  const [foreignPartnerFilter, setForeignPartnerFilter] = useState<string>('all');
-  const [tunisianPartnerFilter, setTunisianPartnerFilter] = useState<string>('all');
-  const [minBudgetFilter, setMinBudgetFilter] = useState<string>('');
-  const [maxBudgetFilter, setMaxBudgetFilter] = useState<string>('');
+  const listingSearchParams = useMemo(
+    () => ({ ...searchParams, text: '' }),
+    [searchParams]
+  );
+
+  const clearAdvancedCriteria = () => {
+    onSearchParamsChange({
+      ...searchParams,
+      minBudget: '',
+      maxBudget: '',
+      periodStart: '',
+      periodEnd: '',
+      minCompletion: ''
+    });
+  };
 
   // Sort state
-  const [sortBy, setSortBy] = useState<'createdAt' | 'budgetTND' | 'acronym'>('createdAt');
-  const [sortOrder, setSortOrder] = useState<'asc' | 'desc'>('desc');
+  const [sortBy, setSortBy] = useState<ListingSortField>('code');
+  const [sortOrder, setSortOrder] = useState<SortOrder>('asc');
 
   // Filter core list of projects by date period (intersection check)
   const filteredByPeriodProjects = useMemo(() => {
@@ -194,284 +167,42 @@ export default function Dashboard({
     });
   }, [projects, periodStart, periodEnd]);
 
-  // Extract unique partner lists for selection dropdowns
-  const foreignPartnersOptions = useMemo(() => {
-    const list = new Set<string>();
-    projects.forEach(p => {
-      const partner = p.type === 'bilateral' ? p.foreignPartner : p.financialPartner;
-      if (partner) list.add(partner.trim());
-    });
-    return Array.from(list).sort();
-  }, [projects]);
-
-  const tunisianPartnersOptions = useMemo(() => {
-    const list = new Set<string>();
-    projects.forEach(p => {
-      const partner = p.type === 'bilateral' ? p.tunisianPartner : p.implementationPartner;
-      if (partner) list.add(partner.trim());
-    });
-    return Array.from(list).sort();
-  }, [projects]);
-
-  // Computed statistical indicators (Strictly relative to the filtered pool of the selected period)
-  const stats = useMemo(() => {
-    let bilCount = 0;
-    let mulCount = 0;
-    let totalTND = 0;
-    let totalActivities = 0;
-    let completedActivities = 0;
-    let sumMulCompletion = 0;
-
-    // Currency maps for devises aggregation
-    const currencyMap: Record<string, number> = {};
-
-    filteredByPeriodProjects.forEach((p) => {
-      if (p.type === 'bilateral') {
-        bilCount++;
-        if (p.budgetTND) totalTND += p.budgetTND;
-        if (p.budgetDevise) {
-          const sym = p.budgetCurrencySymbol || 'EUR';
-          currencyMap[sym] = (currencyMap[sym] || 0) + p.budgetDevise;
-        }
-        p.activities.forEach(act => {
-          totalActivities++;
-          if (act.status === 'réalisée') completedActivities++;
-        });
-      } else {
-        mulCount++;
-        totalTND += p.budgetTND;
-        sumMulCompletion += p.completionPercentage || 0;
-        if (p.budgetDevise) {
-          const sym = p.budgetCurrencySymbol || 'EUR';
-          currencyMap[sym] = (currencyMap[sym] || 0) + p.budgetDevise;
-        }
-        p.activities.forEach(act => {
-          totalActivities++;
-          if (act.status === 'réalisée') completedActivities++;
-        });
-      }
-    });
-
-    const averageCompletion = mulCount > 0 ? Math.round(sumMulCompletion / mulCount) : 0;
-    const activityRate = totalActivities > 0 ? Math.round((completedActivities / totalActivities) * 100) : 0;
-
-    return {
-      total: filteredByPeriodProjects.length,
-      bilateral: bilCount,
-      multilateral: mulCount,
-      budgetTND: totalTND,
-      devises: currencyMap,
-      averageCompletion,
-      activityRate,
-      totalActivities,
-      completedActivities
-    };
-  }, [filteredByPeriodProjects]);
-
-  // Computed budget distribution by project type for Recharts PieChart
-  const financialChartData = useMemo(() => {
-    let bilateralTND = 0;
-    let multilateralTND = 0;
-    filteredByPeriodProjects.forEach((p) => {
-      const b = p.budgetTND || 0;
-      if (p.type === 'bilateral') {
-        bilateralTND += b;
-      } else {
-        multilateralTND += b;
-      }
-    });
-
-    return [
-      { name: 'Projets Bilatéraux', value: bilateralTND },
-      { name: 'Projets Multilatéraux', value: multilateralTND }
-    ].filter(item => item.value > 0);
-  }, [filteredByPeriodProjects]);
-
-  // Computed continent distribution for Recharts PieChart (Strictly based on the selected period context)
-  const continentChartData = useMemo(() => {
-    const dataMap: Record<string, number> = {};
-    filteredByPeriodProjects.forEach((p) => {
-      if (p.type === 'bilateral') {
-        const c = p.continent ? p.continent.trim() : 'Non spécifié';
-        dataMap[c] = (dataMap[c] || 0) + 1;
-      } else {
-        const loc = p.localizationType === 'national' ? 'Tunisie (National)' : 'Tunisie (Régional/Local)';
-        dataMap[loc] = (dataMap[loc] || 0) + 1;
-      }
-    });
-    return Object.entries(dataMap)
-      .map(([name, value]) => ({ name, value }))
-      .sort((a, b) => b.value - a.value);
-  }, [filteredByPeriodProjects]);
-
-  // Computed domains / sectors distribution for Recharts PieChart
-  const domainsChartData = useMemo(() => {
-    const dataMap: Record<string, number> = {};
-    filteredByPeriodProjects.forEach((p) => {
-      if (p.type === 'bilateral') {
-        if (p.domains && p.domains.length > 0) {
-          p.domains.forEach((d) => {
-            const cleaned = d.trim();
-            if (cleaned) {
-              dataMap[cleaned] = (dataMap[cleaned] || 0) + 1;
-            }
-          });
-        } else {
-          dataMap['Non spécifié (Bilatéral)'] = (dataMap['Non spécifié (Bilatéral)'] || 0) + 1;
-        }
-      } else {
-        const typeLabel = p.projectType ? p.projectType.trim() : 'Multilatéral (Autre)';
-        dataMap[typeLabel] = (dataMap[typeLabel] || 0) + 1;
-      }
-    });
-    return Object.entries(dataMap)
-      .map(([name, value]) => ({ name, value }))
-      .filter((item) => item.value > 0)
-      .sort((a, b) => b.value - a.value);
-  }, [filteredByPeriodProjects]);
-
-  // Top 5 Continents with others group to maintain premium visual clarity
-  const topContinentChartData = useMemo(() => {
-    if (continentChartData.length <= 6) return continentChartData;
-    const top = continentChartData.slice(0, 5);
-    const othersValue = continentChartData.slice(5).reduce((sum, d) => sum + d.value, 0);
-    return [...top, { name: 'Autres Zones', value: othersValue }];
-  }, [continentChartData]);
-
-  // Top 5 Domains with others group to maintain premium visual clarity
-  const topDomainsChartData = useMemo(() => {
-    if (domainsChartData.length <= 6) return domainsChartData;
-    const top = domainsChartData.slice(0, 5);
-    const othersValue = domainsChartData.slice(5).reduce((sum, d) => sum + d.value, 0);
-    return [...top, { name: 'Autres Secteurs', value: othersValue }];
-  }, [domainsChartData]);
-
-  // Handle cascading geolocation filter options in the filter bar
-  const geoOptions = useMemo(() => {
-    const options = new Set<string>();
-    projects.forEach(p => {
-      if (p.type === 'bilateral') {
-        options.add(`Continent: ${p.continent}`);
-      } else {
-        if (p.localizationType === 'local' && p.governorate) {
-          options.add(`Gov: ${p.governorate}`);
-        } else {
-          options.add('National (Multilatéral)');
-        }
-      }
-    });
-    return Array.from(options);
-  }, [projects]);
-
-  // Sorting and Filtering
   const filteredProjects = useMemo(() => {
-    return filteredByPeriodProjects
-      .filter((p) => {
-        // Search term check
-        const term = searchTerm.toLowerCase().trim();
-        let matchesSearch = true;
-        if (term) {
-          const searchableText = [
-            getProjectDisplayCode(p),
-            p.type === 'bilateral' ? `${p.name || ''} ${p.acronym || ''} ${p.description || ''}` : `${p.name || ''} ${p.acronym || ''} ${p.programName || ''}`,
-            p.projectType,
-            p.type === 'bilateral' ? p.tunisianPartner : p.implementationPartner,
-            p.type === 'bilateral' ? p.foreignPartner : p.financialPartner,
-            p.type === 'multilateral' ? p.projectManager : '',
-            p.type === 'multilateral' ? p.contactName : '',
-            p.type === 'multilateral' ? p.responsibleDepartment : '',
-          ].join(' ').toLowerCase();
+    const matched = filteredByPeriodProjects
+      .filter((p) => listingTypeFilter === 'all' || p.type === listingTypeFilter)
+      .map((p) => matchProject(p, listingSearchParams))
+      .filter((r): r is NonNullable<ReturnType<typeof matchProject>> => r !== null)
+      .map((r) => r.project);
+    return sortProjectListing(matched, sortBy, sortOrder);
+  }, [filteredByPeriodProjects, listingTypeFilter, listingSearchParams, sortBy, sortOrder]);
 
-          matchesSearch = searchableText.includes(term);
-        }
-
-        // Type check
-        let matchesType = true;
-        if (typeFilter !== 'all') {
-          matchesType = p.type === typeFilter;
-        }
-
-        // Geolocation check
-        let matchesGeo = true;
-        if (geoFilter !== 'all') {
-          if (geoFilter.startsWith('Continent:')) {
-            const cont = geoFilter.replace('Continent:', '').trim();
-            matchesGeo = p.type === 'bilateral' && p.continent === cont;
-          } else if (geoFilter.startsWith('Gov:')) {
-            const gov = geoFilter.replace('Gov:', '').trim();
-            matchesGeo = p.type === 'multilateral' && p.localizationType === 'local' && p.governorate === gov;
-          } else if (geoFilter === 'National (Multilatéral)') {
-            matchesGeo = p.type === 'multilateral' && p.localizationType === 'national';
-          }
-        }
-
-        // Advanced filter - Progress Status
-        if (progressFilter !== 'all') {
-          const totalActs = p.activities.length;
-          const completedActs = p.activities.filter(a => a.status === 'réalisée').length;
-          const isMultilateral = p.type === 'multilateral';
-          const completionPercentage = isMultilateral 
-            ? (p as ProjectMultilateral).completionPercentage 
-            : (totalActs > 0 ? Math.round((completedActs / totalActs) * 100) : 0);
-
-          if (progressFilter === 'not_started') {
-            if (completionPercentage > 0) return false;
-          } else if (progressFilter === 'completed') {
-            if (completionPercentage < 100) return false;
-          } else if (progressFilter === 'running') {
-            if (completionPercentage === 0 || completionPercentage === 100) return false;
-          }
-        }
-
-        // Advanced filter - Foreign Partner
-        if (foreignPartnerFilter !== 'all') {
-          const partner = p.type === 'bilateral' ? p.foreignPartner : p.financialPartner;
-          if (partner?.trim() !== foreignPartnerFilter) return false;
-        }
-
-        // Advanced filter - Tunisian Partner
-        if (tunisianPartnerFilter !== 'all') {
-          const partner = p.type === 'bilateral' ? p.tunisianPartner : p.implementationPartner;
-          if (partner?.trim() !== tunisianPartnerFilter) return false;
-        }
-
-        // Advanced filter - Budget Range
-        const bAmount = p.budgetTND || 0;
-        if (minBudgetFilter && bAmount < parseFloat(minBudgetFilter)) return false;
-        if (maxBudgetFilter && bAmount > parseFloat(maxBudgetFilter)) return false;
-
-        return matchesSearch && matchesType && matchesGeo;
-      })
-      .sort((a, b) => {
-        let valA: any = a[sortBy] ?? '';
-        let valB: any = b[sortBy] ?? '';
-
-        if (sortBy === 'budgetTND') {
-          valA = a.budgetTND || 0;
-          valB = b.budgetTND || 0;
-        } else if (sortBy === 'acronym') {
-          valA = (a.acronym || '').toLowerCase();
-          valB = (b.acronym || '').toLowerCase();
-        } else if (sortBy === 'createdAt') {
-          valA = new Date(a.createdAt).getTime();
-          valB = new Date(b.createdAt).getTime();
-        }
-
-        if (valA < valB) return sortOrder === 'asc' ? -1 : 1;
-        if (valA > valB) return sortOrder === 'asc' ? 1 : -1;
-        return 0;
-      });
-  }, [filteredByPeriodProjects, searchTerm, typeFilter, geoFilter, progressFilter, foreignPartnerFilter, tunisianPartnerFilter, minBudgetFilter, maxBudgetFilter, sortBy, sortOrder]);
-
-  // Toggle Sorting column
-  const requestSort = (field: 'createdAt' | 'budgetTND' | 'acronym') => {
+  const requestSort = (field: ListingSortField) => {
     if (sortBy === field) {
       setSortOrder(sortOrder === 'asc' ? 'desc' : 'asc');
     } else {
       setSortBy(field);
-      setSortOrder('desc');
+      setSortOrder('asc');
     }
   };
+
+  const getPeriodDisplayLabel = () =>
+    !periodStartYear && !periodEndYear
+      ? 'Toutes les données cataloguées'
+      : periodStartYear === periodEndYear && periodStartYear !== ''
+        ? `Année ${periodStartYear}`
+        : `Période de ${periodStartYear || '…'} à ${periodEndYear || '…'}`;
+
+  const renderSortableHeader = (field: ListingSortField, label: string) => (
+    <th
+      className="py-3 px-4 cursor-pointer hover:bg-slate-100 transition-colors"
+      onClick={() => requestSort(field)}
+    >
+      <span className="flex items-center gap-1">
+        {label}
+        <ArrowUpDown className={`h-3 w-3 font-semibold ${sortBy === field ? 'text-indigo-600' : ''}`} />
+      </span>
+    </th>
+  );
 
   // Real Integration - Download dynamic excel-styled CSV reporting of matching projects
   const handleExportCSV = () => {
@@ -482,14 +213,15 @@ export default function Dashboard({
 
     const headers = [
       'Code Projet', 'Type', 'Acronyme', 'Nom Complet', 'Programme', 'Type Projet',
-      'Localisation / Continent', 'Détails Géo / Pays', 'Partenaire Principal', 
-      'Partenaire Secondaire / Bailleur', 'Budget TND', 'Budget Devise', 'Devise Symbol',
+      'Localisation / Continent', 'Détails Géo / Pays', 'Partenaire (ligne 1)',
+      'Partenaire (ligne 2)', 'Budget TND', 'Budget Devise', 'Devise Symbol',
       'Chef Projet / Responsable', 'E-mail', 'Taux de réalisation (%)',
       'Nb Activités', 'Durée Calculée', 'Date Début', 'Date Fin'
     ];
 
     const rows = filteredProjects.map((p) => {
       const isBilateral = p.type === 'bilateral';
+      const partners = getProjectListingPartnerLines(p);
       return [
         getProjectDisplayCode(p),
         p.type.toUpperCase(),
@@ -499,8 +231,8 @@ export default function Dashboard({
         p.projectType,
         isBilateral ? p.continent : p.localizationType.toUpperCase(),
         isBilateral ? p.country : (p.localizationType === 'local' ? `${p.governorate} / ${p.delegation} / ${p.municipality}` : 'National'),
-        isBilateral ? p.tunisianPartner : p.implementationPartner,
-        isBilateral ? p.foreignPartner : p.financialPartner,
+        partners.line1,
+        partners.line2,
         p.budgetTND || '',
         p.budgetDevise || '',
         p.budgetCurrencySymbol || '',
@@ -528,13 +260,108 @@ export default function Dashboard({
     link.click();
     document.body.removeChild(link);
 
-    filteredProjects.forEach((project) => {
-      onRecordAudit({
-        actionType: 'exportation',
-        projectId: project.id,
-        projectLabel: getProjectLabel(project),
-        description: buildCsvExportDescription(project, filteredProjects.length)
-      });
+    onRecordAudit({
+      actionType: 'exportation',
+      projectId: null,
+      projectLabel: null,
+      description: buildCsvExportDescription(filteredProjects[0], filteredProjects.length)
+    });
+  };
+
+  const generateListingReportPDF = () => {
+    if (filteredProjects.length === 0) {
+      alert("Aucun projet ne correspond aux filtres actifs pour l'export.");
+      return;
+    }
+
+    const printWindow = window.open('', '_blank', 'width=1100,height=900');
+    if (!printWindow) {
+      alert("Impossible d'ouvrir la fenêtre d'impression. Veuillez désactiver votre bloqueur de fenêtres surgissantes.");
+      return;
+    }
+
+    const periodDisplay = getPeriodDisplayLabel();
+
+    const tableRows = filteredProjects
+      .map((p) => {
+        const partners = getProjectListingPartnerLines(p);
+        const completion = getProjectCompletionRate(p);
+        const budget = p.budgetTND ? `${p.budgetTND.toLocaleString('fr-TN')} TND` : '—';
+        const typeLabel = p.type === 'bilateral' ? 'Bilatéral' : 'Multilatéral';
+        const displayName = p.name?.trim() || p.acronym?.trim() || 'Projet sans nom';
+        return `
+          <tr>
+            <td><strong>${displayName}</strong><br/><span style="font-size:11px;color:#64748b">${getProjectDisplayCode(p)}</span></td>
+            <td>${typeLabel}</td>
+            <td>${partners.line1}<br/><span style="font-size:11px;color:#64748b">${partners.line2}</span></td>
+            <td style="text-align:right">${budget}</td>
+            <td style="font-size:11px">${p.startDate || '—'} → ${p.endDate || '—'}</td>
+            <td style="text-align:center">${completion}% · ${p.activities.length} act.</td>
+          </tr>
+        `;
+      })
+      .join('');
+
+    const htmlContent = `
+      <!DOCTYPE html>
+      <html lang="fr">
+      <head>
+        <meta charset="UTF-8">
+        <title>Rapport rapide — Base interactive</title>
+        <style>
+          ${PDF_PRINT_PAGE_STYLES}
+          body { font-family: Inter, system-ui, sans-serif; color: #0f172a; padding: 24px; max-width: 210mm; margin: 0 auto; box-sizing: border-box; }
+          .listing-report-heading { text-align: center; margin-bottom: 20px; }
+          h1 { font-size: 20px; margin: 0 0 6px; font-weight: 700; }
+          .meta { font-size: 12px; color: #64748b; margin: 0; }
+          table { width: 100%; border-collapse: collapse; font-size: 12px; }
+          th, td { border: 1px solid #e2e8f0; padding: 8px 10px; vertical-align: top; }
+          th { background: #f8fafc; text-align: left; font-size: 10px; text-transform: uppercase; }
+          @media print {
+            body { padding: 0; max-width: none; }
+            .no-print { display: none; }
+          }
+        </style>
+      </head>
+      <body>
+        <div style="text-align: right; margin-bottom: 15px;" class="no-print">
+          <button type="button" onclick="window.print()" style="background-color: #4f46e5; color: white; border: none; padding: 8px 16px; border-radius: 6px; font-weight: bold; cursor: pointer; font-family: sans-serif; font-size: 12px;">🖨️ Imprimer le rapport</button>
+        </div>
+        ${pdfPrintBannerHtml()}
+        <div class="listing-report-heading">
+          <h1>Base Interactive des Projets Saisis</h1>
+          <p class="meta">${periodDisplay} · ${filteredProjects.length} projet(s)</p>
+        </div>
+        <table>
+          <thead>
+            <tr>
+              <th>Projet / Code</th>
+              <th>Type</th>
+              <th>Partenaires</th>
+              <th>Budget TND</th>
+              <th>Calendrier</th>
+              <th>Avancement</th>
+            </tr>
+          </thead>
+          <tbody>${tableRows}</tbody>
+        </table>
+        <script>
+          window.onload = function() {
+            setTimeout(function() { window.print(); }, 300);
+          };
+        </script>
+      </body>
+      </html>
+    `;
+
+    printWindow.document.write(htmlContent);
+    printWindow.document.close();
+
+    onRecordAudit({
+      actionType: 'exportation',
+      projectId: null,
+      projectLabel: null,
+      description: buildListingPdfExportDescription(periodDisplay, filteredProjects.length)
     });
   };
 
@@ -542,120 +369,10 @@ export default function Dashboard({
     return new Intl.NumberFormat('fr-TN', { style: 'currency', currency: 'TND', maximumFractionDigits: 0 }).format(num);
   };
 
-  // Memoized statistics for materials (recalibrated by selected period filters)
-  const materialsStats = useMemo(() => {
-    let totalValue = 0;
-    let totalQuantity = 0;
-    const valueByProject: Record<string, { name: string; value: number }> = {};
-    const valueByDonor: Record<string, { name: string; value: number }> = {};
-    const allMaterialsDetailed: Array<{
-      id: string;
-      reference: string;
-      label: string;
-      quantity: number;
-      price: number;
-      totalValue: number;
-      projectName: string;
-      donor: string;
-    }> = [];
-
-    filteredByPeriodProjects.forEach((p) => {
-      const projName = p.type === 'bilateral' ? (p.acronym || p.name) : p.name;
-      const donor = p.type === 'bilateral' ? p.foreignPartner : p.financialPartner;
-      const mats = p.materials || [];
-
-      mats.forEach((m) => {
-        const val = (m.quantity || 0) * (m.price || 0);
-        totalValue += val;
-        totalQuantity += (m.quantity || 0);
-
-        // Group by project
-        const projKey = projName;
-        if (!valueByProject[projKey]) {
-          valueByProject[projKey] = { name: projName, value: 0 };
-        }
-        valueByProject[projKey].value += val;
-
-        // Group by donor
-        const donorKey = donor || 'Non spécifié';
-        if (!valueByDonor[donorKey]) {
-          valueByDonor[donorKey] = { name: donorKey, value: 0 };
-        }
-        valueByDonor[donorKey].value += val;
-
-        allMaterialsDetailed.push({
-          id: m.id,
-          reference: m.reference,
-          label: m.label,
-          quantity: m.quantity,
-          price: m.price,
-          totalValue: val,
-          projectName: projName,
-          donor: donorKey
-        });
-      });
-    });
-
-    const projectData = Object.values(valueByProject).filter(v => v.value > 0).sort((a, b) => b.value - a.value);
-    const donorData = Object.values(valueByDonor).filter(v => v.value > 0).sort((a, b) => b.value - a.value);
-
-    return {
-      totalValue,
-      totalQuantity,
-      projectData,
-      donorData,
-      allMaterialsDetailed
-    };
-  }, [filteredByPeriodProjects]);
-
-  // Memoized statistics for activity beneficiaries (filtered by selected period)
-  const beneficiariesStats = useMemo(() => {
-    let totalCount = 0;
-    const byType: Record<string, number> = {};
-    const projectChartKeys = [...PREDEFINED_BENEFICIARIES, CUSTOM_BENEFICIARIES_CHART_KEY];
-    const projectChartData: Array<Record<string, string | number>> = [];
-
-    filteredByPeriodProjects.forEach((p) => {
-      const projName = p.type === 'bilateral' ? (p.acronym || p.name) : p.name;
-      const projectEntry: Record<string, string | number> = { name: projName, total: 0 };
-      projectChartKeys.forEach((key) => {
-        projectEntry[key] = 0;
-      });
-
-      p.activities.forEach((act) => {
-        if (!activityIntersectsPeriod(act, periodStart, periodEnd)) return;
-
-        getActivityBeneficiaries(act).forEach((entry) => {
-          totalCount += entry.count;
-          byType[entry.label] = (byType[entry.label] || 0) + entry.count;
-
-          const chartKey = getBeneficiaryProjectChartKey(entry.label);
-          if (typeof projectEntry[chartKey] === 'number') {
-            projectEntry[chartKey] = (projectEntry[chartKey] as number) + entry.count;
-          }
-          projectEntry.total = (projectEntry.total as number) + entry.count;
-        });
-      });
-
-      if ((projectEntry.total as number) > 0) {
-        projectChartData.push(projectEntry);
-      }
-    });
-
-    projectChartData.sort((a, b) => (b.total as number) - (a.total as number));
-
-    const typeDistribution = Object.entries(byType)
-      .map(([name, value]) => ({ name, value }))
-      .sort((a, b) => b.value - a.value);
-
-    return {
-      totalCount,
-      projectChartData,
-      projectChartKeys,
-      typeDistribution,
-      projectsWithBeneficiaries: projectChartData.length
-    };
-  }, [filteredByPeriodProjects, periodStart, periodEnd]);
+  const materialsStats = useMemo(
+    () => computeMaterialsStats(filteredByPeriodProjects),
+    [filteredByPeriodProjects]
+  );
 
   // Export single project sheet to PDF
   const exportProjectToPDF = (project: Project) => {
@@ -859,13 +576,16 @@ export default function Dashboard({
         <meta charset="UTF-8">
         <title>Fiche Projet - ${projectCode}</title>
         <style>
+          ${PDF_PRINT_PAGE_STYLES}
           @import url('https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;850&display=swap');
           body {
             font-family: 'Inter', sans-serif;
             color: #1e293b;
             background-color: #ffffff;
-            margin: 0;
+            margin: 0 auto;
             padding: 40px;
+            max-width: 210mm;
+            box-sizing: border-box;
             font-size: 12px;
             line-height: 1.4;
           }
@@ -1054,6 +774,7 @@ export default function Dashboard({
           @media print {
             body {
               padding: 0;
+              max-width: none;
             }
             .no-print {
               display: none;
@@ -1069,6 +790,7 @@ export default function Dashboard({
           <button onclick="window.print()" style="background-color: #4f46e5; color: white; border: none; padding: 8px 16px; border-radius: 6px; font-weight: bold; cursor: pointer; font-family: sans-serif; font-size: 12px;">🖨️ Imprimer la Fiche</button>
         </div>
         
+        ${pdfPrintBannerHtml()}
         <header>
           <div class="logo-container">
             <div class="logo-box">PSAP</div>
@@ -1212,54 +934,31 @@ export default function Dashboard({
         <meta charset="UTF-8">
         <title>Rapport de Synthèse Matériels - PSAP</title>
         <style>
+          ${PDF_PRINT_PAGE_STYLES}
           @import url('https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;850&display=swap');
           body {
             font-family: 'Inter', sans-serif;
             color: #1e293b;
             background-color: #ffffff;
-            margin: 0;
+            margin: 0 auto;
             padding: 40px;
+            max-width: 210mm;
+            box-sizing: border-box;
             font-size: 11px;
             line-height: 1.4;
           }
-          header {
+          .materials-report-heading {
+            text-align: center;
             border-bottom: 3px double #e2e8f0;
             padding-bottom: 20px;
             margin-bottom: 25px;
-            display: flex;
-            justify-content: space-between;
-            align-items: flex-start;
           }
-          .logo-container {
-            display: flex;
-            align-items: center;
-            gap: 12px;
-          }
-          .logo-box {
-            background-color: #6366f1;
-            color: white;
-            padding: 8px 12px;
-            border-radius: 8px;
-            font-weight: 850;
-            font-size: 16px;
-          }
-          h1 {
+          .materials-report-title {
             font-size: 18px;
             font-weight: 850;
             color: #0f172a;
-            margin: 0;
+            margin: 0 0 10px;
             letter-spacing: -0.025em;
-          }
-          .subtitle {
-            font-size: 10px;
-            text-transform: uppercase;
-            font-weight: 600;
-            color: #64748b;
-            margin-top: 4px;
-            letter-spacing: 0.05em;
-          }
-          .report-meta {
-            text-align: right;
           }
           .period-badge {
             display: inline-block;
@@ -1355,6 +1054,7 @@ export default function Dashboard({
           @media print {
             body {
               padding: 0;
+              max-width: none;
             }
             .no-print {
               display: none;
@@ -1370,23 +1070,16 @@ export default function Dashboard({
           <button onclick="window.print()" style="background-color: #6366f1; color: white; border: none; padding: 8px 16px; border-radius: 6px; font-weight: bold; cursor: pointer; font-family: sans-serif; font-size: 12px;">🖨️ Imprimer le Rapport</button>
         </div>
         
-        <header>
-          <div class="logo-container">
-            <div class="logo-box">PSAP</div>
-            <div>
-              <h1>Plateforme de Saisie et d'Analyse de Projets</h1>
-              <div class="subtitle">Rapport de Synthèse Thématique des Matériels Reçus</div>
-            </div>
-          </div>
-          <div class="report-meta">
-            <div class="period-badge">${periodDisplay}</div>
-          </div>
+        ${pdfPrintBannerHtml()}
+        <header class="materials-report-heading">
+          <h1 class="materials-report-title">Rapport de Synthèse Thématique des Matériels Reçus</h1>
+          <div class="period-badge">${periodDisplay}</div>
         </header>
 
         <div class="grid-kpi">
           <div class="kpi-card highlight">
-            <span>Valeur Totale Reçue</span>
-            <div>${statsObj.totalValue.toLocaleString('fr-TN')} TND</div>
+            <span>Valeur totale matériels</span>
+            <div title="${formatCurrencyTND(statsObj.totalValue).replace(/"/g, '&quot;')}">${formatCurrencyTNDCompact(statsObj.totalValue)}</div>
           </div>
           <div class="kpi-card">
             <span>Quantité d'Équipements</span>
@@ -1458,7 +1151,7 @@ export default function Dashboard({
         </div>
 
         <div class="footer-print">
-          Rapport thématique généré le ${new Date().toLocaleDateString('fr-FR')} • PSAP
+          Rapport thématique généré le ${new Date().toLocaleDateString('fr-FR')}
         </div>
 
         <script>
@@ -1484,690 +1177,32 @@ export default function Dashboard({
   };
 
   return (
+    <>
+      <DashboardAnalytics
+        visibility={visibility}
+        projects={projects}
+        filteredByPeriodProjects={filteredByPeriodProjects}
+        periodStart={periodStart}
+        periodEnd={periodEnd}
+        periodStartYear={periodStartYear}
+        periodEndYear={periodEndYear}
+        availableYears={availableYears}
+        endYearOptions={endYearOptions}
+        onPeriodStartChange={handlePeriodStartYearChange}
+        onPeriodEndChange={handlePeriodEndYearChange}
+        onPresetAll={() => {
+          setPeriodStartYear('');
+          setPeriodEndYear('');
+        }}
+        onPresetYear={(year) => {
+          setPeriodStartYear(year);
+          setPeriodEndYear(year);
+        }}
+        isPresetActive={isPresetActive}
+        onGenerateMaterialsReportPdf={generateMaterialsReportPDF}
+      />
 
-    <div className="space-y-8" id="dashboard-root">
-      
-      {/* CADRAGE TEMPOREL DYNAMIQUE (PÉRIODE DONNÉE POUR LES KPI) */}
-      <div className="bg-white p-5 rounded-xl border border-slate-200 shadow-sm space-y-4" id="period-context-bar">
-        <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4 border-b border-slate-100 pb-3">
-          <div className="space-y-0.5">
-            <h3 className="text-sm font-bold text-slate-900 flex items-center gap-2">
-              <Calendar className="h-4.5 w-4.5 text-indigo-600" />
-              <span className="font-display">Période Temporelle d'Analyse (Période Donnée pour les KPI)</span>
-            </h3>
-            <p className="text-xs text-slate-500">Recalibre l'ensemble des indicateurs de performance (KPI), des budgets, des devises mobilisées et des graphiques ci-dessous sur cette durée.</p>
-          </div>
-          
-          <div className="flex flex-wrap items-center gap-1.5 self-start lg:self-center">
-            <span className="text-[10px] text-slate-400 font-bold uppercase tracking-wider mr-1">Filtres préréglés:</span>
-            <button
-              id="preset-all-time"
-              type="button"
-              onClick={() => { setPeriodStartYear(''); setPeriodEndYear(''); }}
-              className={`px-3 py-1 text-[10px] font-bold rounded-md border cursor-pointer transition-all ${
-                isPresetActive('', '')
-                  ? 'bg-indigo-600 text-white border-indigo-600 shadow-xs'
-                  : 'bg-slate-50 hover:bg-slate-100 text-slate-600 border-slate-200'
-              }`}
-            >
-              Tout le catalogue
-            </button>
-            {availableYears.map((year) => (
-              <button
-                key={`preset-${year}`}
-                id={`preset-${year}`}
-                type="button"
-                onClick={() => { setPeriodStartYear(year); setPeriodEndYear(year); }}
-                className={`px-3 py-1 text-[10px] font-bold rounded-md border cursor-pointer transition-all ${
-                  isPresetActive(year, year)
-                    ? 'bg-indigo-600 text-white border-indigo-600 shadow-xs'
-                    : 'bg-slate-50 hover:bg-slate-100 text-slate-600 border-slate-200'
-                }`}
-              >
-                Année {year}
-              </button>
-            ))}
-          </div>
-        </div>
-
-        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4 items-end">
-          {/* Année de début */}
-          <div className="space-y-1.5">
-            <span className="block text-xs font-semibold text-slate-700">Année de début</span>
-            <div className="relative">
-              <select
-                id="period-start-year"
-                value={periodStartYear === '' ? '' : String(periodStartYear)}
-                onChange={(e) => handlePeriodStartYearChange(e.target.value)}
-                className="w-full text-xs bg-slate-50 border border-slate-200 rounded-lg pl-3.5 pr-10 py-2 focus:outline-none focus:ring-2 focus:ring-indigo-100 focus:border-indigo-500 focus:bg-white transition-all appearance-none cursor-pointer"
-              >
-                <option value="">-- Toutes les années --</option>
-                {availableYears.map((year) => (
-                  <option key={`start-${year}`} value={year}>
-                    {year}
-                  </option>
-                ))}
-              </select>
-              <Calendar className="absolute right-3.5 top-2.5 h-4 w-4 text-slate-400 pointer-events-none" />
-            </div>
-          </div>
-
-          {/* Année de fin */}
-          <div className="space-y-1.5">
-            <span className="block text-xs font-semibold text-slate-700">Année de fin</span>
-            <div className="relative">
-              <select
-                id="period-end-year"
-                value={periodEndYear === '' ? '' : String(periodEndYear)}
-                onChange={(e) => handlePeriodEndYearChange(e.target.value)}
-                className="w-full text-xs bg-slate-50 border border-slate-200 rounded-lg pl-3.5 pr-10 py-2 focus:outline-none focus:ring-2 focus:ring-indigo-100 focus:border-indigo-500 focus:bg-white transition-all appearance-none cursor-pointer"
-              >
-                <option value="">-- Toutes les années --</option>
-                {endYearOptions.map((year) => (
-                  <option key={`end-${year}`} value={year}>
-                    {year}
-                  </option>
-                ))}
-              </select>
-              <Calendar className="absolute right-3.5 top-2.5 h-4 w-4 text-slate-400 pointer-events-none" />
-            </div>
-          </div>
-
-          {/* Status Period Indicator */}
-          <div className="bg-indigo-50/50 p-3.5 rounded-lg border border-indigo-100 flex items-center justify-between col-span-1 sm:col-span-2 lg:col-span-1 h-[38px]">
-            <span className="text-[10px] text-indigo-950 font-bold uppercase tracking-wider">État du cadrage :</span>
-            <span className="text-xs font-mono font-bold text-indigo-700">
-              {filteredByPeriodProjects.length === projects.length ? (
-                "Tout le catalogue de saisie"
-              ) : (
-                `${filteredByPeriodProjects.length} projets actifs sur la période`
-              )}
-            </span>
-          </div>
-        </div>
-      </div>
-
-      {/* 1. CARDS / INDICATORS BLOCK */}
-      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-5" id="stats-kpi-container">
-        
-        {/* KPI 1 : Nombres de Projets */}
-        <div className="bg-white p-5 rounded-xl border border-slate-200 shadow-sm flex items-center justify-between" id="kpi-card-projects">
-          <div className="space-y-1">
-            <span className="text-xs font-semibold text-slate-500 uppercase tracking-tight">Total Projets</span>
-            <div className="text-3xl font-bold font-display text-slate-900">{stats.total}</div>
-            <div className="flex gap-2 text-xs text-slate-500 font-medium pt-1">
-              <span className="text-indigo-600 font-semibold">{stats.bilateral} Bilatéraux</span>
-              <span>•</span>
-              <span className="text-indigo-650 font-semibold">{stats.multilateral} Multilatéraux</span>
-            </div>
-          </div>
-          <div className="p-3 bg-indigo-50 text-indigo-600 rounded-lg">
-            <Building2 className="h-6 w-6" />
-          </div>
-        </div>
-
-        {/* KPI 2 : Budgets Cumulés Dinar */}
-        <div className="bg-white p-5 rounded-xl border border-slate-200 shadow-sm flex items-center justify-between" id="kpi-card-budget">
-          <div className="space-y-1">
-            <span className="text-xs font-semibold text-slate-500 uppercase tracking-tight">Budgets Cumulés (TND)</span>
-            <div className="text-2xl font-bold font-display text-slate-900 truncate max-w-[180px]">
-              {formatNumber(stats.budgetTND)}
-            </div>
-            <p className="text-[11px] text-slate-400 mt-1">Estimations globales sur déclarations</p>
-          </div>
-          <div className="p-3 bg-emerald-50 text-emerald-600 rounded-lg">
-            <Landmark className="h-6 w-6" />
-          </div>
-        </div>
-
-        {/* KPI 3 : Taux Réalisation Multilatéral */}
-        <div className="bg-white p-5 rounded-xl border border-slate-200 shadow-sm flex items-center justify-between" id="kpi-card-percentage">
-          <div className="space-y-1">
-            <span className="text-xs font-semibold text-slate-500 uppercase tracking-tight">Réalisation Moyen (Mul)</span>
-            <div className="text-3xl font-bold font-display text-slate-900 flex items-center gap-1.5">
-              <span>{stats.averageCompletion}%</span>
-            </div>
-            {/* Simple progress bar */}
-            <div className="w-full bg-slate-100 rounded-full h-1.5 mt-2">
-              <div 
-                className="bg-indigo-600 h-1.5 rounded-full transition-all duration-500" 
-                style={{ width: `${stats.averageCompletion}%` }}
-              />
-            </div>
-          </div>
-          <div className="p-3 bg-indigo-50 text-indigo-600 rounded-lg">
-            <Percent className="h-6 w-6" />
-          </div>
-        </div>
-
-        {/* KPI 4 : Activités Réalisées */}
-        <div className="bg-white p-5 rounded-xl border border-slate-200 shadow-sm flex items-center justify-between" id="kpi-card-activities">
-          <div className="space-y-1">
-            <span className="text-xs font-semibold text-slate-500 uppercase tracking-tight">Avancement des Activités</span>
-            <div className="text-3xl font-bold font-display text-slate-900">
-              {stats.activityRate}%
-            </div>
-            <div className="text-xs text-slate-500 pt-1 font-medium">
-              <span className="text-emerald-600 font-semibold">{stats.completedActivities} réalisées</span>
-              <span> / {stats.totalActivities}</span>
-            </div>
-          </div>
-          <div className="p-3 bg-amber-50 text-amber-600 rounded-lg">
-            <Milestone className="h-6 w-6" />
-          </div>
-        </div>
-
-      </div>
-
-      {/* 2. ANALYSE ET GRAPHIQUES RECHARTS DYNAMIQUES */}
-      <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6" id="visual-charts-panels">
-        
-        {/* CHART 1: Répartition du Financement par Type de Projet (Recharts PieChart) */}
-        <div className="bg-white p-5 rounded-xl border border-slate-200 hover:border-slate-300 transition-all space-y-4 flex flex-col justify-between" id="chart-panel-financial">
-          <div className="space-y-1">
-            <div className="flex items-center justify-between border-b pb-2">
-              <h4 className="text-xs font-bold text-slate-700 uppercase tracking-wider">Répartition Budgétaire (TND)</h4>
-              <PieChart className="h-4 w-4 text-emerald-500" />
-            </div>
-            <p className="text-[11px] text-slate-400">Part du budget allouée entre bilatéral et multilatéral.</p>
-          </div>
-
-          <div className="h-44 relative flex items-center justify-center">
-            {financialChartData.length === 0 ? (
-              <p className="text-slate-400 text-xs font-light text-center">Aucun budget déclaré sur la période.</p>
-            ) : (
-              <ResponsiveContainer width="100%" height="100%">
-                <RechartsPieChart>
-                  <Pie
-                    data={financialChartData}
-                    dataKey="value"
-                    nameKey="name"
-                    cx="50%"
-                    cy="50%"
-                    innerRadius={45}
-                    outerRadius={65}
-                    paddingAngle={3}
-                  >
-                    <Cell fill="#3b82f6" />
-                    <Cell fill="#6366f1" />
-                  </Pie>
-                  <Tooltip content={<CustomBudgetTooltipInside />} />
-                </RechartsPieChart>
-              </ResponsiveContainer>
-            )}
-            
-            {/* Center Summary Label */}
-            {financialChartData.length > 0 && (
-              <div className="absolute flex flex-col items-center justify-center pointer-events-none">
-                <span className="text-[10px] text-slate-400 font-semibold uppercase">Total</span>
-                <span className="text-xs font-extrabold text-slate-700 truncate max-w-[95px]">
-                  {formatNumber(stats.budgetTND).replace('TND', '')}
-                </span>
-              </div>
-            )}
-          </div>
-
-          {/* Simple Legend List */}
-          <div className="space-y-2 pt-2 border-t border-slate-100 text-xs">
-            {financialChartData.map((item, idx) => {
-              const pct = stats.budgetTND > 0 ? (item.value / stats.budgetTND) * 100 : 0;
-              const color = idx === 0 ? 'bg-blue-500' : 'bg-indigo-500';
-              return (
-                <div key={item.name} className="flex items-center justify-between">
-                  <div className="flex items-center gap-1.5 min-w-0">
-                    <span className={`h-2.5 w-2.5 rounded-full ${color} shrink-0`} />
-                    <span className="text-slate-600 font-medium truncate">{item.name}</span>
-                  </div>
-                  <div className="flex items-center gap-2">
-                    <span className="text-slate-900 font-bold font-mono">{formatNumber(item.value)}</span>
-                    <span className="text-[10px] text-slate-450 font-semibold">({pct.toFixed(1)}%)</span>
-                  </div>
-                </div>
-              );
-            })}
-            {financialChartData.length === 0 && (
-              <div className="text-center text-[11px] text-slate-400 py-2">Données insuffisantes</div>
-            )}
-          </div>
-        </div>
-
-        {/* CHART 2: Répartition par Continent / Zone Géo (Recharts PieChart) */}
-        <div className="bg-white p-5 rounded-xl border border-slate-200 hover:border-slate-300 transition-all space-y-4 flex flex-col justify-between" id="chart-panel-continents">
-          <div className="space-y-1">
-            <div className="flex items-center justify-between border-b pb-2">
-              <h4 className="text-xs font-bold text-slate-700 uppercase tracking-wider">Provenance / Continents</h4>
-              <Globe2 className="h-4 w-4 text-indigo-500" />
-            </div>
-            <p className="text-[11px] text-slate-400">Origine des pays partenaires et portée de l'analyse.</p>
-          </div>
-
-          <div className="h-44 relative flex items-center justify-center">
-            {topContinentChartData.length === 0 ? (
-              <p className="text-slate-400 text-xs font-light text-center">Aucune zone géo à afficher.</p>
-            ) : (
-              <ResponsiveContainer width="100%" height="100%">
-                <RechartsPieChart>
-                  <Pie
-                    data={topContinentChartData}
-                    dataKey="value"
-                    nameKey="name"
-                    cx="50%"
-                    cy="50%"
-                    innerRadius={45}
-                    outerRadius={65}
-                    paddingAngle={2}
-                  >
-                    {topContinentChartData.map((entry, index) => (
-                      <Cell key={`cell-${index}`} fill={COLORS_PALETTE[index % COLORS_PALETTE.length]} />
-                    ))}
-                  </Pie>
-                  <Tooltip content={<CustomTooltip />} />
-                </RechartsPieChart>
-              </ResponsiveContainer>
-            )}
-            
-            {/* Center Summary Label */}
-            {topContinentChartData.length > 0 && (
-              <div className="absolute flex flex-col items-center justify-center pointer-events-none text-center">
-                <span className="text-[10px] text-slate-400 font-semibold uppercase">Zones</span>
-                <span className="text-xs font-extrabold text-slate-700">
-                  {continentChartData.length} en tout
-                </span>
-              </div>
-            )}
-          </div>
-
-          {/* Legend list */}
-          <div className="space-y-2 pt-2 border-t border-slate-100 text-xs max-h-32 overflow-y-auto custom-scrollbar-thin">
-            {topContinentChartData.map((item, idx) => {
-              const totalItemsCount = stats.total || 1;
-              const pct = (item.value / totalItemsCount) * 100;
-              const color = COLORS_PALETTE[idx % COLORS_PALETTE.length];
-              return (
-                <div key={item.name} className="flex items-center justify-between gap-2">
-                  <div className="flex items-center gap-1.5 min-w-0">
-                    <span className="h-2.5 w-2.5 rounded-full shrink-0" style={{ backgroundColor: color }} />
-                    <span className="text-slate-600 font-medium truncate" title={item.name}>{item.name}</span>
-                  </div>
-                  <div className="flex items-center gap-1 text-right shrink-0">
-                    <span className="text-slate-800 font-bold font-mono">{item.value} proj.</span>
-                    <span className="text-[10px] text-slate-400 font-semibold">({pct.toFixed(0)}%)</span>
-                  </div>
-                </div>
-              );
-            })}
-            {topContinentChartData.length === 0 && (
-              <div className="text-center text-[11px] text-slate-400 py-2">Aucun projet actif</div>
-            )}
-          </div>
-        </div>
-
-        {/* CHART 3: Répartition par Domaine / Secteur d'Intervention (Recharts PieChart) */}
-        <div className="bg-white p-5 rounded-xl border border-slate-200 hover:border-slate-300 transition-all space-y-4 flex flex-col justify-between" id="chart-panel-domains">
-          <div className="space-y-1">
-            <div className="flex items-center justify-between border-b pb-2">
-              <h4 className="text-xs font-bold text-slate-700 uppercase tracking-wider">Secteurs & Domaines</h4>
-              <Milestone className="h-4 w-4 text-amber-500" />
-            </div>
-            <p className="text-[11px] text-slate-400">Répartition thématique par domaines d'action prioritaires.</p>
-          </div>
-
-          <div className="h-44 relative flex items-center justify-center">
-            {topDomainsChartData.length === 0 ? (
-              <p className="text-slate-400 text-xs font-light text-center">Aucun domaine renseigné.</p>
-            ) : (
-              <ResponsiveContainer width="100%" height="100%">
-                <RechartsPieChart>
-                  <Pie
-                    data={topDomainsChartData}
-                    dataKey="value"
-                    nameKey="name"
-                    cx="50%"
-                    cy="50%"
-                    innerRadius={45}
-                    outerRadius={65}
-                    paddingAngle={2}
-                  >
-                    {topDomainsChartData.map((entry, index) => (
-                      <Cell key={`cell-${index}`} fill={COLORS_PALETTE[(index + 2) % COLORS_PALETTE.length]} />
-                    ))}
-                  </Pie>
-                  <Tooltip content={<CustomTooltip />} />
-                </RechartsPieChart>
-              </ResponsiveContainer>
-            )}
-            
-            {/* Center Summary Label */}
-            {topDomainsChartData.length > 0 && (
-              <div className="absolute flex flex-col items-center justify-center pointer-events-none text-center">
-                <span className="text-[10px] text-slate-400 font-semibold uppercase">Domaines</span>
-                <span className="text-xs font-extrabold text-slate-700">
-                  {domainsChartData.length} totaux
-                </span>
-              </div>
-            )}
-          </div>
-
-          {/* Legend list */}
-          <div className="space-y-2 pt-2 border-t border-slate-100 text-xs max-h-32 overflow-y-auto custom-scrollbar-thin">
-            {topDomainsChartData.map((item, idx) => {
-              const totalItemsCount = stats.total || 1;
-              const pct = (item.value / totalItemsCount) * 100;
-              const color = COLORS_PALETTE[(idx + 2) % COLORS_PALETTE.length];
-              return (
-                <div key={item.name} className="flex items-center justify-between gap-2">
-                  <div className="flex items-center gap-1.5 min-w-0">
-                    <span className="h-2.5 w-2.5 rounded-full shrink-0" style={{ backgroundColor: color }} />
-                    <span className="text-slate-600 font-medium truncate" title={item.name}>{item.name}</span>
-                  </div>
-                  <div className="flex items-center gap-1 text-right shrink-0">
-                    <span className="text-slate-800 font-bold font-mono">{item.value} {item.value > 1 ? 'projs' : 'proj'}</span>
-                    <span className="text-[10px] text-slate-400 font-semibold">({pct.toFixed(0)}%)</span>
-                  </div>
-                </div>
-              );
-            })}
-            {topDomainsChartData.length === 0 && (
-              <div className="text-center text-[11px] text-slate-400 py-2">Aucun domaine enregistré</div>
-            )}
-          </div>
-        </div>
-
-        {/* Full-width Currencies Panel below the charts */}
-        <div className="bg-white p-6 rounded-xl border border-slate-200 hover:border-slate-300 transition-all space-y-4 md:col-span-2 lg:col-span-3 font-sans" id="chart-panel-currencies">
-          <div className="flex items-center justify-between border-b pb-3">
-            <h4 className="text-sm font-semibold text-slate-800 uppercase tracking-wider">Bilan des Devises Étrangères Mobilisées</h4>
-            <Globe2 className="h-4 w-4 text-indigo-500" />
-          </div>
-
-          <div className="min-h-16 flex flex-col justify-center" id="currencies-visual-bars">
-            {Object.keys(stats.devises).length === 0 ? (
-              <p className="text-slate-400 text-xs text-center font-light py-4 animate-pulse">Aucun budget devise étrangère déclaré sur cette période.</p>
-            ) : (
-              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-6 p-1">
-                {Object.entries(stats.devises).map(([currency, sum]) => {
-                  const sumVal = sum as number;
-                  const devisesValues = Object.values(stats.devises) as number[];
-                  const maxsum = Math.max(...devisesValues);
-                  const percentageWidth = maxsum > 0 ? (sumVal / maxsum) * 100 : 0;
-                  
-                  return (
-                    <div key={currency} className="bg-slate-50/50 p-4 border border-slate-100 rounded-xl space-y-2">
-                      <div className="flex justify-between items-center text-xs font-semibold">
-                        <span className="text-indigo-700 bg-indigo-50 font-mono font-bold tracking-wide rounded-md px-2 py-0.5 border border-indigo-150 uppercase">{currency}</span>
-                        <span className="text-slate-800 font-extrabold font-mono text-[13px]">{new Intl.NumberFormat('fr-TN').format(sumVal)} {currency}</span>
-                      </div>
-                      <div className="w-full bg-slate-100 border border-slate-200/50 rounded-full h-3">
-                        <div 
-                          className="bg-indigo-500 h-2.5 rounded-full transition-all duration-700"
-                          style={{ width: `${percentageWidth}%` }}
-                        />
-                      </div>
-                    </div>
-                  );
-                })}
-              </div>
-            )}
-          </div>
-        </div>
-
-      </div>
-
-      {/* SECTION : ANALYSE DES MATÉRIELS & ÉQUIPEMENTS */}
-      <div className="bg-white p-6 rounded-xl border border-slate-200 shadow-sm space-y-6" id="materials-analysis-section">
-        <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4 border-b border-slate-100 pb-4">
-          <div className="space-y-1">
-            <h3 className="text-lg font-bold text-slate-900 flex items-center gap-2">
-              <Sparkles className="h-5 w-5 text-indigo-600" />
-              <span className="font-display">Suivi & Analyse des Matériels Reçus</span>
-            </h3>
-            <p className="text-xs text-slate-500">
-              Visualisation de la valeur estimée des équipements et matériels reçus par projet et par bailleur sur la période sélectionnée.
-            </p>
-          </div>
-          <button
-            id="btn-report-materials-pdf"
-            onClick={generateMaterialsReportPDF}
-            className="px-4 py-2 bg-indigo-600 hover:bg-indigo-700 text-white rounded-lg text-xs font-semibold flex items-center gap-1.5 shadow-sm transition-all cursor-pointer"
-            title="Générer le rapport de synthèse annuel/périodique des matériels"
-          >
-            <Printer className="h-4 w-4" />
-            <span>Générer Rapport Matériels (PDF)</span>
-          </button>
-        </div>
-
-        {/* Materials KPIs */}
-        <div className="grid grid-cols-1 md:grid-cols-3 gap-5">
-          {/* KPI 1 : Valeur Totale */}
-          <div className="bg-slate-50/50 p-5 rounded-xl border border-slate-100 flex items-center justify-between">
-            <div className="space-y-1">
-              <span className="text-xs font-semibold text-slate-500 uppercase tracking-tight">Valeur Totale Matériels</span>
-              <div className="text-2xl font-extrabold text-indigo-650 font-display">
-                {formatNumber(materialsStats.totalValue)}
-              </div>
-              <p className="text-[10px] text-slate-400">Cumulé sur la période sélectionnée</p>
-            </div>
-            <div className="p-3 bg-indigo-50 text-indigo-600 rounded-lg">
-              <Sparkles className="h-5 w-5" />
-            </div>
-          </div>
-
-          {/* KPI 2 : Quantité Totale */}
-          <div className="bg-slate-50/50 p-5 rounded-xl border border-slate-100 flex items-center justify-between">
-            <div className="space-y-1">
-              <span className="text-xs font-semibold text-slate-500 uppercase tracking-tight">Nombre d'Équipements</span>
-              <div className="text-2xl font-extrabold text-slate-900 font-display">
-                {materialsStats.totalQuantity} unités
-              </div>
-              <p className="text-[10px] text-slate-400">Matériels enregistrés au total</p>
-            </div>
-            <div className="p-3 bg-emerald-50 text-emerald-600 rounded-lg">
-              <Database className="h-5 w-5" />
-            </div>
-          </div>
-
-          {/* KPI 3 : Nombre de Projets concernés */}
-          <div className="bg-slate-50/50 p-5 rounded-xl border border-slate-100 flex items-center justify-between">
-            <div className="space-y-1">
-              <span className="text-xs font-semibold text-slate-500 uppercase tracking-tight">Projets Dotés</span>
-              <div className="text-2xl font-extrabold text-slate-900 font-display">
-                {materialsStats.projectData.length} projets
-              </div>
-              <p className="text-[10px] text-slate-400">Ayant reçu du matériel sur la période</p>
-            </div>
-            <div className="p-3 bg-amber-50 text-amber-600 rounded-lg">
-              <Building2 className="h-5 w-5" />
-            </div>
-          </div>
-        </div>
-
-        {/* Charts Grid */}
-        <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
-          {/* Chart 1: Value by Project */}
-          <div className="bg-white p-5 rounded-xl border border-slate-100 space-y-4">
-            <div>
-              <h4 className="text-xs font-bold text-slate-700 uppercase tracking-wider">Valeur des Matériels par Projet</h4>
-              <p className="text-[11px] text-slate-400">Distribution thématique de la valeur reçue par chaque projet.</p>
-            </div>
-            <div className="h-64">
-              {materialsStats.projectData.length === 0 ? (
-                <div className="h-full flex items-center justify-center border border-dashed border-slate-200 rounded-lg">
-                  <span className="text-xs text-slate-400 font-light">Aucun matériel déclaré pour ces projets.</span>
-                </div>
-              ) : (
-                <ResponsiveContainer width="100%" height="100%">
-                  <BarChart data={materialsStats.projectData} layout="vertical" margin={{ left: 10, right: 30, top: 10, bottom: 10 }}>
-                    <CartesianGrid strokeDasharray="3 3" stroke="#f1f5f9" />
-                    <XAxis type="number" stroke="#94a3b8" fontSize={10} tickFormatter={(v) => `${v / 1000}k`} />
-                    <YAxis type="category" dataKey="name" stroke="#94a3b8" fontSize={10} width={120} tickFormatter={(v) => v.length > 18 ? `${v.substring(0, 15)}...` : v} />
-                    <Tooltip formatter={(value: any) => [formatNumber(Number(value)), 'Valeur']} />
-                    <Bar dataKey="value" fill="#6366f1" radius={[0, 4, 4, 0]}>
-                      {materialsStats.projectData.map((entry, index) => (
-                        <Cell key={`cell-${index}`} fill={COLORS_PALETTE[index % COLORS_PALETTE.length]} />
-                      ))}
-                    </Bar>
-                  </BarChart>
-                </ResponsiveContainer>
-              )}
-            </div>
-          </div>
-
-          {/* Chart 2: Value by Donor */}
-          <div className="bg-white p-5 rounded-xl border border-slate-100 space-y-4">
-            <div>
-              <h4 className="text-xs font-bold text-slate-700 uppercase tracking-wider">Valeur des Matériels par Bailleur / Source</h4>
-              <p className="text-[11px] text-slate-400">Participation financière de chaque bailleur sous forme d'équipements.</p>
-            </div>
-            <div className="h-64">
-              {materialsStats.donorData.length === 0 ? (
-                <div className="h-full flex items-center justify-center border border-dashed border-slate-200 rounded-lg">
-                  <span className="text-xs text-slate-400 font-light">Aucun matériel déclaré pour ces bailleurs.</span>
-                </div>
-              ) : (
-                <ResponsiveContainer width="100%" height="100%">
-                  <BarChart data={materialsStats.donorData} layout="vertical" margin={{ left: 10, right: 30, top: 10, bottom: 10 }}>
-                    <CartesianGrid strokeDasharray="3 3" stroke="#f1f5f9" />
-                    <XAxis type="number" stroke="#94a3b8" fontSize={10} tickFormatter={(v) => `${v / 1000}k`} />
-                    <YAxis type="category" dataKey="name" stroke="#94a3b8" fontSize={10} width={120} tickFormatter={(v) => v.length > 18 ? `${v.substring(0, 15)}...` : v} />
-                    <Tooltip formatter={(value: any) => [formatNumber(Number(value)), 'Valeur']} />
-                    <Bar dataKey="value" fill="#06b6d4" radius={[0, 4, 4, 0]}>
-                      {materialsStats.donorData.map((entry, index) => (
-                        <Cell key={`cell-${index}`} fill={COLORS_PALETTE[(index + 3) % COLORS_PALETTE.length]} />
-                      ))}
-                    </Bar>
-                  </BarChart>
-                </ResponsiveContainer>
-              )}
-            </div>
-          </div>
-        </div>
-      </div>
-
-      {/* SECTION : RÉPARTITION DES BÉNÉFICIAIRES PAR PROJET */}
-      <div className="bg-white p-6 rounded-xl border border-slate-200 shadow-sm space-y-6" id="beneficiaries-analysis-section">
-        <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4 border-b border-slate-100 pb-4">
-          <div className="space-y-1">
-            <h3 className="text-lg font-bold text-slate-900 flex items-center gap-2">
-              <Users className="h-5 w-5 text-emerald-600" />
-              <span className="font-display">Répartition des Bénéficiaires par Projet</span>
-            </h3>
-            <p className="text-xs text-slate-500">
-              Analyse des bénéficiaires associés aux activités, filtrée selon la période sélectionnée en haut de page.
-            </p>
-          </div>
-        </div>
-
-        <div className="grid grid-cols-1 md:grid-cols-3 gap-5">
-          <div className="bg-slate-50/50 p-5 rounded-xl border border-slate-100 flex items-center justify-between">
-            <div className="space-y-1">
-              <span className="text-xs font-semibold text-slate-500 uppercase tracking-tight">Total Bénéficiaires</span>
-              <div className="text-2xl font-extrabold text-emerald-700 font-display">
-                {beneficiariesStats.totalCount}
-              </div>
-              <p className="text-[10px] text-slate-400">Effectifs cumulés sur la période sélectionnée</p>
-            </div>
-            <div className="p-3 bg-emerald-50 text-emerald-600 rounded-lg">
-              <Users className="h-5 w-5" />
-            </div>
-          </div>
-
-          <div className="bg-slate-50/50 p-5 rounded-xl border border-slate-100 flex items-center justify-between">
-            <div className="space-y-1">
-              <span className="text-xs font-semibold text-slate-500 uppercase tracking-tight">Types Distincts</span>
-              <div className="text-2xl font-extrabold text-slate-900 font-display">
-                {beneficiariesStats.typeDistribution.length}
-              </div>
-              <p className="text-[10px] text-slate-400">Catégories de bénéficiaires touchées</p>
-            </div>
-            <div className="p-3 bg-indigo-50 text-indigo-600 rounded-lg">
-              <ListCollapse className="h-5 w-5" />
-            </div>
-          </div>
-
-          <div className="bg-slate-50/50 p-5 rounded-xl border border-slate-100 flex items-center justify-between">
-            <div className="space-y-1">
-              <span className="text-xs font-semibold text-slate-500 uppercase tracking-tight">Projets Concernés</span>
-              <div className="text-2xl font-extrabold text-slate-900 font-display">
-                {beneficiariesStats.projectsWithBeneficiaries}
-              </div>
-              <p className="text-[10px] text-slate-400">Projets avec au moins un bénéficiaire</p>
-            </div>
-            <div className="p-3 bg-amber-50 text-amber-600 rounded-lg">
-              <Building2 className="h-5 w-5" />
-            </div>
-          </div>
-        </div>
-
-        <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
-          <div className="bg-white p-5 rounded-xl border border-slate-100 space-y-4">
-            <div>
-              <h4 className="text-xs font-bold text-slate-700 uppercase tracking-wider">Bénéficiaires par Projet</h4>
-              <p className="text-[11px] text-slate-400">Répartition empilée par type de bénéficiaire et par projet.</p>
-            </div>
-            <div className="h-72">
-              {beneficiariesStats.projectChartData.length === 0 ? (
-                <div className="h-full flex items-center justify-center border border-dashed border-slate-200 rounded-lg">
-                  <span className="text-xs text-slate-400 font-light">Aucun bénéficiaire déclaré pour cette période.</span>
-                </div>
-              ) : (
-                <ResponsiveContainer width="100%" height="100%">
-                  <BarChart data={beneficiariesStats.projectChartData} layout="vertical" margin={{ left: 10, right: 30, top: 10, bottom: 10 }}>
-                    <CartesianGrid strokeDasharray="3 3" stroke="#f1f5f9" />
-                    <XAxis type="number" stroke="#94a3b8" fontSize={10} allowDecimals={false} />
-                    <YAxis type="category" dataKey="name" stroke="#94a3b8" fontSize={10} width={120} tickFormatter={(v) => v.length > 18 ? `${v.substring(0, 15)}...` : v} />
-                    <Tooltip />
-                    <Legend wrapperStyle={{ fontSize: '10px' }} />
-                    {PREDEFINED_BENEFICIARIES.map((beneficiary, index) => (
-                      <Bar
-                        key={beneficiary}
-                        dataKey={beneficiary}
-                        stackId="beneficiaries"
-                        fill={COLORS_PALETTE[index % COLORS_PALETTE.length]}
-                      />
-                    ))}
-                    <Bar
-                      key={CUSTOM_BENEFICIARIES_CHART_KEY}
-                      dataKey={CUSTOM_BENEFICIARIES_CHART_KEY}
-                      stackId="beneficiaries"
-                      fill="#64748b"
-                      radius={[0, 4, 4, 0]}
-                    />
-                  </BarChart>
-                </ResponsiveContainer>
-              )}
-            </div>
-          </div>
-
-          <div className="bg-white p-5 rounded-xl border border-slate-100 space-y-4">
-            <div>
-              <h4 className="text-xs font-bold text-slate-700 uppercase tracking-wider">Répartition Globale par Type</h4>
-              <p className="text-[11px] text-slate-400">Volume total de chaque catégorie de bénéficiaire sur la période.</p>
-            </div>
-            <div className="h-72">
-              {beneficiariesStats.typeDistribution.length === 0 ? (
-                <div className="h-full flex items-center justify-center border border-dashed border-slate-200 rounded-lg">
-                  <span className="text-xs text-slate-400 font-light">Aucun bénéficiaire déclaré pour cette période.</span>
-                </div>
-              ) : (
-                <ResponsiveContainer width="100%" height="100%">
-                  <BarChart data={beneficiariesStats.typeDistribution} margin={{ left: 10, right: 20, top: 10, bottom: 40 }}>
-                    <CartesianGrid strokeDasharray="3 3" stroke="#f1f5f9" />
-                    <XAxis dataKey="name" stroke="#94a3b8" fontSize={9} angle={-25} textAnchor="end" height={70} />
-                    <YAxis stroke="#94a3b8" fontSize={10} allowDecimals={false} />
-                    <Tooltip />
-                    <Bar dataKey="value" fill="#10b981" radius={[4, 4, 0, 0]}>
-                      {beneficiariesStats.typeDistribution.map((entry, index) => (
-                        <Cell key={`beneficiary-type-${index}`} fill={COLORS_PALETTE[index % COLORS_PALETTE.length]} />
-                      ))}
-                    </Bar>
-                  </BarChart>
-                </ResponsiveContainer>
-              )}
-            </div>
-          </div>
-        </div>
-      </div>
-
+    <div className="max-w-[1600px] mx-auto px-4 pb-8 space-y-8" id="dashboard-root">
       {/* 3. APP LISTING AND ADVANCED FILTERBAR */}
       <div className="space-y-4 pt-4 border-t border-slate-100" id="listing-workspace">
         
@@ -2182,7 +1217,15 @@ export default function Dashboard({
           </div>
 
           <div className="flex flex-wrap items-center gap-2.5">
-            {/* Export Reporting Dynamic Button */}
+            <button
+              id="btn-export-listing-pdf"
+              onClick={generateListingReportPDF}
+              className="px-4 py-2 bg-white hover:bg-slate-50 text-slate-800 border border-slate-200 rounded-lg text-xs font-semibold flex items-center gap-1.5 shadow-sm transition-all cursor-pointer"
+              title="Rapport rapide PDF de la liste filtrée"
+            >
+              <Printer className="h-4 w-4" />
+              <span>Rapport PDF</span>
+            </button>
             <button
               id="btn-export-csv"
               onClick={handleExportCSV}
@@ -2195,171 +1238,63 @@ export default function Dashboard({
           </div>
         </div>
 
-        {/* Filters bar widget container */}
-        <div className="bg-slate-50 p-4 rounded-xl border border-slate-200 space-y-4" id="filter-bar-widget">
-          <div className="grid grid-cols-1 md:grid-cols-4 gap-4 items-center">
-            {/* Search Input */}
-            <div className="relative">
-              <Search className="absolute left-3 top-2.5 h-4 w-4 text-slate-400" />
-              <input
-                id="search-input"
-                type="text"
-                placeholder="Rechercher par mot-clé, acronyme..."
-                value={searchTerm}
-                onChange={(e) => setSearchTerm(e.target.value)}
-                className="text-xs w-full bg-white border border-slate-200 rounded-lg pl-9 pr-3.5 py-2 focus:outline-none focus:border-indigo-400"
-              />
-            </div>
-
-            {/* Type Filter */}
-            <div className="flex gap-2">
-              <span className="text-xs font-semibold text-slate-500 shrink-0 self-center hidden lg:inline">Type:</span>
-              <select
-                id="filter-type-select"
-                value={typeFilter}
-                onChange={(e) => setTypeFilter(e.target.value as any)}
-                className="text-xs w-full bg-white border border-slate-200 rounded-lg px-3 py-2 focus:outline-none focus:border-indigo-400"
-              >
-                <option value="all">Tous les types de projet</option>
-                <option value="bilateral">Bilatéraux (Formulaires de Saisie 1)</option>
-                <option value="multilateral">Multilatéraux (Formulaires de Saisie 2)</option>
-              </select>
-            </div>
-
-            {/* Location Cascading Filter */}
-            <div className="flex gap-2">
-              <span className="text-xs font-semibold text-slate-500 shrink-0 self-center hidden lg:inline font-mono">Géo:</span>
-              <select
-                id="filter-geo-select"
-                value={geoFilter}
-                onChange={(e) => setGeoFilter(e.target.value)}
-                className="text-xs w-full bg-white border border-slate-200 rounded-lg px-3 py-2 focus:outline-none focus:border-indigo-400"
-              >
-                <option value="all">Toutes localisations</option>
-                {geoOptions.map((opt, i) => (
-                  <option key={`optgeo-${i}`} value={opt}>{opt}</option>
+        <div className="bg-slate-50 p-4 rounded-xl border border-slate-200 flex flex-col lg:flex-row lg:items-center justify-between gap-4" id="filter-bar-widget">
+          <div className="space-y-2 flex-1">
+            {hasActiveAdvancedCriteria(searchParams) && (
+              <p className="text-xs text-indigo-700 font-semibold">
+                Critères avancés actifs (budget, dates, taux min).
+              </p>
+            )}
+            <div className="space-y-1 max-w-md">
+              <span className="block text-[10px] font-bold uppercase tracking-wide text-slate-500">
+                Type pour la liste
+              </span>
+              <div className="flex rounded-lg border border-slate-200 overflow-hidden bg-white">
+                {(
+                  [
+                    { id: 'all', label: 'Tous' },
+                    { id: 'bilateral', label: 'Bilatéral' },
+                    { id: 'multilateral', label: 'Multilatéral' }
+                  ] as const
+                ).map((opt) => (
+                  <button
+                    key={`listing-type-${opt.id}`}
+                    type="button"
+                    onClick={() => setListingTypeFilter(opt.id)}
+                    className={`flex-1 text-[11px] font-semibold py-2 px-2 transition-colors cursor-pointer ${
+                      listingTypeFilter === opt.id
+                        ? 'bg-indigo-600 text-white'
+                        : 'text-slate-600 hover:bg-slate-50'
+                    }`}
+                  >
+                    {opt.label}
+                  </button>
                 ))}
-              </select>
-            </div>
-
-            <div className="flex items-center gap-2 justify-end">
-              {/* Reset button */}
-              {(searchTerm || typeFilter !== 'all' || geoFilter !== 'all' || progressFilter !== 'all' || foreignPartnerFilter !== 'all' || tunisianPartnerFilter !== 'all' || minBudgetFilter || maxBudgetFilter) && (
-                <button
-                  id="btn-reset-filters"
-                  onClick={() => {
-                    setSearchTerm('');
-                    setTypeFilter('all');
-                    setGeoFilter('all');
-                    setProgressFilter('all');
-                    setForeignPartnerFilter('all');
-                    setTunisianPartnerFilter('all');
-                    setMinBudgetFilter('');
-                    setMaxBudgetFilter('');
-                  }}
-                  className="text-xs font-bold text-red-500 hover:text-red-700 bg-red-50 hover:bg-red-100 px-3 py-2 rounded-lg transition-colors cursor-pointer"
-                  title="Réinitialiser tous les filtres actifs"
-                >
-                  <X className="h-3.5 w-3.5 inline mr-1" />
-                  Effacer
-                </button>
-              )}
-
-              {/* Toggle advanced button */}
-              <button
-                id="btn-toggle-advanced"
-                type="button"
-                onClick={() => setShowAdvanced(!showAdvanced)}
-                className={`text-xs font-bold px-3 py-2 rounded-lg border flex items-center gap-1 cursor-pointer transition-all ${
-                  showAdvanced 
-                    ? 'bg-indigo-50 border-indigo-200 text-indigo-700' 
-                    : 'bg-white border-slate-200 hover:bg-slate-100 text-slate-700 shadow-sm'
-                }`}
-              >
-                <Filter className="h-3.5 w-3.5" />
-                <span>{showAdvanced ? 'Fermer Options' : 'Recherche Avancée'}</span>
-              </button>
+              </div>
             </div>
           </div>
-
-          {/* Collapsible Advanced Filters Section */}
-          {showAdvanced && (
-            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4 pt-4 border-t border-slate-200" id="advanced-filters-panel">
-              {/* Progress Filter */}
-              <div className="space-y-1">
-                <label htmlFor="filter-progress" className="block text-[10px] font-bold text-slate-500 uppercase tracking-wide">État d'Avancement</label>
-                <select
-                  id="filter-progress"
-                  value={progressFilter}
-                  onChange={(e) => setProgressFilter(e.target.value as any)}
-                  className="text-xs w-full bg-white border border-slate-200 rounded-lg px-3 py-2 focus:outline-none focus:border-indigo-400 shadow-sm"
-                >
-                  <option value="all">Tous les avancements</option>
-                  <option value="not_started">Non démarrés (0% de réalisation)</option>
-                  <option value="running">En cours d'exécution (1% - 99%)</option>
-                  <option value="completed">Achevés / Clôturés (100%)</option>
-                </select>
-              </div>
-
-              {/* Foreign Partner Option */}
-              <div className="space-y-1">
-                <label htmlFor="filter-foreign-partner" className="block text-[10px] font-bold text-slate-500 uppercase tracking-wide">Bailleur / Partenaire Étranger</label>
-                <select
-                  id="filter-foreign-partner"
-                  value={foreignPartnerFilter}
-                  onChange={(e) => setForeignPartnerFilter(e.target.value)}
-                  className="text-xs w-full bg-white border border-slate-200 rounded-lg px-3 py-2 focus:outline-none focus:border-indigo-400 shadow-sm"
-                >
-                  <option value="all">Tous les partenaires étrangers</option>
-                  {foreignPartnersOptions.map((opt, i) => (
-                    <option key={`foreignopt-${i}`} value={opt}>{opt}</option>
-                  ))}
-                </select>
-              </div>
-
-              {/* Tunisian Partner Option */}
-              <div className="space-y-1">
-                <label htmlFor="filter-tunisian-partner" className="block text-[10px] font-bold text-slate-500 uppercase tracking-wide">Bénéficiaire / Partenaire Tunisien</label>
-                <select
-                  id="filter-tunisian-partner"
-                  value={tunisianPartnerFilter}
-                  onChange={(e) => setTunisianPartnerFilter(e.target.value)}
-                  className="text-xs w-full bg-white border border-slate-200 rounded-lg px-3 py-2 focus:outline-none focus:border-indigo-400 shadow-sm"
-                >
-                  <option value="all">Tous les ministères / partenaires</option>
-                  {tunisianPartnersOptions.map((opt, i) => (
-                    <option key={`tunopt-${i}`} value={opt}>{opt}</option>
-                  ))}
-                </select>
-              </div>
-
-              {/* Budget TND range filter */}
-              <div className="space-y-1">
-                <span className="block text-[10px] font-bold text-slate-500 uppercase tracking-wide">Intervalle de Budget (TND)</span>
-                <div className="flex items-center gap-2">
-                  <input
-                    id="filter-min-budget"
-                    type="number"
-                    min="0"
-                    placeholder="Min"
-                    value={minBudgetFilter}
-                    onChange={(e) => setMinBudgetFilter(e.target.value)}
-                    className="text-xs bg-white border border-slate-200 rounded-lg p-1.5 w-1/2 focus:outline-none focus:border-indigo-400 shadow-sm"
-                  />
-                  <span className="text-[10px] text-slate-400 font-bold uppercase">à</span>
-                  <input
-                    id="filter-max-budget"
-                    type="number"
-                    min="0"
-                    placeholder="Max"
-                    value={maxBudgetFilter}
-                    onChange={(e) => setMaxBudgetFilter(e.target.value)}
-                    className="text-xs bg-white border border-slate-200 rounded-lg p-1.5 w-1/2 focus:outline-none focus:border-indigo-400 shadow-sm"
-                  />
-                </div>
-              </div>
-            </div>
-          )}
+          <div className="flex items-center gap-2 shrink-0">
+            {hasActiveAdvancedCriteria(searchParams) && (
+              <button
+                id="btn-reset-advanced-filters"
+                type="button"
+                onClick={clearAdvancedCriteria}
+                className="text-xs font-bold text-red-500 hover:text-red-700 bg-red-50 hover:bg-red-100 px-3 py-2 rounded-lg transition-colors cursor-pointer"
+              >
+                <X className="h-3.5 w-3.5 inline mr-1" />
+                Effacer critères avancés
+              </button>
+            )}
+            <button
+              id="btn-open-advanced-search"
+              type="button"
+              onClick={onOpenAdvancedSearch}
+              className="text-xs font-bold px-3 py-2 rounded-lg border bg-white border-slate-200 hover:bg-slate-100 text-slate-700 shadow-sm flex items-center gap-1 cursor-pointer transition-all"
+            >
+              <Filter className="h-3.5 w-3.5" />
+              <span>Recherche avancée</span>
+            </button>
+          </div>
         </div>
 
         {/* 4. TABLE LISTING */}
@@ -2368,17 +1303,12 @@ export default function Dashboard({
             <table className="w-full text-left border-collapse" id="projects-data-table">
               <thead>
                 <tr className="bg-slate-50 border-b border-slate-150 text-slate-500 text-[11px] font-bold uppercase tracking-wider select-none">
-                  <th className="py-3 px-4">Projet/Code</th>
-                  <th className="py-3 px-4">Type</th>
-                  <th className="py-3 px-4">Partenaires (Principal / Bailleur)</th>
-                  <th className="py-3 px-4 cursor-pointer hover:bg-slate-100 transition-colors" onClick={() => requestSort('budgetTND')}>
-                    <span className="flex items-center gap-1">
-                      Budget TND
-                      <ArrowUpDown className="h-3 w-3 font-semibold" />
-                    </span>
-                  </th>
-                  <th className="py-3 px-4">Calendrier & Durée</th>
-                  <th className="py-3 px-4">Activités / Avancement</th>
+                  {renderSortableHeader('code', 'Projet/Code')}
+                  {renderSortableHeader('type', 'Type')}
+                  {renderSortableHeader('partners', 'Partenaires')}
+                  {renderSortableHeader('budgetTND', 'Budget TND')}
+                  {renderSortableHeader('startDate', 'Calendrier & Durée')}
+                  {renderSortableHeader('activities', 'Activités / Avancement')}
                   <th className="py-3 px-4 text-center">Fiche / Supp.</th>
                 </tr>
               </thead>
@@ -2436,14 +1366,19 @@ export default function Dashboard({
 
                         {/* Column 3 Partners */}
                         <td className="py-3.5 px-4">
-                          <div className="space-y-0.5 leading-normal max-w-[200px]">
-                            <p className="font-semibold text-slate-700 truncate" title={isBilateral ? p.tunisianPartner : (p as ProjectMultilateral).implementationPartner}>
-                              🇹🇳 {isBilateral ? p.tunisianPartner : (p as ProjectMultilateral).implementationPartner}
-                            </p>
-                            <p className="text-[10px] text-slate-500 font-medium truncate" title={isBilateral ? p.foreignPartner : (p as ProjectMultilateral).financialPartner}>
-                              🌍 {isBilateral ? p.foreignPartner : (p as ProjectMultilateral).financialPartner}
-                            </p>
-                          </div>
+                          {(() => {
+                            const partners = getProjectListingPartnerLines(p);
+                            return (
+                              <div className="space-y-0.5 leading-normal max-w-[200px]">
+                                <p className="font-semibold text-slate-700 truncate" title={partners.line1}>
+                                  {isBilateral ? '🇹🇳 ' : ''}{partners.line1}
+                                </p>
+                                <p className="text-[10px] text-slate-500 font-medium truncate" title={partners.line2}>
+                                  {isBilateral ? '🌍 ' : ''}{partners.line2}
+                                </p>
+                              </div>
+                            );
+                          })()}
                         </td>
 
                         {/* Column 4 Budget TND */}
@@ -2553,7 +1488,7 @@ export default function Dashboard({
       {/* 5. GORGEOUS COMPREHENSIVE NARRATIVE DRAWER Modal - Fiche de Projet detailed view */}
       <AnimatePresence>
         {selectedProject && (
-          <div className="fixed inset-0 bg-slate-900/40 backdrop-blur-xs z-50 flex justify-end" id="drawer-outer-container">
+          <div className="fixed inset-0 bg-slate-900/40 backdrop-blur-xs z-[1100] flex justify-end" id="drawer-outer-container">
             {/* Backdrop click closer */}
             <div className="absolute inset-0" onClick={() => setSelectedProject(null)} />
             
@@ -3026,5 +1961,6 @@ export default function Dashboard({
       </AnimatePresence>
 
     </div>
+    </>
   );
 }

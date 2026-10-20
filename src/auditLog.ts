@@ -240,6 +240,10 @@ export function buildMaterialsPdfExportDescription(periodDisplay: string): strin
   return `Export PDF du rapport matériels (période : ${periodDisplay}).`;
 }
 
+export function buildListingPdfExportDescription(periodDisplay: string, projectCount: number): string {
+  return `Export PDF rapide de la base interactive (${projectCount} projet(s), période : ${periodDisplay}).`;
+}
+
 export function getAuditActionLabel(actionType: AuditActionType): string {
   switch (actionType) {
     case 'creation':

@@ -3,6 +3,11 @@ import {
   CreateMaterialSchema,
   UpdateMaterialSchema,
 } from '../schemas/materialSchemas';
+import {
+  describeMaterialModification,
+  materialUpdateHasChanges,
+} from '../utils/entityAuditDescriptions';
+import { getProjectLabel } from '../utils/projectAuditLabels';
 import { AuditService } from './auditService';
 
 const auditService = new AuditService();
@@ -80,6 +85,11 @@ export class MaterialService {
       }
 
       const validated = UpdateMaterialSchema.parse(data);
+
+      if (!materialUpdateHasChanges(existing, validated)) {
+        return existing;
+      }
+
       const material = await tx.material.update({
         where: { id: materialId },
         data: {
@@ -98,8 +108,8 @@ export class MaterialService {
         userId,
         'modification',
         projectId,
-        project.name,
-        `Matériel modifié: ${material.label}`,
+        getProjectLabel(project),
+        describeMaterialModification(existing, validated),
         tx
       );
 

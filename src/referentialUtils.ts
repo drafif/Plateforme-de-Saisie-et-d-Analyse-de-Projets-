@@ -4,8 +4,9 @@
  */
 
 import { AdminSettings } from './types';
+import { isValidCurrencyCode, normalizeCurrencyCode } from './utils/currencyLabels';
 
-export type ReferentialKey = keyof AdminSettings;
+export type ReferentialKey = Exclude<keyof AdminSettings, 'dashboardVisibility'>;
 
 export type AddReferentialResult =
   | { success: true; settings: AdminSettings; value: string }
@@ -21,18 +22,33 @@ export function addReferentialValue(
   if (!trimmed) {
     return { success: false, error: 'La valeur ne peut pas être vide.' };
   }
-  const exists = settings[key].some(
-    (item) => item.toLowerCase() === trimmed.toLowerCase()
-  );
+
+  let value = trimmed;
+  if (key === 'budgetCurrencies') {
+    value = normalizeCurrencyCode(trimmed);
+    if (!isValidCurrencyCode(value)) {
+      return {
+        success: false,
+        error: 'Code devise invalide : 3 lettres majuscules (ex. EUR, USD).',
+      };
+    }
+  }
+
+  const exists = settings[key].some((item) => {
+    if (key === 'budgetCurrencies') {
+      return item.toUpperCase() === value;
+    }
+    return item.toLowerCase() === value.toLowerCase();
+  });
   if (exists) {
     return { success: false, error: 'Cette valeur existe déjà dans la liste.' };
   }
   return {
     success: true,
-    value: trimmed,
+    value,
     settings: {
       ...settings,
-      [key]: [...settings[key], trimmed]
-    }
+      [key]: [...settings[key], value],
+    },
   };
 }

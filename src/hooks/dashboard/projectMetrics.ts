@@ -1,0 +1,50 @@
+/**
+ * @license
+ * SPDX-License-Identifier: Apache-2.0
+ */
+
+import { Project, ProjectMultilateral } from '../../types';
+
+export function getProjectDurationMonths(p: Project): number {
+  if (!p.startDate || !p.endDate) return 0;
+  const start = new Date(p.startDate);
+  const end = new Date(p.endDate);
+  if (Number.isNaN(start.getTime()) || Number.isNaN(end.getTime()) || end < start) return 0;
+  const months =
+    (end.getFullYear() - start.getFullYear()) * 12 + (end.getMonth() - start.getMonth()) + 1;
+  return Math.max(0, months);
+}
+
+export type TemporalStatus = 'not_started' | 'running' | 'completed';
+
+export function getTemporalStatus(p: Project, today = new Date()): TemporalStatus {
+  const start = p.startDate ? new Date(p.startDate) : null;
+  const end = p.endDate ? new Date(p.endDate) : null;
+  const t = today.getTime();
+  if (start && t < start.getTime()) return 'not_started';
+  if (end && t > end.getTime()) return 'completed';
+  return 'running';
+}
+
+export function getBudgetTrancheLabel(budgetTND: number | undefined): string {
+  const b = budgetTND || 0;
+  if (b < 500_000) return '< 500K TND';
+  if (b < 2_000_000) return '500K - 2M TND';
+  if (b < 10_000_000) return '2M - 10M TND';
+  return '> 10M TND';
+}
+
+/** Bailleur / source pour l’agrégation matériels : pays (bilatéral), PMO (multilatéral). */
+export function getMaterialsDonorSource(project: Project): string | undefined {
+  return project.type === 'bilateral' ? project.country : project.implementationPartner;
+}
+
+export function getProjectCompletionRate(project: Project): number {
+  if (project.type === 'multilateral') {
+    return (project as ProjectMultilateral).completionPercentage || 0;
+  }
+  const total = project.activities.length;
+  if (total === 0) return 0;
+  const completed = project.activities.filter((a) => a.status === 'réalisée').length;
+  return Math.round((completed / total) * 100);
+}

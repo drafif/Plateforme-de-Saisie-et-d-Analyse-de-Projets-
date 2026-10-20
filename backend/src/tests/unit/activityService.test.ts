@@ -46,7 +46,22 @@ const validActivity = {
 };
 
 function ownedProject() {
-  return { id: PROJECT_ID, name: 'Projet A', createdBy: USER_ID };
+  return { id: PROJECT_ID, name: 'Projet A', createdBy: USER_ID, type: 'multilateral' };
+}
+
+function storedActivity(overrides: Record<string, unknown> = {}) {
+  return {
+    id: 'act-1',
+    projectId: PROJECT_ID,
+    activityIndex: 1,
+    label: 'Atelier de formation',
+    status: 'planifiee',
+    beneficiaries: [{ label: 'Enseignants', count: 25 }],
+    result: '25 enseignants formés',
+    startDate: new Date(START),
+    endDate: new Date(END),
+    ...overrides,
+  };
 }
 
 beforeEach(() => {
@@ -174,7 +189,7 @@ describe('ActivityService.createActivity', () => {
 
 describe('ActivityService.updateActivity', () => {
   test('n’envoie que les champs fournis', async () => {
-    tx.activity.findFirst.mockResolvedValue({ id: 'act-1', label: 'Avant' });
+    tx.activity.findFirst.mockResolvedValue(storedActivity({ label: 'Avant' }));
 
     await service.updateActivity(
       PROJECT_ID,
@@ -190,32 +205,59 @@ describe('ActivityService.updateActivity', () => {
   });
 
   test('convertit les dates fournies', async () => {
-    tx.activity.findFirst.mockResolvedValue({ id: 'act-1' });
+    tx.activity.findFirst.mockResolvedValue(storedActivity());
 
     await service.updateActivity(
       PROJECT_ID,
       'act-1',
-      { startDate: START, endDate: END },
+      { startDate: START, endDate: '2025-12-31T00:00:00.000Z' },
       USER_ID,
       false
     );
 
     expect(tx.activity.update.mock.calls[0][0].data).toEqual({
-      startDate: new Date(START),
-      endDate: new Date(END),
+      endDate: new Date('2025-12-31T00:00:00.000Z'),
     });
   });
 
-  test('accepte un patch vide', async () => {
-    tx.activity.findFirst.mockResolvedValue({ id: 'act-1' });
+  test('ignore un patch vide sans écrire ni journaliser', async () => {
+    const existing = storedActivity();
+    tx.activity.findFirst.mockResolvedValue(existing);
 
     await service.updateActivity(PROJECT_ID, 'act-1', {}, USER_ID, false);
 
-    expect(tx.activity.update.mock.calls[0][0].data).toEqual({});
+    expect(tx.activity.update).not.toHaveBeenCalled();
+    expect(logAction).not.toHaveBeenCalled();
+  });
+
+  test('journalise la section et le détail du changement de statut', async () => {
+    tx.activity.findFirst.mockResolvedValue(
+      storedActivity({ label: 'Placement pro', status: 'planifiee' })
+    );
+    tx.activity.update.mockResolvedValue(
+      storedActivity({ label: 'Placement pro', status: 'realisee' })
+    );
+
+    await service.updateActivity(
+      PROJECT_ID,
+      'act-1',
+      { status: 'realisee' },
+      USER_ID,
+      false
+    );
+
+    expect(logAction).toHaveBeenCalledWith(
+      USER_ID,
+      'modification',
+      PROJECT_ID,
+      'Projet A',
+      'Section activités — « Placement pro » : statut (planifiée → réalisée)',
+      tx
+    );
   });
 
   test('cherche l’activité dans le périmètre du projet', async () => {
-    tx.activity.findFirst.mockResolvedValue({ id: 'act-1' });
+    tx.activity.findFirst.mockResolvedValue(storedActivity());
 
     await service.updateActivity(PROJECT_ID, 'act-1', {}, USER_ID, false);
 
