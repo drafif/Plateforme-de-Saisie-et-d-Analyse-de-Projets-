@@ -1,1 +1,0 @@
-- il faut afficher les dates dans les fichiers exporter sous la forme suivante: jj/mm/aaaa
