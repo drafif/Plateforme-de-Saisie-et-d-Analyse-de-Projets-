@@ -142,6 +142,12 @@ export const platformApi = {
     return mapAdminSettings(updated);
   },
 
+  async checkReferentialValueUsage(field: string, value: string): Promise<number> {
+    const params = new URLSearchParams({ field, value });
+    const res = await apiClient.get<{ count: number }>(`/admin/settings/check-usage?${params}`);
+    return res.count;
+  },
+
   async fetchUsers(): Promise<User[]> {
     const res = await apiClient.get<{ data: ApiUser[] }>('/admin/users');
     return (res.data ?? []).map(mapApiUser);

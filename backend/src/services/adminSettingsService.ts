@@ -1,6 +1,6 @@
 import { Prisma } from '@prisma/client';
 import { prisma } from '../config/database';
-import { AdminSettingsSchema } from '../schemas/adminSettingsSchemas';
+import { AdminSettingsSchema, type ReferentialField } from '../schemas/adminSettingsSchemas';
 import {
   buildDefaultDashboardVisibility,
   mergeDashboardVisibility,
@@ -49,6 +49,29 @@ export class AdminSettingsService {
       budgetCurrencies: mergeBudgetCurrencies(settings.budgetCurrencies),
       dashboardVisibility: mergeDashboardVisibility(settings.dashboardVisibility),
     };
+  }
+
+  async checkValueUsage(field: ReferentialField, value: string): Promise<number> {
+    switch (field) {
+      case 'bilateralTypes':
+        return prisma.project.count({ where: { projectTypeBilateral: value } });
+
+      case 'multilateralTypes':
+        return prisma.project.count({ where: { projectTypeMultilateral: value } });
+
+      case 'budgetCurrencies':
+        return prisma.project.count({ where: { budgetCurrencySymbol: value } });
+
+      case 'bilateralDomains':
+        return prisma.project.count({
+          where: { domainsBilateral: { string_contains: value } },
+        });
+
+      case 'multilateralTargetGroups':
+        return prisma.project.count({
+          where: { targetGroups: { string_contains: value } },
+        });
+    }
   }
 
   async updateSettings(data: unknown, userId: string) {

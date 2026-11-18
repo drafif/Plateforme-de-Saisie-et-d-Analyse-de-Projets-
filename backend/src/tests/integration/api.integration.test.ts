@@ -282,10 +282,37 @@ describe('API Integration', () => {
           bilateralDomains: ['Domaine intégration'],
           multilateralTypes: ['Programme intégration'],
           multilateralTargetGroups: ['Groupe intégration'],
+          budgetCurrencies: ['EUR'],
+          dashboardVisibility: getRes.body.dashboardVisibility,
         });
 
       expect(putRes.status).toBe(200);
       expect(putRes.body.bilateralTypes).toContain('Type intégration');
+    });
+
+    test('GET /api/admin/settings/check-usage — valeur non utilisée', async () => {
+      const res = await request(app)
+        .get('/api/admin/settings/check-usage')
+        .query({ field: 'bilateralTypes', value: 'TypeInexistant_XYZ_999' })
+        .set(authHeader());
+      expect(res.status).toBe(200);
+      expect(res.body.count).toBe(0);
+    });
+
+    test('GET /api/admin/settings/check-usage — champ invalide retourne 400', async () => {
+      const res = await request(app)
+        .get('/api/admin/settings/check-usage')
+        .query({ field: 'champInconnu', value: 'test' })
+        .set(authHeader());
+      expect(res.status).toBe(400);
+    });
+
+    test('GET /api/admin/settings/check-usage — valeur vide retourne 400', async () => {
+      const res = await request(app)
+        .get('/api/admin/settings/check-usage')
+        .query({ field: 'bilateralTypes', value: '' })
+        .set(authHeader());
+      expect(res.status).toBe(400);
     });
 
     test('GET /api/audit-logs contient des entrées', async () => {

@@ -5,6 +5,7 @@
 
 import React, { useState } from 'react';
 import { addReferentialValue, type ReferentialKey } from '../referentialUtils';
+import { platformApi } from '../services/platformApi';
 import { getCurrencySelectLabel, isValidCurrencyCode, normalizeCurrencyCode } from '../utils/currencyLabels';
 import { AdminSettings, User, AuditLogEntry } from '../types';
 import { Plus, Edit2, Trash2, Check, X, ShieldAlert, Settings, Users, Key, Power, ScrollText, LayoutDashboard, Coins } from 'lucide-react';
@@ -306,11 +307,27 @@ export default function AdminConfig({
     setIdx(null);
   };
 
-  const deleteValue = (key: ReferentialKey, index: number, value: string) => {
+  const deleteValue = async (key: ReferentialKey, index: number, value: string) => {
     if (key === 'budgetCurrencies' && settings.budgetCurrencies.length <= 1) {
       alert('Au moins une devise doit rester disponible.');
       return;
     }
+
+    let usageCount = 0;
+    try {
+      usageCount = await platformApi.checkReferentialValueUsage(key, value);
+    } catch {
+      alert(`Impossible de vérifier l'usage de "${value}". Veuillez réessayer.`);
+      return;
+    }
+
+    if (usageCount > 0) {
+      alert(
+        `Impossible de supprimer "${value}" : cette valeur est utilisée par ${usageCount} projet${usageCount > 1 ? 's' : ''}.\nMettez d'abord ces projets à jour.`
+      );
+      return;
+    }
+
     if (confirm(`Êtes-vous sûr de vouloir supprimer "${value}" ?\nCette valeur ne sera plus disponible dans les nouveaux formulaires.`)) {
       const updatedArray = settings[key].filter((_, idx) => idx !== index);
       const updated = {

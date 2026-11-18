@@ -10,6 +10,7 @@ import { Plus, Edit2, Trash2, Check, X } from 'lucide-react';
 import { AdminSettings } from '../types';
 import { addReferentialValue, type ReferentialKey } from '../referentialUtils';
 import { isValidCurrencyCode, normalizeCurrencyCode } from '../utils/currencyLabels';
+import { platformApi } from '../services/platformApi';
 
 export interface ManageReferentialModalProps {
   isOpen: boolean;
@@ -110,11 +111,28 @@ export default function ManageReferentialModal({
     }
   };
 
-  const deleteValue = (index: number, value: string) => {
+  const deleteValue = async (index: number, value: string) => {
     if (settingsKey === 'budgetCurrencies' && settings.budgetCurrencies.length <= 1) {
       alert('Au moins une devise doit rester disponible.');
       return;
     }
+
+    let usageCount = 0;
+    try {
+      usageCount = await platformApi.checkReferentialValueUsage(settingsKey, value);
+    } catch {
+      // En cas d'erreur réseau, on bloque par précaution
+      alert(`Impossible de vérifier l'usage de "${value}". Veuillez réessayer.`);
+      return;
+    }
+
+    if (usageCount > 0) {
+      alert(
+        `Impossible de supprimer "${value}" : cette valeur est utilisée par ${usageCount} projet${usageCount > 1 ? 's' : ''}.\nMettez d'abord ces projets à jour.`
+      );
+      return;
+    }
+
     if (
       !confirm(
         `Êtes-vous sûr de vouloir supprimer "${value}" ?\nCette valeur ne sera plus disponible dans les nouveaux formulaires.`

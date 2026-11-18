@@ -1,4 +1,4 @@
-import { AdminSettingsSchema } from '../../schemas/adminSettingsSchemas';
+import { AdminSettingsSchema, checkValueUsageSchema, REFERENTIAL_FIELDS } from '../../schemas/adminSettingsSchemas';
 import { buildDefaultDashboardVisibility } from '../../dashboard/dashboardVisibilityDefaults';
 
 const REQUIRED_KEYS = [
@@ -9,6 +9,12 @@ const REQUIRED_KEYS = [
   'budgetCurrencies',
   'dashboardVisibility',
 ] as const;
+
+/** `dashboardVisibility` n'est pas une liste : il est fusionné avec les défauts. */
+const REQUIRED_LIST_KEYS = REQUIRED_KEYS.filter(
+  (key): key is Exclude<(typeof REQUIRED_KEYS)[number], 'dashboardVisibility'> =>
+    key !== 'dashboardVisibility'
+);
 
 const validSettings = {
   bilateralTypes: ['Coopération technique'],
@@ -24,14 +30,37 @@ describe('AdminSettingsSchema', () => {
     expect(AdminSettingsSchema.safeParse(validSettings).success).toBe(true);
   });
 
-  test.each(REQUIRED_KEYS)('rejette l’absence de %s', (key) => {
+  test('complète dashboardVisibility avec les valeurs par défaut quand il est absent', () => {
+    const input: Record<string, unknown> = { ...validSettings };
+    delete input.dashboardVisibility;
+
+    const result = AdminSettingsSchema.safeParse(input);
+
+    expect(result.success).toBe(true);
+    if (result.success) {
+      expect(result.data.dashboardVisibility).toEqual(
+        buildDefaultDashboardVisibility()
+      );
+    }
+  });
+
+  test('complète dashboardVisibility avec les valeurs par défaut quand il est vide', () => {
+    const result = AdminSettingsSchema.safeParse({
+      ...validSettings,
+      dashboardVisibility: [],
+    });
+
+    expect(result.success).toBe(true);
+  });
+
+  test.each(REQUIRED_LIST_KEYS)('rejette l’absence de %s', (key) => {
     const input: Record<string, unknown> = { ...validSettings };
     delete input[key];
 
     expect(AdminSettingsSchema.safeParse(input).success).toBe(false);
   });
 
-  test.each(REQUIRED_KEYS)('rejette une liste %s vide', (key) => {
+  test.each(REQUIRED_LIST_KEYS)('rejette une liste %s vide', (key) => {
     const result = AdminSettingsSchema.safeParse({ ...validSettings, [key]: [] });
 
     expect(result.success).toBe(false);
@@ -112,3 +141,24 @@ describe('AdminSettingsSchema', () => {
     expect(result.success).toBe(false);
   });
 });
+
+describe('checkValueUsageSchema', () => {
+  test('accepte tous les champs référentiels valides', () => {
+    for (const field of REFERENTIAL_FIELDS) {
+      expect(checkValueUsageSchema.safeParse({ field, value: 'test' }).success).toBe(true);
+    }
+  });
+
+  test('rejette un champ inconnu', () => {
+    expect(checkValueUsageSchema.safeParse({ field: 'unknownField', value: 'test' }).success).toBe(false);
+  });
+
+  test('rejette une valeur vide', () => {
+    expect(checkValueUsageSchema.safeParse({ field: 'bilateralTypes', value: '' }).success).toBe(false);
+  });
+
+  test('rejette une valeur absente', () => {
+    expect(checkValueUsageSchema.safeParse({ field: 'bilateralTypes' }).success).toBe(false);
+  });
+});
+

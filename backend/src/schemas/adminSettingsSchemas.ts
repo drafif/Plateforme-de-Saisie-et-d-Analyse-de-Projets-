@@ -1,8 +1,10 @@
 import { z } from 'zod';
 import {
   DASHBOARD_BLOCK_IDS,
+  DASHBOARD_KPI_IDS,
   DASHBOARD_SECTION_IDS,
   atLeastOneDashboardSectionVisible,
+  mergeDashboardVisibility,
   type DashboardVisibility,
 } from '../dashboard/dashboardVisibilityDefaults';
 
@@ -25,14 +27,36 @@ const blockShape = Object.fromEntries(
   DASHBOARD_BLOCK_IDS.map((id) => [id, z.boolean()])
 ) as Record<(typeof DASHBOARD_BLOCK_IDS)[number], z.ZodBoolean>;
 
+const kpiShape = Object.fromEntries(
+  DASHBOARD_KPI_IDS.map((id) => [id, z.boolean()])
+) as Record<(typeof DASHBOARD_KPI_IDS)[number], z.ZodBoolean>;
+
+const dashboardVisibilityShape = z.object({
+  sections: z.object(sectionShape),
+  blocks: z.object(blockShape),
+  kpis: z.object(kpiShape),
+});
+
 export const DashboardVisibilitySchema = z
-  .object({
-    sections: z.object(sectionShape),
-    blocks: z.object(blockShape),
-  })
+  .preprocess((val) => mergeDashboardVisibility(val), dashboardVisibilityShape)
   .refine(atLeastOneDashboardSectionVisible, {
     message: 'Au moins une section du tableau de bord doit rester visible',
   });
+
+export const REFERENTIAL_FIELDS = [
+  'bilateralTypes',
+  'bilateralDomains',
+  'multilateralTypes',
+  'multilateralTargetGroups',
+  'budgetCurrencies',
+] as const;
+
+export type ReferentialField = (typeof REFERENTIAL_FIELDS)[number];
+
+export const checkValueUsageSchema = z.object({
+  field: z.enum(REFERENTIAL_FIELDS),
+  value: z.string().min(1, 'La valeur ne peut pas être vide'),
+});
 
 export const AdminSettingsSchema = z
   .object({
