@@ -1,0 +1,18 @@
+import { z } from 'zod';
+
+export const ApproveRequestSchema = z.object({
+  overrides: z.record(z.unknown()).optional(),
+});
+
+export const RejectRequestSchema = z.object({
+  globalNote: z.string().min(3, 'Note de rejet obligatoire (min 3 caractères)'),
+  fieldNotes: z.record(z.string()).optional(),
+});
+
+export const ResubmitRequestSchema = z.object({
+  payload: z.record(z.unknown()),
+});
+
+export type ApproveRequestInput = z.infer<typeof ApproveRequestSchema>;
+export type RejectRequestInput = z.infer<typeof RejectRequestSchema>;
+export type ResubmitRequestInput = z.infer<typeof ResubmitRequestSchema>;

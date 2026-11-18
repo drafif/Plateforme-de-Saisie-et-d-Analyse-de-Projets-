@@ -20,6 +20,7 @@ import {
   mapUpdateProjectToDb,
 } from './projectMapper';
 import { AdminSettingsService } from './adminSettingsService';
+import type { Prisma } from '@prisma/client';
 
 const adminSettingsService = new AdminSettingsService();
 
@@ -78,13 +79,116 @@ async function assertPartnerFieldsInReferential(
   }
 }
 
+// 10 champs sensibles nécessitant validation admin
+const SENSITIVE_BILATERAL = ['name', 'budgetTND', 'budgetDevise', 'acronym', 'description'] as const;
+const SENSITIVE_MULTILATERAL = ['name', 'budgetTND', 'budgetDevise', 'acronymMultilateral', 'programName', 'summary', 'objective', 'results'] as const;
+
+type ProjectRow = {
+  name: string;
+  budgetTND: unknown;
+  budgetDevise: unknown;
+  type: string;
+  acronym?: string | null;
+  description?: string | null;
+  acronymMultilateral?: string | null;
+  programName?: string | null;
+  summary?: string | null;
+  objective?: string | null;
+  results?: unknown;
+};
+
+function hasSensitiveChanges(existing: ProjectRow, incoming: Record<string, unknown>): boolean {
+  const fields = existing.type === 'bilateral' ? SENSITIVE_BILATERAL : SENSITIVE_MULTILATERAL;
+
+  for (const field of fields) {
+    if (!(field in incoming)) continue;
+    const incomingVal = incoming[field];
+    const existingVal = (existing as Record<string, unknown>)[field];
+    // Compare as JSON strings to handle objects/arrays/numbers/null uniformly
+    if (JSON.stringify(incomingVal ?? null) !== JSON.stringify(existingVal ?? null)) {
+      return true;
+    }
+  }
+  return false;
+}
+
+/** Extrait les valeurs actuelles et proposées pour les 10 champs sensibles. */
+function extractSensitiveValues(existing: ProjectRow, incoming: Record<string, unknown>) {
+  const fields = existing.type === 'bilateral' ? SENSITIVE_BILATERAL : SENSITIVE_MULTILATERAL;
+  const previousValues: Record<string, unknown> = {};
+  const proposedValues: Record<string, unknown> = {};
+  for (const field of fields) {
+    if (field in incoming) {
+      previousValues[field] = (existing as Record<string, unknown>)[field] ?? null;
+      proposedValues[field] = incoming[field] ?? null;
+    }
+  }
+  return { previousValues, proposedValues };
+}
+
+/** Construit l'objet updateData contenant uniquement les 23 champs directs */
+function buildDirectFieldsUpdate(
+  validated: ReturnType<typeof UpdateProjectSchema.parse>,
+  existingType: 'bilateral' | 'multilateral'
+): Prisma.ProjectUpdateInput {
+  const data: Prisma.ProjectUpdateInput = {};
+
+  // Champs directs communs
+  if (validated.budgetCurrencySymbol !== undefined) data.budgetCurrencySymbol = validated.budgetCurrencySymbol;
+
+  if (validated.type === 'bilateral') {
+    if (validated.projectType !== undefined) data.projectTypeBilateral = validated.projectType;
+    if (validated.continent !== undefined) data.continent = validated.continent;
+    if (validated.country !== undefined) data.country = validated.country;
+    if (validated.tunisianPartner !== undefined) data.tunisianPartner = validated.tunisianPartner;
+    if (validated.foreignPartner !== undefined) data.foreignPartner = validated.foreignPartner;
+    if (validated.domains !== undefined) data.domainsBilateral = validated.domains;
+  } else {
+    if (validated.localizationType !== undefined) data.localizationType = validated.localizationType;
+    if (validated.governorate !== undefined) data.governorate = validated.governorate;
+    if (validated.delegation !== undefined) data.delegation = validated.delegation;
+    if (validated.municipality !== undefined) data.municipality = validated.municipality;
+    if (validated.implementationPartner !== undefined) data.implementationPartner = validated.implementationPartner;
+    if (validated.financialPartner !== undefined) data.financialPartner = validated.financialPartner;
+    if (validated.projectManager !== undefined) data.projectManager = validated.projectManager;
+    if (validated.contactName !== undefined) data.contactName = validated.contactName;
+    if (validated.responsibleDepartment !== undefined) data.responsibleDepartment = validated.responsibleDepartment;
+    if (validated.email !== undefined) data.emailMultilateral = validated.email;
+    if (validated.projectType !== undefined) data.projectTypeMultilateral = validated.projectType;
+    if (validated.targetGroups !== undefined) data.targetGroups = validated.targetGroups;
+    if (validated.completionPercentage !== undefined) data.completionPercentage = validated.completionPercentage;
+  }
+
+  return data;
+}
+
 const projectInclude = {
   activities: { orderBy: { activityIndex: 'asc' as const } },
   materials: true,
 };
 
 export class ProjectService {
-  async createProject(data: unknown, userId: string) {
+  async createProject(data: unknown, userId: string, userProfile: 'admin' | 'user' = 'admin') {
+    // UC3 — Interception CREATE pour profil user
+    if (userProfile === 'user') {
+      const validated = CreateProjectSchema.parse(data);
+      await assertPartnerFieldsInReferential(validated);
+
+      await prisma.projectApprovalRequest.create({
+        data: {
+          actionType: 'CREATE',
+          status: 'PENDING',
+          projectName: validated.name,
+          projectType: validated.type,
+          requestedBy: userId,
+          payload: data as Prisma.InputJsonValue,
+        },
+      });
+
+      return { __approvalRequired: true as const, status: 202 };
+    }
+
+    // Admin : comportement direct
     return prisma.$transaction(async (tx) => {
       const validated = CreateProjectSchema.parse(data);
       await assertPartnerFieldsInReferential(validated);
@@ -112,7 +216,6 @@ export class ProjectService {
 
   async getUserProjects(userId: string, isAdmin: boolean) {
     // Tous les utilisateurs peuvent voir tous les projets
-    // La traçabilité est assurée par les audit logs
     return prisma.project.findMany({
       include: {
         ...projectInclude,
@@ -142,7 +245,8 @@ export class ProjectService {
     projectId: string,
     data: unknown,
     userId: string,
-    isAdmin: boolean
+    isAdmin: boolean,
+    userProfile: 'admin' | 'user' = 'admin'
   ) {
     return prisma.$transaction(async (tx) => {
       const existing = await tx.project.findUnique({
@@ -154,6 +258,92 @@ export class ProjectService {
 
       const validated = UpdateProjectSchema.parse(data);
       await assertPartnerFieldsInReferential(validated);
+
+      // UC2 — Interception UPDATE pour profil user
+      if (userProfile === 'user') {
+        const rawData = data as Record<string, unknown>;
+        const sensChanged = hasSensitiveChanges(existing, rawData);
+
+        if (!sensChanged) {
+          // Aucun champ sensible modifié : appliquer normalement
+          let updateData = mapUpdateProjectToDb(validated, existing.type);
+          if (validated.startDate && validated.endDate) {
+            updateData = applyProjectDateUpdate(updateData, validated.startDate, validated.endDate);
+          } else if (validated.startDate || validated.endDate) {
+            throw new Error('startDate et endDate doivent être fournis ensemble');
+          }
+          const updated = await tx.project.update({
+            where: { id: projectId },
+            data: updateData,
+            include: projectInclude,
+          });
+          const changeDetail = describeProjectChanges(existing, updated);
+          if (changeDetail !== NO_PROJECT_FIELD_CHANGES_MESSAGE) {
+            await auditService.logAction(
+              userId,
+              'modification',
+              projectId,
+              getProjectLabel(updated),
+              buildModificationAuditDescription(existing, updated, changeDetail),
+              tx
+            );
+          }
+          return updated;
+        }
+
+        // Champs sensibles modifiés : appliquer les 23 directs + créer demande PENDING
+        let directData = buildDirectFieldsUpdate(validated, existing.type);
+        if (validated.startDate && validated.endDate) {
+          directData = applyProjectDateUpdate(directData, validated.startDate, validated.endDate);
+        }
+
+        // Appliquer les champs directs si non vides
+        if (Object.keys(directData).length > 0) {
+          await tx.project.update({
+            where: { id: projectId },
+            data: directData,
+          });
+        }
+
+        const { previousValues, proposedValues } = extractSensitiveValues(existing, rawData);
+
+        // Fusion avec demande PENDING existante si elle existe
+        const existingPending = await tx.projectApprovalRequest.findFirst({
+          where: { projectId, actionType: 'UPDATE', status: 'PENDING' },
+        });
+
+        if (existingPending) {
+          const existingPayload = existingPending.payload as Record<string, unknown>;
+          await tx.projectApprovalRequest.update({
+            where: { id: existingPending.id },
+            data: {
+              payload: {
+                previousValues: existingPayload.previousValues,
+                proposedValues: { ...(existingPayload.proposedValues as Record<string, unknown>), ...proposedValues },
+              } as Prisma.InputJsonValue,
+              projectName: existing.name,
+              updatedAt: new Date(),
+            },
+          });
+        } else {
+          await tx.projectApprovalRequest.create({
+            data: {
+              actionType: 'UPDATE',
+              status: 'PENDING',
+              projectId,
+              projectDisplayCode: existing.displayCode,
+              projectName: existing.name,
+              projectType: existing.type,
+              requestedBy: userId,
+              payload: { previousValues, proposedValues } as Prisma.InputJsonValue,
+            },
+          });
+        }
+
+        return { __approvalRequired: true as const, status: 202 };
+      }
+
+      // Admin : comportement direct
       let updateData = mapUpdateProjectToDb(validated, existing.type);
 
       if (validated.startDate && validated.endDate) {
@@ -188,7 +378,47 @@ export class ProjectService {
     });
   }
 
-  async deleteProject(projectId: string, userId: string, isAdmin: boolean) {
+  async deleteProject(projectId: string, userId: string, isAdmin: boolean, userProfile: 'admin' | 'user' = 'admin') {
+    // UC1 — Interception DELETE pour profil user
+    if (userProfile === 'user') {
+      const existing = await prisma.project.findUnique({
+        where: { id: projectId },
+        include: { _count: { select: { activities: true, materials: true } } },
+      });
+      if (!existing) throw new Error('Projet non trouvé');
+      if (existing.createdBy !== userId) throw new Error('Non autorisé');
+
+      const duplicatePending = await prisma.projectApprovalRequest.findFirst({
+        where: { projectId, actionType: 'DELETE', status: 'PENDING' },
+      });
+      if (duplicatePending) {
+        throw new Error('Une demande de suppression est déjà en attente pour ce projet');
+      }
+
+      await prisma.projectApprovalRequest.create({
+        data: {
+          actionType: 'DELETE',
+          status: 'PENDING',
+          projectId,
+          projectDisplayCode: existing.displayCode,
+          projectName: existing.name,
+          projectType: existing.type,
+          requestedBy: userId,
+          payload: {
+            projectId,
+            projectName: existing.name,
+            projectDisplayCode: existing.displayCode,
+            projectType: existing.type,
+            activitiesCount: existing._count.activities,
+            materialsCount: existing._count.materials,
+          } as Prisma.InputJsonValue,
+        },
+      });
+
+      return { __approvalRequired: true as const, status: 202 };
+    }
+
+    // Admin : comportement direct
     return prisma.$transaction(async (tx) => {
       const existing = await tx.project.findUnique({ where: { id: projectId } });
       assertCanModifyProject(existing, userId, isAdmin);

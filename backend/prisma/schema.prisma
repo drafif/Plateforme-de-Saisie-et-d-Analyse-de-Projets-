@@ -19,9 +19,11 @@ model User {
   createdAt    DateTime    @default(now()) @map("created_at")
   updatedAt    DateTime    @updatedAt @map("updated_at")
 
-  projects     Project[]
-  auditLogs    AuditLog[]
-  jwtBlacklist JwtBlacklist[]
+  projects              Project[]
+  auditLogs             AuditLog[]
+  jwtBlacklist          JwtBlacklist[]
+  approvalRequests      ProjectApprovalRequest[] @relation("RequestedBy")
+  reviewedRequests      ProjectApprovalRequest[] @relation("ReviewedBy")
 
   @@map("users")
   @@index([email])
@@ -75,9 +77,10 @@ model Project {
   results                 Json?
   completionPercentage    Int?              @map("completion_percentage")
 
-  user       User       @relation(fields: [createdBy], references: [id])
-  activities Activity[]
-  materials  Material[]
+  user             User                     @relation(fields: [createdBy], references: [id])
+  activities       Activity[]
+  materials        Material[]
+  approvalRequests ProjectApprovalRequest[]
 
   @@map("projects")
   @@index([createdBy], map: "idx_projects_created_by")
@@ -185,6 +188,43 @@ enum AuditActionType {
   modification
   suppression
   exportation
+}
+
+model ProjectApprovalRequest {
+  id                 String              @id @default(uuid())
+  actionType         ApprovalActionType  @map("action_type")
+  status             ApprovalStatus      @default(PENDING)
+  projectId          String?             @map("project_id")
+  projectDisplayCode String?             @map("project_display_code") @db.VarChar(20)
+  projectName        String              @map("project_name") @db.VarChar(500)
+  projectType        ProjectType         @map("project_type")
+  requestedBy        String              @map("requested_by")
+  reviewedBy         String?             @map("reviewed_by")
+  reviewedAt         DateTime?           @map("reviewed_at")
+  payload            Json
+  reviewNotes        Json?               @map("review_notes")
+  createdAt          DateTime            @default(now()) @map("created_at")
+  updatedAt          DateTime            @updatedAt @map("updated_at")
+
+  project            Project?            @relation(fields: [projectId], references: [id], onDelete: SetNull)
+  requester          User                @relation("RequestedBy", fields: [requestedBy], references: [id])
+  reviewer           User?               @relation("ReviewedBy", fields: [reviewedBy], references: [id])
+
+  @@map("project_approval_requests")
+  @@index([status, createdAt], map: "idx_approval_status_created")
+  @@index([requestedBy, status], map: "idx_approval_requester_status")
+}
+
+enum ApprovalActionType {
+  CREATE
+  UPDATE
+  DELETE
+}
+
+enum ApprovalStatus {
+  PENDING
+  APPROVED
+  REJECTED
 }
 
 model JwtBlacklist {

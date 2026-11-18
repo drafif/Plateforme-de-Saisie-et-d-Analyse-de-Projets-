@@ -28,11 +28,17 @@ router.get('/', authenticateToken, async (req, res, next) => {
 
 router.post('/', authenticateToken, withCrudLimiter, async (req, res, next) => {
   try {
-    const project = await projectService.createProject(
+    const userProfile = req.user!.profile;
+    const result = await projectService.createProject(
       req.body,
-      req.user!.userId
+      req.user!.userId,
+      userProfile
     );
-    res.status(201).json(project);
+    if ('__approvalRequired' in result) {
+      res.status(202).json({ message: 'Demande de création soumise en attente de validation' });
+      return;
+    }
+    res.status(201).json(result);
   } catch (error) {
     next(error);
   }
@@ -104,14 +110,20 @@ router.put(
   withCrudLimiter,
   async (req, res, next) => {
     try {
-      const isAdmin = req.user!.profile === 'admin';
-      const project = await projectService.updateProject(
+      const userProfile = req.user!.profile;
+      const isAdmin = userProfile === 'admin';
+      const result = await projectService.updateProject(
         req.params.id,
         req.body,
         req.user!.userId,
-        isAdmin
+        isAdmin,
+        userProfile
       );
-      res.json(project);
+      if (result && '__approvalRequired' in result) {
+        res.status(202).json({ message: 'Demande de modification soumise en attente de validation' });
+        return;
+      }
+      res.json(result);
     } catch (error) {
       next(error);
     }
@@ -124,12 +136,18 @@ router.delete(
   requireProjectOwner,
   async (req, res, next) => {
     try {
-      const isAdmin = req.user!.profile === 'admin';
-      await projectService.deleteProject(
+      const userProfile = req.user!.profile;
+      const isAdmin = userProfile === 'admin';
+      const result = await projectService.deleteProject(
         req.params.id,
         req.user!.userId,
-        isAdmin
+        isAdmin,
+        userProfile
       );
+      if (result && '__approvalRequired' in result) {
+        res.status(202).json({ message: 'Demande de suppression soumise en attente de validation' });
+        return;
+      }
       res.status(204).send();
     } catch (error) {
       next(error);
