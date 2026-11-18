@@ -407,8 +407,8 @@ export default function ProjectApprovalsPanel({ onPendingCountChange }: Props) {
           <p className="text-sm font-medium">Aucune demande correspondant aux filtres</p>
         </div>
       ) : (
-        <div className="rounded-xl border border-slate-200 overflow-hidden">
-          <table className="w-full text-sm">
+        <div className="rounded-xl border border-slate-200 overflow-hidden overflow-x-auto">
+          <table className="w-full min-w-[640px] text-sm">
             <thead>
               <tr className="bg-slate-50 border-b border-slate-200 text-xs text-slate-500 font-semibold">
                 <th className="px-4 py-2.5 text-left">Date</th>

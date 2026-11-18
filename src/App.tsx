@@ -590,7 +590,7 @@ export default function App() {
 
       {/* Nav tabs — espacement supérieur via .navbar (10px) */}
       <nav className="navbar bg-slate-50 border-b border-slate-200/80 shadow-sm" id="main-navigation-wrapper">
-        <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 flex border-b border-slate-200/80" id="main-navigation-tabs">
+        <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 flex border-b border-slate-200/80 overflow-x-auto scrollbar-none" id="main-navigation-tabs">
           <button
             id="tab-btn-dashboard"
             onClick={() => {
@@ -598,13 +598,13 @@ export default function App() {
               setSaisieType('selection');
               setEditingProject(null);
             }}
-            className={`flex items-center gap-2 pb-3 px-5 text-sm font-bold border-b-2 tracking-tight transition-all cursor-pointer ${
+            className={`shrink-0 whitespace-nowrap flex items-center gap-2 pb-3 px-5 text-sm font-bold border-b-2 tracking-tight transition-all cursor-pointer ${
               activeTab === 'dashboard'
                 ? 'border-indigo-600 text-indigo-600'
                 : 'border-transparent text-slate-500 hover:text-slate-800'
             }`}
           >
-            <BarChart3 className="h-4 w-4" />
+            <BarChart3 className="h-4 w-4 shrink-0" />
             <span>Tableau de Bord & Analyses</span>
           </button>
 
@@ -615,13 +615,13 @@ export default function App() {
               setSaisieType('selection');
               setEditingProject(null);
             }}
-            className={`flex items-center gap-2 pb-3 px-5 text-sm font-bold border-b-2 tracking-tight transition-all cursor-pointer ${
+            className={`shrink-0 whitespace-nowrap flex items-center gap-2 pb-3 px-5 text-sm font-bold border-b-2 tracking-tight transition-all cursor-pointer ${
               activeTab === 'search'
                 ? 'border-indigo-600 text-indigo-600'
                 : 'border-transparent text-slate-500 hover:text-slate-800'
             }`}
           >
-            <Search className="h-4 w-4" />
+            <Search className="h-4 w-4 shrink-0" />
             <span>Recherche Avancée</span>
           </button>
 
@@ -633,15 +633,15 @@ export default function App() {
                 setSaisieType('selection');
               }
             }}
-            className={`flex items-center gap-2 pb-3 px-5 text-sm font-bold border-b-2 tracking-tight transition-all cursor-pointer ${
+            className={`shrink-0 whitespace-nowrap flex items-center gap-2 pb-3 px-5 text-sm font-bold border-b-2 tracking-tight transition-all cursor-pointer ${
               activeTab === 'saisie'
                 ? 'border-indigo-600 text-indigo-600'
                 : 'border-transparent text-slate-500 hover:text-slate-800'
             }`}
           >
-            <Edit3 className="h-4 w-4" />
+            <Edit3 className="h-4 w-4 shrink-0" />
             <span>
-              {editingProject 
+              {editingProject
                 ? `Modification : ${editingProject.type === 'bilateral' ? 'Projet Bilatéral' : 'Projet Multilatéral'}`
                 : 'Saisie de Nouveau Projet'
               }
@@ -653,9 +653,9 @@ export default function App() {
               id="tab-btn-mes-demandes"
               type="button"
               onClick={() => setShowUserRequestsModal(true)}
-              className="flex items-center gap-2 pb-3 px-5 text-sm font-bold border-b-2 border-transparent text-slate-500 hover:text-slate-800 tracking-tight transition-all cursor-pointer"
+              className="shrink-0 whitespace-nowrap flex items-center gap-2 pb-3 px-5 text-sm font-bold border-b-2 border-transparent text-slate-500 hover:text-slate-800 tracking-tight transition-all cursor-pointer"
             >
-              <ClipboardList className="h-4 w-4" />
+              <ClipboardList className="h-4 w-4 shrink-0" />
               <span>Mes demandes</span>
               {(userPendingCount + userRejectedCount) > 0 && (
                 <span className={`inline-flex items-center justify-center min-w-[18px] h-[18px] px-1 text-white text-[10px] font-bold rounded-full ${userRejectedCount > 0 ? 'bg-red-500' : 'bg-amber-500'}`}>
@@ -673,13 +673,13 @@ export default function App() {
                 setSaisieType('selection');
                 setEditingProject(null);
               }}
-              className={`flex items-center gap-2 pb-3 px-5 text-sm font-bold border-b-2 tracking-tight transition-all cursor-pointer ${
+              className={`shrink-0 whitespace-nowrap flex items-center gap-2 pb-3 px-5 text-sm font-bold border-b-2 tracking-tight transition-all cursor-pointer ${
                 activeTab === 'admin'
                   ? 'border-indigo-600 text-indigo-600'
                   : 'border-transparent text-slate-500 hover:text-slate-800'
               }`}
             >
-              <Settings className="h-4 w-4" />
+              <Settings className="h-4 w-4 shrink-0" />
               <span>Options Administrateur</span>
               {pendingApprovalCount > 0 && (
                 <span className="inline-flex items-center justify-center min-w-[18px] h-[18px] px-1 bg-red-500 text-white text-[10px] font-bold rounded-full">

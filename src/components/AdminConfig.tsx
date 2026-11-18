@@ -374,44 +374,44 @@ export default function AdminConfig({
         </div>
       </div>
 
-      <div className="flex border-b border-slate-200" id="admin-internal-tabs">
+      <div className="flex border-b border-slate-200 overflow-x-auto scrollbar-none" id="admin-internal-tabs">
         <button
           type="button"
           id="admin-tab-settings"
           onClick={() => setAdminTab('settings')}
-          className={`flex items-center gap-2 pb-3 px-5 text-sm font-bold border-b-2 tracking-tight transition-all cursor-pointer ${
+          className={`shrink-0 whitespace-nowrap flex items-center gap-2 pb-3 px-5 text-sm font-bold border-b-2 tracking-tight transition-all cursor-pointer ${
             adminTab === 'settings'
               ? 'border-indigo-600 text-indigo-600'
               : 'border-transparent text-slate-500 hover:text-slate-800'
           }`}
         >
-          <Settings className="h-4 w-4" />
+          <Settings className="h-4 w-4 shrink-0" />
           <span>Paramètres</span>
         </button>
         <button
           type="button"
           id="admin-tab-dashboard"
           onClick={() => setAdminTab('dashboard')}
-          className={`flex items-center gap-2 pb-3 px-5 text-sm font-bold border-b-2 tracking-tight transition-all cursor-pointer ${
+          className={`shrink-0 whitespace-nowrap flex items-center gap-2 pb-3 px-5 text-sm font-bold border-b-2 tracking-tight transition-all cursor-pointer ${
             adminTab === 'dashboard'
               ? 'border-indigo-600 text-indigo-600'
               : 'border-transparent text-slate-500 hover:text-slate-800'
           }`}
         >
-          <LayoutDashboard className="h-4 w-4" />
+          <LayoutDashboard className="h-4 w-4 shrink-0" />
           <span>Tableau de bord</span>
         </button>
         <button
           type="button"
           id="admin-tab-users"
           onClick={() => setAdminTab('users')}
-          className={`flex items-center gap-2 pb-3 px-5 text-sm font-bold border-b-2 tracking-tight transition-all cursor-pointer ${
+          className={`shrink-0 whitespace-nowrap flex items-center gap-2 pb-3 px-5 text-sm font-bold border-b-2 tracking-tight transition-all cursor-pointer ${
             adminTab === 'users'
               ? 'border-indigo-600 text-indigo-600'
               : 'border-transparent text-slate-500 hover:text-slate-800'
           }`}
         >
-          <Users className="h-4 w-4" />
+          <Users className="h-4 w-4 shrink-0" />
           <span>Utilisateurs</span>
         </button>
         <button
@@ -421,20 +421,20 @@ export default function AdminConfig({
             setAdminTab('audit');
             onRefreshAuditLogs();
           }}
-          className={`flex items-center gap-2 pb-3 px-5 text-sm font-bold border-b-2 tracking-tight transition-all cursor-pointer ${
+          className={`shrink-0 whitespace-nowrap flex items-center gap-2 pb-3 px-5 text-sm font-bold border-b-2 tracking-tight transition-all cursor-pointer ${
             adminTab === 'audit'
               ? 'border-indigo-600 text-indigo-600'
               : 'border-transparent text-slate-500 hover:text-slate-800'
           }`}
         >
-          <ScrollText className="h-4 w-4" />
+          <ScrollText className="h-4 w-4 shrink-0" />
           <span>Audit Log Système</span>
         </button>
         <button
           type="button"
           id="admin-tab-validations"
           onClick={() => setAdminTab('validations')}
-          className={`flex items-center gap-2 pb-3 px-5 text-sm font-bold border-b-2 tracking-tight transition-all cursor-pointer ${
+          className={`shrink-0 whitespace-nowrap flex items-center gap-2 pb-3 px-5 text-sm font-bold border-b-2 tracking-tight transition-all cursor-pointer ${
             adminTab === 'validations'
               ? 'border-indigo-600 text-indigo-600'
               : 'border-transparent text-slate-500 hover:text-slate-800'
