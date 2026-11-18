@@ -145,6 +145,17 @@ export default function App() {
     }
   }, [activeTab, currentUser?.profile, refreshAuditLogs]);
 
+  // Synchronise --nav-h avec la hauteur réelle du header sticky pour que les panneaux sticky enfants s'y collent correctement
+  useEffect(() => {
+    const nav = document.getElementById('app-sticky-header-nav');
+    if (!nav) return;
+    const update = () => document.documentElement.style.setProperty('--nav-h', nav.offsetHeight + 'px');
+    update();
+    const ro = new ResizeObserver(update);
+    ro.observe(nav);
+    return () => ro.disconnect();
+  }, [currentUser]);
+
   const handleLoginSuccess = async (user: User) => {
     setCurrentUser(user);
     await loadWorkspaceData(user);

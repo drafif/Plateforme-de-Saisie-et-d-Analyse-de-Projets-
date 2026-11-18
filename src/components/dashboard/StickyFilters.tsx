@@ -38,7 +38,8 @@ export default function StickyFilters({
   return (
     <div
       id="dashboard-sticky-filters"
-      className="sticky top-0 z-30 bg-white/85 backdrop-blur-md border-b border-slate-200 shadow-lg"
+      className="sticky z-30 bg-white/85 backdrop-blur-md border-b border-slate-200 shadow-lg"
+      style={{ top: 'var(--nav-h, 0px)' }}
     >
       <div className="max-w-[1600px] mx-auto px-4 py-3 space-y-3">
         <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-3">
