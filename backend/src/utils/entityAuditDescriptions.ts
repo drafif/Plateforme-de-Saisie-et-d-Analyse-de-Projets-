@@ -88,6 +88,7 @@ export function materialUpdateHasChanges(
   if (validated.label !== undefined && validated.label !== existing.label) return true;
   if (validated.quantity !== undefined && validated.quantity !== existing.quantity) return true;
   if (validated.price !== undefined && !decimalEquals(existing.price, validated.price)) return true;
+  if (validated.beneficiary !== undefined && validated.beneficiary !== existing.beneficiary) return true;
   return false;
 }
 
@@ -108,6 +109,9 @@ export function describeMaterialModification(
   }
   if (validated.price !== undefined && !decimalEquals(existing.price, validated.price)) {
     changes.push(`prix (${Number(existing.price)} → ${validated.price})`);
+  }
+  if (validated.beneficiary !== undefined && validated.beneficiary !== existing.beneficiary) {
+    changes.push(`bénéficiaire (${existing.beneficiary} → ${validated.beneficiary})`);
   }
 
   const detail = changes.length > 0 ? changes.join(', ') : 'contenu modifié';

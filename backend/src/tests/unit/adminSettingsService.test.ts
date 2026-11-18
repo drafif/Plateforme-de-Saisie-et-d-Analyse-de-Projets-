@@ -7,6 +7,9 @@ const tx = {
     create: jest.fn(),
     update: jest.fn(),
   },
+  material: {
+    updateMany: jest.fn(),
+  },
 };
 
 const prismaAdminSettings = { findFirst: jest.fn() };
@@ -36,12 +39,14 @@ const validSettings = {
   contactNames: [] as string[],
   responsibleDepartments: [] as string[],
   multilateralEmails: [] as string[],
+  materialBeneficiaries: ['Autre'] as string[],
   dashboardVisibility: buildDefaultDashboardVisibility(),
 };
 
 beforeEach(() => {
   tx.adminSettings.create.mockResolvedValue({ id: 'settings-1' });
   tx.adminSettings.update.mockResolvedValue({ id: 'settings-1' });
+  tx.material.updateMany.mockResolvedValue({ count: 0 });
 });
 
 describe('AdminSettingsService.getSettings', () => {
@@ -93,6 +98,7 @@ describe('AdminSettingsService.getSettings', () => {
       'financialPartners',
       'foreignPartners',
       'implementationPartners',
+      'materialBeneficiaries',
       'multilateralEmails',
       'multilateralTargetGroups',
       'multilateralTypes',

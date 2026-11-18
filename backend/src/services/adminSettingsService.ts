@@ -22,6 +22,7 @@ const defaultSettings = {
   contactNames: [] as string[],
   responsibleDepartments: [] as string[],
   multilateralEmails: [] as string[],
+  materialBeneficiaries: ['Autre'] as string[],
   dashboardVisibility: buildDefaultDashboardVisibility(),
 };
 
@@ -89,6 +90,7 @@ export class AdminSettingsService {
       contactNames: mergeStringArray(settings.contactNames),
       responsibleDepartments: mergeStringArray(settings.responsibleDepartments),
       multilateralEmails: mergeStringArray(settings.multilateralEmails),
+      materialBeneficiaries: mergeStringArray(settings.materialBeneficiaries),
       dashboardVisibility: mergeDashboardVisibility(settings.dashboardVisibility),
     };
   }
@@ -137,6 +139,9 @@ export class AdminSettingsService {
 
       case 'multilateralEmails':
         return prisma.project.count({ where: { emailMultilateral: value } });
+
+      case 'materialBeneficiaries':
+        return prisma.material.count({ where: { beneficiary: value } });
     }
   }
 
@@ -144,6 +149,12 @@ export class AdminSettingsService {
     const validated = AdminSettingsSchema.parse(data);
 
     // Déduplication canonique sur tous les référentiels textuels
+    const dedupedMaterialBeneficiaries = deduplicateByCanonical(validated.materialBeneficiaries);
+    // Protection de "Autre" : toujours présent dans le référentiel
+    if (!dedupedMaterialBeneficiaries.some((v) => toCanonicalKey(v) === 'autre')) {
+      dedupedMaterialBeneficiaries.push('Autre');
+    }
+
     const deduped = {
       ...validated,
       bilateralTypes: deduplicateByCanonical(validated.bilateralTypes),
@@ -158,12 +169,28 @@ export class AdminSettingsService {
       contactNames: deduplicateByCanonical(validated.contactNames),
       responsibleDepartments: deduplicateByCanonical(validated.responsibleDepartments),
       multilateralEmails: [...new Set(validated.multilateralEmails.map((e) => e.toLowerCase()))],
+      materialBeneficiaries: dedupedMaterialBeneficiaries,
     };
 
     return prisma.$transaction(async (tx) => {
       const existing = await tx.adminSettings.findFirst({
         orderBy: { updatedAt: 'desc' },
       });
+
+      // Migration : matériels orphelins (bénéficiaire supprimé) → "Autre"
+      if (existing) {
+        const previousBeneficiaries = mergeStringArray(existing.materialBeneficiaries);
+        const newCanonicalSet = new Set(deduped.materialBeneficiaries.map(toCanonicalKey));
+        const removedValues = previousBeneficiaries.filter(
+          (v) => !newCanonicalSet.has(toCanonicalKey(v))
+        );
+        for (const removed of removedValues) {
+          await tx.material.updateMany({
+            where: { beneficiary: removed },
+            data: { beneficiary: 'Autre' },
+          });
+        }
+      }
 
       const settingsData = {
         bilateralTypes: toInputJson(deduped.bilateralTypes),
@@ -179,6 +206,7 @@ export class AdminSettingsService {
         contactNames: toInputJson(deduped.contactNames),
         responsibleDepartments: toInputJson(deduped.responsibleDepartments),
         multilateralEmails: toInputJson(deduped.multilateralEmails),
+        materialBeneficiaries: toInputJson(deduped.materialBeneficiaries),
         dashboardVisibility: toInputJson(deduped.dashboardVisibility),
         updatedBy: userId,
       };

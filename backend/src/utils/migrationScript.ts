@@ -504,6 +504,7 @@ export async function migrateFromLocalStorage(data: LocalStorageData) {
               label: oldMaterial.label,
               quantity: oldMaterial.quantity,
               price: oldMaterial.price,
+              beneficiary: (oldMaterial as { beneficiary?: string }).beneficiary ?? 'Autre',
             },
           });
         }

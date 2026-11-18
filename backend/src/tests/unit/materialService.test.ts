@@ -8,6 +8,10 @@ const tx = {
     update: jest.fn(),
     delete: jest.fn(),
   },
+  adminSettings: {
+    findFirst: jest.fn(),
+    update: jest.fn(),
+  },
 };
 
 const prismaProject = { findUnique: jest.fn() };
@@ -38,6 +42,7 @@ const validMaterial = {
   label: 'Ordinateurs portables',
   quantity: 10,
   price: 2500,
+  beneficiary: 'Autre',
 };
 
 function storedMaterial(overrides: Record<string, unknown> = {}) {
@@ -62,9 +67,15 @@ beforeEach(() => {
   tx.material.create.mockResolvedValue({
     id: 'mat-1',
     label: 'Ordinateurs portables',
+    beneficiary: 'Autre',
   });
   tx.material.update.mockResolvedValue({ id: 'mat-1', label: 'Modifié' });
   tx.material.delete.mockResolvedValue({ id: 'mat-1' });
+  tx.adminSettings.findFirst.mockResolvedValue({
+    id: 'settings-1',
+    materialBeneficiaries: ['Autre'],
+  });
+  tx.adminSettings.update.mockResolvedValue({ id: 'settings-1' });
 });
 
 describe('MaterialService.listByProject', () => {
@@ -101,13 +112,14 @@ describe('MaterialService.createMaterial', () => {
       label: 'Ordinateurs portables',
       quantity: 10,
       price: 2500,
+      beneficiary: 'Autre',
     });
     expect(logAction).toHaveBeenCalledWith(
       USER_ID,
       'creation',
       PROJECT_ID,
       'Projet A',
-      'Matériel créé: Ordinateurs portables',
+      'Matériel créé: Ordinateurs portables (bénéficiaire: Autre)',
       tx
     );
   });

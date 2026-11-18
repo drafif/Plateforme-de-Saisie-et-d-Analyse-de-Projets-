@@ -122,19 +122,21 @@ enum ActivityStatus {
 }
 
 model Material {
-  id        String   @id @default(uuid())
-  projectId String   @map("project_id")
-  reference String   @db.VarChar(100)
-  label     String   @db.VarChar(500)
-  quantity  Int
-  price     Decimal  @db.Decimal(15, 2)
-  createdAt DateTime @default(now()) @map("created_at")
-  updatedAt DateTime @updatedAt @map("updated_at")
+  id          String   @id @default(uuid())
+  projectId   String   @map("project_id")
+  reference   String   @db.VarChar(100)
+  label       String   @db.VarChar(500)
+  quantity    Int
+  price       Decimal  @db.Decimal(15, 2)
+  beneficiary String   @db.VarChar(255)
+  createdAt   DateTime @default(now()) @map("created_at")
+  updatedAt   DateTime @updatedAt @map("updated_at")
 
   project Project @relation(fields: [projectId], references: [id], onDelete: Cascade)
 
   @@map("materials")
   @@index([projectId], map: "idx_materials_project")
+  @@index([beneficiary], map: "idx_materials_beneficiary")
 }
 
 model AdminSettings {
@@ -152,6 +154,7 @@ model AdminSettings {
   contactNames             Json?    @map("contact_names")
   responsibleDepartments   Json?    @map("responsible_departments")
   multilateralEmails       Json?    @map("multilateral_emails")
+  materialBeneficiaries    Json?    @map("material_beneficiaries")
   dashboardVisibility      Json?    @map("dashboard_visibility")
   updatedAt                DateTime @updatedAt @map("updated_at")
   updatedBy                String   @map("updated_by")

@@ -57,6 +57,7 @@ export const REFERENTIAL_FIELDS = [
   'contactNames',
   'responsibleDepartments',
   'multilateralEmails',
+  'materialBeneficiaries',
 ] as const;
 
 export type ReferentialField = (typeof REFERENTIAL_FIELDS)[number];
@@ -83,6 +84,7 @@ export const AdminSettingsSchema = z
     contactNames: z.array(z.string().min(1)).default([]),
     responsibleDepartments: z.array(z.string().min(1)).default([]),
     multilateralEmails: emailArray,
+    materialBeneficiaries: z.array(z.string().min(1)).default([]),
     dashboardVisibility: DashboardVisibilitySchema,
   });
 

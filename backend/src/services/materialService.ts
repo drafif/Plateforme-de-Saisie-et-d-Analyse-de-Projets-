@@ -1,3 +1,4 @@
+import { Prisma } from '@prisma/client';
 import { prisma } from '../config/database';
 import {
   CreateMaterialSchema,
@@ -12,6 +13,44 @@ import { AuditService } from './auditService';
 import { assertCanModifyProject } from './projectAccess';
 
 const auditService = new AuditService();
+
+function toCanonicalKey(s: string): string {
+  return s
+    .trim()
+    .replace(/\s+/g, ' ')
+    .toLowerCase()
+    .normalize('NFD')
+    .replace(/[̀-ͯ]/g, '');
+}
+
+function toTitleCase(s: string): string {
+  return s
+    .trim()
+    .replace(/\s+/g, ' ')
+    .replace(/\w\S*/g, (w) => w.charAt(0).toUpperCase() + w.slice(1).toLowerCase());
+}
+
+async function ensureBeneficiaryInReferential(
+  tx: Prisma.TransactionClient,
+  beneficiary: string
+): Promise<void> {
+  const settings = await tx.adminSettings.findFirst({ orderBy: { updatedAt: 'desc' } });
+  if (!settings) return;
+
+  const current: string[] = Array.isArray(settings.materialBeneficiaries)
+    ? (settings.materialBeneficiaries as string[])
+    : [];
+
+  const canonicalNew = toCanonicalKey(beneficiary);
+  const alreadyExists = current.some((v) => toCanonicalKey(v) === canonicalNew);
+  if (alreadyExists) return;
+
+  const updated = [...current, beneficiary];
+  await tx.adminSettings.update({
+    where: { id: settings.id },
+    data: { materialBeneficiaries: updated as unknown as Prisma.InputJsonValue },
+  });
+}
 
 export class MaterialService {
   async listByProject(projectId: string, userId: string, isAdmin: boolean) {
@@ -38,6 +77,10 @@ export class MaterialService {
       assertCanModifyProject(project, userId, isAdmin);
 
       const validated = CreateMaterialSchema.parse(data);
+      const beneficiary = toTitleCase(validated.beneficiary);
+
+      await ensureBeneficiaryInReferential(tx, beneficiary);
+
       const material = await tx.material.create({
         data: {
           projectId,
@@ -45,6 +88,7 @@ export class MaterialService {
           label: validated.label,
           quantity: validated.quantity,
           price: validated.price,
+          beneficiary,
         },
       });
 
@@ -53,7 +97,7 @@ export class MaterialService {
         'creation',
         projectId,
         project.name,
-        `Matériel créé: ${material.label}`,
+        `Matériel créé: ${material.label} (bénéficiaire: ${material.beneficiary})`,
         tx
       );
 
@@ -80,22 +124,32 @@ export class MaterialService {
       }
 
       const validated = UpdateMaterialSchema.parse(data);
+      const normalizedBeneficiary =
+        validated.beneficiary !== undefined ? toTitleCase(validated.beneficiary) : undefined;
+      const patchedValidated = normalizedBeneficiary !== undefined
+        ? { ...validated, beneficiary: normalizedBeneficiary }
+        : validated;
 
-      if (!materialUpdateHasChanges(existing, validated)) {
+      if (!materialUpdateHasChanges(existing, patchedValidated)) {
         return existing;
+      }
+
+      if (normalizedBeneficiary !== undefined) {
+        await ensureBeneficiaryInReferential(tx, normalizedBeneficiary);
       }
 
       const material = await tx.material.update({
         where: { id: materialId },
         data: {
-          ...(validated.reference !== undefined
-            ? { reference: validated.reference }
+          ...(patchedValidated.reference !== undefined
+            ? { reference: patchedValidated.reference }
             : {}),
-          ...(validated.label !== undefined ? { label: validated.label } : {}),
-          ...(validated.quantity !== undefined
-            ? { quantity: validated.quantity }
+          ...(patchedValidated.label !== undefined ? { label: patchedValidated.label } : {}),
+          ...(patchedValidated.quantity !== undefined
+            ? { quantity: patchedValidated.quantity }
             : {}),
-          ...(validated.price !== undefined ? { price: validated.price } : {}),
+          ...(patchedValidated.price !== undefined ? { price: patchedValidated.price } : {}),
+          ...(normalizedBeneficiary !== undefined ? { beneficiary: normalizedBeneficiary } : {}),
         },
       });
 
@@ -104,7 +158,7 @@ export class MaterialService {
         'modification',
         projectId,
         getProjectLabel(project),
-        describeMaterialModification(existing, validated),
+        describeMaterialModification(existing, patchedValidated),
         tx
       );
 

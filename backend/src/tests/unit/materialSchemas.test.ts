@@ -8,6 +8,7 @@ const validMaterial = {
   label: 'Ordinateurs portables',
   quantity: 10,
   price: 2500,
+  beneficiary: 'Direction des systèmes',
 };
 
 describe('CreateMaterialSchema', () => {
@@ -100,8 +101,8 @@ describe('CreateMaterialSchema', () => {
     ).toBe(false);
   });
 
-  test.each(['reference', 'label', 'quantity', 'price'])(
-    'rejette l’absence du champ obligatoire %s',
+  test.each(["reference", "label", "quantity", "price", "beneficiary"])(
+    "rejette l’absence du champ obligatoire %s",
     (field) => {
       const input: Record<string, unknown> = { ...validMaterial };
       delete input[field];
@@ -109,6 +110,20 @@ describe('CreateMaterialSchema', () => {
       expect(CreateMaterialSchema.safeParse(input).success).toBe(false);
     }
   );
+
+  test("rejette un beneficiaire vide", () => {
+    const result = CreateMaterialSchema.safeParse({ ...validMaterial, beneficiary: "" });
+    expect(result.success).toBe(false);
+    if (!result.success) {
+      expect(result.error.issues[0]?.message).toContain("obligatoire");
+    }
+  });
+
+  test("accepte un beneficiaire valide", () => {
+    expect(
+      CreateMaterialSchema.safeParse({ ...validMaterial, beneficiary: "Equipe RH" }).success
+    ).toBe(true);
+  });
 });
 
 describe('UpdateMaterialSchema', () => {
