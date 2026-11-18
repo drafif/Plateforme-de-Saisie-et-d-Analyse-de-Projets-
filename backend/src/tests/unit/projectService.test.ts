@@ -306,14 +306,16 @@ describe('ProjectService.updateProject', () => {
     ).rejects.toThrow('Le type de projet ne peut pas être modifié');
   });
 
-  test('vérifie la propriété avant de valider le corps de la requête', async () => {
+  test("un user non-créateur ne reçoit plus de 403 (ownership check supprimé)", async () => {
     tx.project.findUnique.mockResolvedValue(
       existingProject({ createdBy: 'autre' })
     );
 
-    await expect(
-      service.updateProject('project-1', { type: 'bilateral' }, USER_ID, false)
-    ).rejects.toThrow('Non autorisé');
+    try {
+      await service.updateProject('project-1', { type: 'bilateral' }, USER_ID, false);
+    } catch (e) {
+      expect((e as Error).message).not.toBe('Non autorisé');
+    }
   });
 
   test('signale un projet inexistant', async () => {

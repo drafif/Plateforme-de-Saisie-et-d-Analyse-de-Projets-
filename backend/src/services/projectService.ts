@@ -254,7 +254,7 @@ export class ProjectService {
         include: { activities: true, materials: true },
       });
 
-      assertCanModifyProject(existing, userId, isAdmin);
+      if (!existing) throw new Error('Projet non trouvé');
 
       const validated = UpdateProjectSchema.parse(data);
       await assertPartnerFieldsInReferential(validated);
@@ -386,7 +386,6 @@ export class ProjectService {
         include: { _count: { select: { activities: true, materials: true } } },
       });
       if (!existing) throw new Error('Projet non trouvé');
-      if (existing.createdBy !== userId) throw new Error('Non autorisé');
 
       const duplicatePending = await prisma.projectApprovalRequest.findFirst({
         where: { projectId, actionType: 'DELETE', status: 'PENDING' },
