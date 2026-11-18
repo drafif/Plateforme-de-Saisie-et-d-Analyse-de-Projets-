@@ -253,6 +253,9 @@ export default function AdminConfig({
   // Modal de gestion pour les 8 nouveaux référentiels partenaires
   const [partnerModalKey, setPartnerModalKey] = useState<ReferentialKey | null>(null);
 
+  // Modal pour le référentiel bénéficiaires de matériel
+  const [materialBeneficiariesModalOpen, setMaterialBeneficiariesModalOpen] = useState(false);
+
   // Generic helpers to modify arrays in Settings
   const addValue = (key: ReferentialKey, value: string, resetFn: () => void) => {
     const result = addReferentialValue(settings, key, value);
@@ -1051,6 +1054,57 @@ export default function AdminConfig({
           settings={settings}
           onUpdateSettings={onUpdateSettings}
           inputIdPrefix={`admin-partner-${partnerModalKey}`}
+        />
+      )}
+
+      {/* Section bénéficiaires de matériel */}
+      <div className="bg-white rounded-xl p-5 border border-slate-200 shadow-xs space-y-5" id="admin-sec-material-beneficiaries">
+        <div className="flex items-center justify-between border-b border-slate-100 pb-3">
+          <div className="space-y-0.5">
+            <h3 className="text-lg font-bold font-display text-slate-900 flex items-center gap-2">
+              <Handshake className="h-5 w-5 text-emerald-600" />
+              <span>Bénéficiaires de Matériel</span>
+            </h3>
+            <p className="text-xs text-slate-500">
+              Liste contrôlée des bénéficiaires de matériel (champ obligatoire par ligne dans les formulaires). La valeur "Autre" est protégée.
+            </p>
+          </div>
+          <span className="text-xs font-semibold px-2.5 py-1 bg-emerald-50 text-emerald-800 rounded-md">Matériels</span>
+        </div>
+        <div className="flex items-center justify-between">
+          <div className="text-xs text-slate-600">
+            {settings.materialBeneficiaries.length === 0 ? (
+              <span className="text-slate-400 italic">Aucune entrée.</span>
+            ) : (
+              <span>
+                {settings.materialBeneficiaries.length} entrée{settings.materialBeneficiaries.length > 1 ? 's' : ''} :{' '}
+                {settings.materialBeneficiaries.slice(0, 4).join(', ')}
+                {settings.materialBeneficiaries.length > 4 ? `, +${settings.materialBeneficiaries.length - 4}` : ''}
+              </span>
+            )}
+          </div>
+          <button
+            type="button"
+            onClick={() => setMaterialBeneficiariesModalOpen(true)}
+            className="flex items-center gap-1.5 text-xs font-semibold text-emerald-700 bg-emerald-50 hover:bg-emerald-100 border border-emerald-200 rounded-lg px-3 py-1.5 transition-colors cursor-pointer"
+          >
+            <Plus className="h-3.5 w-3.5" />
+            Gérer
+          </button>
+        </div>
+      </div>
+
+      {materialBeneficiariesModalOpen && (
+        <ManageReferentialModal
+          isOpen={true}
+          onClose={() => setMaterialBeneficiariesModalOpen(false)}
+          title="Bénéficiaires de Matériel"
+          settingsKey="materialBeneficiaries"
+          settings={settings}
+          onUpdateSettings={onUpdateSettings}
+          inputIdPrefix="admin-mat-beneficiaries"
+          protectedValues={['Autre']}
+          migrateOnDelete={true}
         />
       )}
 

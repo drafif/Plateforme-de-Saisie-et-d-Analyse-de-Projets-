@@ -217,7 +217,8 @@ export default function Dashboard({
       'Localisation / Continent', 'Détails Géo / Pays', 'Partenaire (ligne 1)',
       'Partenaire (ligne 2)', 'Budget TND', 'Budget Devise', 'Devise Symbol',
       'Chef Projet / Responsable', 'E-mail', 'Taux de réalisation (%)',
-      'Nb Activités', 'Durée Calculée', 'Date Début', 'Date Fin'
+      'Nb Activités', 'Durée Calculée', 'Date Début', 'Date Fin',
+      'Bénéficiaires du matériel'
     ];
 
     const rows = filteredProjects.map((p) => {
@@ -243,7 +244,8 @@ export default function Dashboard({
         p.activities.length,
         p.durationString,
         p.startDate,
-        p.endDate
+        p.endDate,
+        [...new Set((p.materials || []).map(m => m.beneficiary || 'Autre').filter(Boolean))].join(', ')
       ];
     });
 
@@ -398,6 +400,7 @@ export default function Dashboard({
                 <th style="text-align: center;">Quantité</th>
                 <th style="text-align: right;">Prix unitaire (TND)</th>
                 <th style="text-align: right;">Valeur totale (TND)</th>
+                <th>Bénéficiaire</th>
               </tr>
             </thead>
             <tbody>
@@ -411,11 +414,12 @@ export default function Dashboard({
                     <td style="text-align: center;">${m.quantity || 0}</td>
                     <td style="text-align: right;">${(m.price || 0).toLocaleString('fr-TN')} TND</td>
                     <td style="text-align: right;"><strong>${total.toLocaleString('fr-TN')} TND</strong></td>
+                    <td>${m.beneficiary || 'Autre'}</td>
                   </tr>
                 `;
               }).join('')}
               <tr class="total-row">
-                <td colspan="4" style="text-align: right;"><strong>Valeur Totale Estimée des Matériels :</strong></td>
+                <td colspan="5" style="text-align: right;"><strong>Valeur Totale Estimée des Matériels :</strong></td>
                 <td style="text-align: right; color: #4f46e5; font-size: 13px;"><strong>${materialsTotalValue.toLocaleString('fr-TN')} TND</strong></td>
               </tr>
             </tbody>
@@ -926,6 +930,7 @@ export default function Dashboard({
           <td style="text-align: right;"><strong>${m.totalValue.toLocaleString('fr-TN')} TND</strong></td>
           <td>${m.projectName}</td>
           <td>${m.donor}</td>
+          <td>${m.beneficiary || 'Autre'}</td>
         </tr>
       `;
     }).join('');
@@ -1145,10 +1150,11 @@ export default function Dashboard({
                 <th style="text-align: right;">Valeur Totale</th>
                 <th>Projet Source</th>
                 <th>Bailleur</th>
+                <th>Bénéficiaire</th>
               </tr>
             </thead>
             <tbody>
-              ${detailedRows || '<tr><td colspan="7" class="no-data" style="text-align: center;">Aucun équipement enregistré</td></tr>'}
+              ${detailedRows || '<tr><td colspan="8" class="no-data" style="text-align: center;">Aucun équipement enregistré</td></tr>'}
             </tbody>
           </table>
         </div>

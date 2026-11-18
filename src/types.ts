@@ -133,6 +133,7 @@ export type DashboardKpiId =
   | 'common.materials.projetsDotes'
   | 'common.materials.chartParProjet'
   | 'common.materials.chartParBailleur'
+  | 'common.materials.chartParBeneficiaire'
   | 'common.beneficiaries.totalBeneficiaires'
   | 'common.beneficiaries.typesDistincts'
   | 'common.beneficiaries.projetsConcernes'
@@ -150,6 +151,7 @@ export type DashboardKpiId =
   | 'bilateral.materials.projetsDotes'
   | 'bilateral.materials.chartParProjet'
   | 'bilateral.materials.chartParBailleur'
+  | 'bilateral.materials.chartParBeneficiaire'
   | 'bilateral.beneficiaries.totalBeneficiaires'
   | 'bilateral.beneficiaries.typesDistincts'
   | 'bilateral.beneficiaries.projetsConcernes'
@@ -168,6 +170,7 @@ export type DashboardKpiId =
   | 'multilateral.materials.projetsDotes'
   | 'multilateral.materials.chartParProjet'
   | 'multilateral.materials.chartParBailleur'
+  | 'multilateral.materials.chartParBeneficiaire'
   | 'multilateral.beneficiaries.totalBeneficiaires'
   | 'multilateral.beneficiaries.typesDistincts'
   | 'multilateral.beneficiaries.projetsConcernes'
@@ -198,6 +201,7 @@ export interface AdminSettings {
   responsibleDepartments: string[];
   /** Emails multilatéraux (normalisés en minuscules) */
   multilateralEmails: string[];
+  materialBeneficiaries: string[];
   dashboardVisibility: DashboardVisibility;
 }
 
@@ -218,6 +222,7 @@ export interface Material {
   label: string;
   quantity: number;
   price: number; // Prix unitaire
+  beneficiary: string;
 }
 
 export type AuditActionType = 'creation' | 'modification' | 'suppression' | 'exportation';

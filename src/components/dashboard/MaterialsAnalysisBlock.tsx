@@ -54,6 +54,7 @@ export default function MaterialsAnalysisBlock({
 
   const projectChartData = compact ? stats.projectData.slice(0, 10) : stats.projectData;
   const donorChartData = compact ? stats.donorData.slice(0, 10) : stats.donorData;
+  const beneficiaryChartData = compact ? (stats.beneficiaryData ?? []).slice(0, 10) : (stats.beneficiaryData ?? []);
   const projectYAxisWidth = useMemo(
     () => yAxisWidthForCategoryLabels(projectChartData.map((d) => d.name)),
     [projectChartData]
@@ -61,6 +62,10 @@ export default function MaterialsAnalysisBlock({
   const donorYAxisWidth = useMemo(
     () => yAxisWidthForCategoryLabels(donorChartData.map((d) => d.name)),
     [donorChartData]
+  );
+  const beneficiaryYAxisWidth = useMemo(
+    () => yAxisWidthForCategoryLabels(beneficiaryChartData.map((d) => d.name)),
+    [beneficiaryChartData]
   );
   const projectsWithMaterial = stats.projectData.length;
   const totalProjectsHint =
@@ -213,6 +218,54 @@ export default function MaterialsAnalysisBlock({
           </div>
         </div>
         )}
+      </div>
+      )}
+
+      {showKpi('chartParBeneficiaire') && beneficiaryChartData.length > 0 && (
+      <div className="bg-slate-50/50 p-4 rounded-xl border border-slate-100 space-y-3">
+        <h4 className="text-xs font-bold text-slate-700 uppercase tracking-wider">
+          Répartition par Bénéficiaire de Matériel
+        </h4>
+        <div className={compact ? 'h-52' : 'h-64'}>
+          <ResponsiveContainer width="100%" height="100%">
+            <BarChart
+              data={beneficiaryChartData}
+              layout="vertical"
+              margin={{ left: 4, right: 30, top: 10, bottom: 10 }}
+            >
+              <CartesianGrid strokeDasharray="3 3" stroke="#f1f5f9" />
+              <XAxis
+                type="number"
+                stroke="#94a3b8"
+                fontSize={10}
+                tickFormatter={formatMaterialsValueAxisTick}
+              />
+              <YAxis
+                type="category"
+                dataKey="name"
+                stroke="#94a3b8"
+                fontSize={10}
+                width={beneficiaryYAxisWidth}
+                tick={{ fill: '#64748b' }}
+              />
+              <Tooltip
+                formatter={(value: number, name: string) => [
+                  name === 'value' ? formatCurrencyTND(Number(value)) : value,
+                  name === 'value' ? 'Valeur (TND)' : 'Quantité'
+                ]}
+                labelFormatter={(label) => String(label)}
+              />
+              <Bar dataKey="value" fill="#10b981" radius={[0, 4, 4, 0]}>
+                {beneficiaryChartData.map((_, index) => (
+                  <Cell
+                    key={`mat-benef-${index}`}
+                    fill={COLORS_PALETTE[(index + 5) % COLORS_PALETTE.length]}
+                  />
+                ))}
+              </Bar>
+            </BarChart>
+          </ResponsiveContainer>
+        </div>
       </div>
       )}
     </div>

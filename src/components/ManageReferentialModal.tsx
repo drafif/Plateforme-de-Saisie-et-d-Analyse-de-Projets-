@@ -6,7 +6,7 @@
 import React, { useEffect, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { motion, AnimatePresence } from 'motion/react';
-import { Plus, Edit2, Trash2, Check, X } from 'lucide-react';
+import { Plus, Edit2, Trash2, Check, X, Lock } from 'lucide-react';
 import { AdminSettings } from '../types';
 import { addReferentialValue, toCanonicalKey, type ReferentialKey } from '../referentialUtils';
 import { isValidCurrencyCode, normalizeCurrencyCode } from '../utils/currencyLabels';
@@ -23,6 +23,10 @@ export interface ManageReferentialModalProps {
   onValueRenamed?: (oldValue: string, newValue: string) => void;
   onValueDeleted?: (value: string) => void;
   inputIdPrefix?: string;
+  /** Valeurs non supprimables ni renommables (ex. 'Autre') */
+  protectedValues?: string[];
+  /** Si vrai, affiche un avertissement de migration au lieu de bloquer quand count > 0 */
+  migrateOnDelete?: boolean;
 }
 
 export default function ManageReferentialModal({
@@ -36,6 +40,8 @@ export default function ManageReferentialModal({
   onValueRenamed,
   onValueDeleted,
   inputIdPrefix = 'referential-manage',
+  protectedValues = [],
+  migrateOnDelete = false,
 }: ManageReferentialModalProps) {
   const [newValue, setNewValue] = useState('');
   const [addError, setAddError] = useState<string | null>(null);
@@ -117,6 +123,11 @@ export default function ManageReferentialModal({
   };
 
   const deleteValue = async (index: number, value: string) => {
+    if (protectedValues.includes(value)) {
+      alert(`"${value}" est une valeur protégée et ne peut pas être supprimée.`);
+      return;
+    }
+
     if (settingsKey === 'budgetCurrencies' && settings.budgetCurrencies.length <= 1) {
       alert('Au moins une devise doit rester disponible.');
       return;
@@ -131,18 +142,18 @@ export default function ManageReferentialModal({
       return;
     }
 
-    if (usageCount > 0) {
+    if (usageCount > 0 && !migrateOnDelete) {
       alert(
         `Impossible de supprimer "${value}" : cette valeur est utilisée par ${usageCount} projet${usageCount > 1 ? 's' : ''}.\nMettez d'abord ces projets à jour.`
       );
       return;
     }
 
-    if (
-      !confirm(
-        `Êtes-vous sûr de vouloir supprimer "${value}" ?\nCette valeur ne sera plus disponible dans les nouveaux formulaires.`
-      )
-    ) {
+    const confirmMsg = usageCount > 0 && migrateOnDelete
+      ? `${usageCount} matériel${usageCount > 1 ? 's' : ''} sera${usageCount > 1 ? 'ont' : ''} migré${usageCount > 1 ? 's' : ''} vers "Autre".\nConfirmer la suppression de "${value}" ?`
+      : `Êtes-vous sûr de vouloir supprimer "${value}" ?\nCette valeur ne sera plus disponible dans les nouveaux formulaires.`;
+
+    if (!confirm(confirmMsg)) {
       return;
     }
 
@@ -280,21 +291,33 @@ export default function ManageReferentialModal({
                       </div>
                     ) : (
                       <>
-                        <span className="font-normal truncate">{item}</span>
+                        <span className="font-normal truncate flex items-center gap-1.5">
+                          {item}
+                          {protectedValues.includes(item) && (
+                            <Lock className="h-3 w-3 text-slate-400 shrink-0" title="Valeur protégée" />
+                          )}
+                        </span>
                         <div className="flex items-center gap-1 shrink-0">
-                          <button
-                            type="button"
-                            onClick={() => startEdit(idx, item)}
-                            className="text-slate-400 hover:text-slate-600 hover:bg-slate-50 p-1 rounded cursor-pointer transition-colors"
-                            title="Modifier"
-                          >
-                            <Edit2 className="h-3.5 w-3.5" />
-                          </button>
+                          {!protectedValues.includes(item) && (
+                            <button
+                              type="button"
+                              onClick={() => startEdit(idx, item)}
+                              className="text-slate-400 hover:text-slate-600 hover:bg-slate-50 p-1 rounded cursor-pointer transition-colors"
+                              title="Modifier"
+                            >
+                              <Edit2 className="h-3.5 w-3.5" />
+                            </button>
+                          )}
                           <button
                             type="button"
                             onClick={() => deleteValue(idx, item)}
-                            className="text-slate-400 hover:text-red-600 hover:bg-red-50 p-1 rounded cursor-pointer transition-colors"
-                            title="Supprimer"
+                            disabled={protectedValues.includes(item)}
+                            className={
+                              protectedValues.includes(item)
+                                ? 'text-slate-200 p-1 rounded cursor-not-allowed'
+                                : 'text-slate-400 hover:text-red-600 hover:bg-red-50 p-1 rounded cursor-pointer transition-colors'
+                            }
+                            title={protectedValues.includes(item) ? 'Valeur protégée — non supprimable' : 'Supprimer'}
                           >
                             <Trash2 className="h-3.5 w-3.5" />
                           </button>

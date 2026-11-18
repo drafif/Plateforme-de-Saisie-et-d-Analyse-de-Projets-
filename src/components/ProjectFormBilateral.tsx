@@ -133,7 +133,8 @@ export default function ProjectFormBilateral({
           reference: m.reference,
           label: m.label,
           quantity: m.quantity,
-          price: m.price
+          price: m.price,
+          beneficiary: m.beneficiary || 'Autre'
         })));
       } else {
         setMaterials([]);
@@ -223,7 +224,7 @@ export default function ProjectFormBilateral({
   const handleAddMaterial = () => {
     setMaterials([
       ...materials,
-      { reference: '', label: '', quantity: 1, price: 0 }
+      { reference: '', label: '', quantity: 1, price: 0, beneficiary: 'Autre' }
     ]);
     clearError('materials');
   };
@@ -301,9 +302,9 @@ export default function ProjectFormBilateral({
     }
 
     // Validate materials
-    const invalidMaterial = materials.some(mat => !mat.reference.trim() || !mat.label.trim() || mat.quantity <= 0 || mat.price < 0);
+    const invalidMaterial = materials.some(mat => !mat.reference.trim() || !mat.label.trim() || mat.quantity <= 0 || mat.price < 0 || !mat.beneficiary?.trim());
     if (invalidMaterial) {
-      newErrors.materials = "Toutes les lignes de matériel ajoutées doivent être complètement renseignées (avec des quantités positives et des prix positifs ou nuls).";
+      newErrors.materials = "Toutes les lignes de matériel ajoutées doivent être complètement renseignées (référence, libellé, quantité positive, prix et bénéficiaire obligatoires).";
     }
 
     if (Object.keys(newErrors).length > 0) {
@@ -926,6 +927,7 @@ export default function ProjectFormBilateral({
                     <th className="py-2.5 px-3">Libellé</th>
                     <th className="py-2.5 px-3 w-24">Quantité</th>
                     <th className="py-2.5 px-3 w-36">Prix Unit. (TND)</th>
+                    <th className="py-2.5 px-3 w-44">Bénéficiaire <span className="text-red-500">*</span></th>
                     <th className="py-2.5 px-3 w-36">Total (TND)</th>
                     <th className="py-2.5 px-3 text-center w-12"></th>
                   </tr>
@@ -977,6 +979,20 @@ export default function ProjectFormBilateral({
                             className="w-full text-xs bg-slate-50 border border-slate-200 rounded-md p-1.5 focus:outline-none focus:border-indigo-400"
                           />
                         </td>
+                        <td className="p-2">
+                          <SelectableEntityWithQuickCreate
+                            id={`mat-beneficiary-${idx}`}
+                            label=""
+                            options={settings.materialBeneficiaries}
+                            value={material.beneficiary || 'Autre'}
+                            onChange={(value) => handleUpdateMaterial(idx, 'beneficiary', value)}
+                            settingsKey="materialBeneficiaries"
+                            settings={settings}
+                            onUpdateSettings={onUpdateSettings}
+                            canManage={canManageReferentials}
+                            selectClassName="w-full text-xs bg-slate-50 border border-slate-200 rounded-md p-1.5 focus:outline-none focus:border-indigo-400"
+                          />
+                        </td>
                         <td className="p-2 font-mono font-bold text-slate-900">
                           {lineTotal.toLocaleString('fr-TN')} DT
                         </td>
@@ -996,7 +1012,7 @@ export default function ProjectFormBilateral({
                   })}
                   {/* Totals Summary Row */}
                   <tr className="bg-indigo-50/50 font-bold border-t border-slate-350">
-                    <td colSpan={4} className="py-3 px-3 text-right text-indigo-950 text-xs uppercase tracking-wide">
+                    <td colSpan={5} className="py-3 px-3 text-right text-indigo-950 text-xs uppercase tracking-wide">
                       Valeur totale estimée du matériel :
                     </td>
                     <td colSpan={2} className="py-3 px-3 text-left font-extrabold font-mono text-indigo-700 text-sm">

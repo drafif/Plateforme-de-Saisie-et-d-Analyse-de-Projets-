@@ -11,6 +11,7 @@ export interface MaterialsStats {
   totalQuantity: number;
   projectData: Array<{ name: string; value: number }>;
   donorData: Array<{ name: string; value: number }>;
+  beneficiaryData: Array<{ name: string; qty: number; value: number }>;
   allMaterialsDetailed: Array<{
     id: string;
     reference: string;
@@ -20,6 +21,7 @@ export interface MaterialsStats {
     totalValue: number;
     projectName: string;
     donor: string;
+    beneficiary: string;
   }>;
 }
 
@@ -28,6 +30,7 @@ export function computeMaterialsStats(projects: Project[]): MaterialsStats {
   let totalQuantity = 0;
   const valueByProject: Record<string, { name: string; value: number }> = {};
   const valueByDonor: Record<string, { name: string; value: number }> = {};
+  const statsByBeneficiary: Record<string, { name: string; qty: number; value: number }> = {};
   const allMaterialsDetailed: MaterialsStats['allMaterialsDetailed'] = [];
 
   projects.forEach((p) => {
@@ -52,6 +55,13 @@ export function computeMaterialsStats(projects: Project[]): MaterialsStats {
       }
       valueByDonor[donorKey].value += val;
 
+      const benefKey = m.beneficiary?.trim() || 'Autre';
+      if (!statsByBeneficiary[benefKey]) {
+        statsByBeneficiary[benefKey] = { name: benefKey, qty: 0, value: 0 };
+      }
+      statsByBeneficiary[benefKey].qty += m.quantity || 0;
+      statsByBeneficiary[benefKey].value += val;
+
       allMaterialsDetailed.push({
         id: m.id,
         reference: m.reference,
@@ -60,7 +70,8 @@ export function computeMaterialsStats(projects: Project[]): MaterialsStats {
         price: m.price,
         totalValue: val,
         projectName: projName,
-        donor: donorKey
+        donor: donorKey,
+        beneficiary: benefKey
       });
     });
   });
@@ -73,6 +84,9 @@ export function computeMaterialsStats(projects: Project[]): MaterialsStats {
       .sort((a, b) => b.value - a.value),
     donorData: Object.values(valueByDonor)
       .filter((v) => v.value > 0)
+      .sort((a, b) => b.value - a.value),
+    beneficiaryData: Object.values(statsByBeneficiary)
+      .filter((v) => v.qty > 0)
       .sort((a, b) => b.value - a.value),
     allMaterialsDetailed
   };

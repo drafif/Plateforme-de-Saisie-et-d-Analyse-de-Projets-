@@ -35,6 +35,7 @@ export interface ApiMaterial {
   label: string;
   quantity: number;
   price: string | number;
+  beneficiary?: string;
 }
 
 export interface ApiProject {
@@ -143,6 +144,7 @@ function mapMaterial(mat: ApiMaterial): Material {
     label: mat.label,
     quantity: mat.quantity,
     price,
+    beneficiary: mat.beneficiary ?? 'Autre',
   };
 }
 
@@ -265,6 +267,10 @@ export function mapAdminSettings(raw: AdminSettings): AdminSettings {
     contactNames: mergeStringArray(raw.contactNames),
     responsibleDepartments: mergeStringArray(raw.responsibleDepartments),
     multilateralEmails: mergeStringArray(raw.multilateralEmails),
+    materialBeneficiaries: (() => {
+      const arr = mergeStringArray(raw.materialBeneficiaries);
+      return arr.length > 0 ? arr : ['Autre'];
+    })(),
     dashboardVisibility: mergeDashboardVisibility(raw.dashboardVisibility),
   };
 }
@@ -357,6 +363,7 @@ export function materialToApiPayload(material: Material): Record<string, unknown
     label: material.label,
     quantity: material.quantity,
     price,
+    beneficiary: material.beneficiary || 'Autre',
   };
 }
 
@@ -370,7 +377,8 @@ export function materialMatchesApiPayload(
     server.reference === payload.reference &&
     server.label === payload.label &&
     server.quantity === payload.quantity &&
-    Math.abs(serverPrice - payloadPrice) < 0.000_001
+    Math.abs(serverPrice - payloadPrice) < 0.000_001 &&
+    (server.beneficiary ?? 'Autre') === (payload.beneficiary as string || 'Autre')
   );
 }
 

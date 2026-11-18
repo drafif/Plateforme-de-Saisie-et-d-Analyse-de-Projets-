@@ -354,6 +354,7 @@ export const DEFAULT_ADMIN_SETTINGS: AdminSettings = {
   contactNames: [],
   responsibleDepartments: [],
   multilateralEmails: [],
+  materialBeneficiaries: ['Autre'],
   dashboardVisibility: DEFAULT_DASHBOARD_VISIBILITY
 };
 
@@ -407,12 +408,12 @@ export const INITIAL_PROJECT_DATA: Project[] = [
       { id: 'act-b3', index: 3, label: 'Équipement laboratoires d\'analyse des sols', status: 'planifiée', beneficiaries: [{ label: 'cadre de ministère', count: 5 }], result: '3 laboratoires régionaux équipés pour l\'analyse des sols', startDate: '2026-01-01', endDate: '2026-06-30' }
     ],
     materials: [
-      { id: 'mat-1', reference: 'MAT-001', label: 'Station Météo Connectée', quantity: 10, price: 2500 },
-      { id: 'mat-2', reference: 'MAT-002', label: 'Sonde Humidité Sol', quantity: 50, price: 450 },
-      { id: 'mat-9', reference: 'MAT-009', label: 'Drone Cartographie Agricole', quantity: 4, price: 8200 },
-      { id: 'mat-10', reference: 'MAT-010', label: 'Capteur NDVI Multispectral', quantity: 20, price: 1200 },
-      { id: 'mat-11', reference: 'MAT-011', label: 'Tablette Terrain Étanche IP68', quantity: 25, price: 980 },
-      { id: 'mat-12', reference: 'MAT-012', label: 'Système Irrigation Pilotée LoRa', quantity: 8, price: 5600 }
+      { id: 'mat-1', reference: 'MAT-001', label: 'Station Météo Connectée', quantity: 10, price: 2500, beneficiary: 'Autre' },
+      { id: 'mat-2', reference: 'MAT-002', label: 'Sonde Humidité Sol', quantity: 50, price: 450, beneficiary: 'Autre' },
+      { id: 'mat-9', reference: 'MAT-009', label: 'Drone Cartographie Agricole', quantity: 4, price: 8200, beneficiary: 'Autre' },
+      { id: 'mat-10', reference: 'MAT-010', label: 'Capteur NDVI Multispectral', quantity: 20, price: 1200, beneficiary: 'Autre' },
+      { id: 'mat-11', reference: 'MAT-011', label: 'Tablette Terrain Étanche IP68', quantity: 25, price: 980, beneficiary: 'Autre' },
+      { id: 'mat-12', reference: 'MAT-012', label: 'Système Irrigation Pilotée LoRa', quantity: 8, price: 5600, beneficiary: 'Autre' }
     ],
     createdAt: '2026-01-10T12:00:00Z'
   },
@@ -440,12 +441,12 @@ export const INITIAL_PROJECT_DATA: Project[] = [
       { id: 'act-b5', index: 2, label: 'Extension système à Sousse', status: 'planifiée', beneficiaries: [{ label: 'cadre de ministère', count: 18 }, { label: 'commissaire régional', count: 6 }], result: 'Extension du système à l\'Hôpital Sahloul de Sousse', startDate: '2025-10-01', endDate: '2026-03-31' }
     ],
     materials: [
-      { id: 'mat-3', reference: 'MAT-006', label: 'Clé Sécurité Yubikey', quantity: 100, price: 180 },
-      { id: 'mat-4', reference: 'MAT-007', label: 'Console Firewall Matérielle', quantity: 2, price: 7500 },
-      { id: 'mat-13', reference: 'MAT-013', label: 'Serveur Stockage NAS Médical Chiffré', quantity: 3, price: 18500 },
-      { id: 'mat-14', reference: 'MAT-014', label: 'Switch Réseau 48 Ports PoE', quantity: 6, price: 4200 },
-      { id: 'mat-15', reference: 'MAT-015', label: 'Poste de Travail Sécurisé Hôpital', quantity: 40, price: 3100 },
-      { id: 'mat-16', reference: 'MAT-016', label: 'Imprimante Badge Patient RFID', quantity: 8, price: 2750 }
+      { id: 'mat-3', reference: 'MAT-006', label: 'Clé Sécurité Yubikey', quantity: 100, price: 180, beneficiary: 'Autre' },
+      { id: 'mat-4', reference: 'MAT-007', label: 'Console Firewall Matérielle', quantity: 2, price: 7500, beneficiary: 'Autre' },
+      { id: 'mat-13', reference: 'MAT-013', label: 'Serveur Stockage NAS Médical Chiffré', quantity: 3, price: 18500, beneficiary: 'Autre' },
+      { id: 'mat-14', reference: 'MAT-014', label: 'Switch Réseau 48 Ports PoE', quantity: 6, price: 4200, beneficiary: 'Autre' },
+      { id: 'mat-15', reference: 'MAT-015', label: 'Poste de Travail Sécurisé Hôpital', quantity: 40, price: 3100, beneficiary: 'Autre' },
+      { id: 'mat-16', reference: 'MAT-016', label: 'Imprimante Badge Patient RFID', quantity: 8, price: 2750, beneficiary: 'Autre' }
     ],
     createdAt: '2026-01-15T14:30:00Z'
   },
@@ -472,11 +473,11 @@ export const INITIAL_PROJECT_DATA: Project[] = [
       { id: 'act-b6', index: 1, label: 'Installation réservoirs eau potable', status: 'planifiée', beneficiaries: [{ label: 'commissaire régional', count: 4 }, { label: 'animateur', count: 10 }, { label: 'habitants ruraux', count: 350 }], result: '10 réservoirs d\'eau potable installés dans les zones isolées de Gabès', startDate: '2026-02-15', endDate: '2026-08-31' }
     ],
     materials: [
-      { id: 'mat-5', reference: 'MAT-008', label: 'Débitmètre Ultrasonique', quantity: 12, price: 3400 },
-      { id: 'mat-17', reference: 'MAT-017', label: 'Pompe Doseuse Chlore Automatique', quantity: 6, price: 8900 },
-      { id: 'mat-18', reference: 'MAT-018', label: 'Capteur Qualité Eau Multiparamètres', quantity: 15, price: 2100 },
-      { id: 'mat-19', reference: 'MAT-019', label: 'Vanne Motorisée DN100', quantity: 24, price: 1650 },
-      { id: 'mat-20', reference: 'MAT-020', label: 'Réservoir Polyéthylène 5000 L', quantity: 10, price: 4800 }
+      { id: 'mat-5', reference: 'MAT-008', label: 'Débitmètre Ultrasonique', quantity: 12, price: 3400, beneficiary: 'Autre' },
+      { id: 'mat-17', reference: 'MAT-017', label: 'Pompe Doseuse Chlore Automatique', quantity: 6, price: 8900, beneficiary: 'Autre' },
+      { id: 'mat-18', reference: 'MAT-018', label: 'Capteur Qualité Eau Multiparamètres', quantity: 15, price: 2100, beneficiary: 'Autre' },
+      { id: 'mat-19', reference: 'MAT-019', label: 'Vanne Motorisée DN100', quantity: 24, price: 1650, beneficiary: 'Autre' },
+      { id: 'mat-20', reference: 'MAT-020', label: 'Réservoir Polyéthylène 5000 L', quantity: 10, price: 4800, beneficiary: 'Autre' }
     ],
     createdAt: '2026-02-05T09:15:00Z'
   },
@@ -535,11 +536,11 @@ export const INITIAL_PROJECT_DATA: Project[] = [
       }
     ],
     materials: [
-      { id: 'mat-6', reference: 'MAT-003', label: "Kit Analyse Qualité d'Eau", quantity: 5, price: 8500 },
-      { id: 'mat-21', reference: 'MAT-021', label: 'Analyseur Émissions CO₂ Portable', quantity: 3, price: 11200 },
-      { id: 'mat-22', reference: 'MAT-022', label: 'Station Météo Solaire Autonome', quantity: 7, price: 3900 },
-      { id: 'mat-23', reference: 'MAT-023', label: 'Composteur Industriel Pilote 2T', quantity: 2, price: 24500 },
-      { id: 'mat-24', reference: 'MAT-024', label: 'Capteur Consommation Énergétique IoT', quantity: 30, price: 680 }
+      { id: 'mat-6', reference: 'MAT-003', label: "Kit Analyse Qualité d'Eau", quantity: 5, price: 8500, beneficiary: 'Autre' },
+      { id: 'mat-21', reference: 'MAT-021', label: 'Analyseur Émissions CO₂ Portable', quantity: 3, price: 11200, beneficiary: 'Autre' },
+      { id: 'mat-22', reference: 'MAT-022', label: 'Station Météo Solaire Autonome', quantity: 7, price: 3900, beneficiary: 'Autre' },
+      { id: 'mat-23', reference: 'MAT-023', label: 'Composteur Industriel Pilote 2T', quantity: 2, price: 24500, beneficiary: 'Autre' },
+      { id: 'mat-24', reference: 'MAT-024', label: 'Capteur Consommation Énergétique IoT', quantity: 30, price: 680, beneficiary: 'Autre' }
     ],
     completionPercentage: 40,
     createdAt: '2026-01-20T10:00:00Z'
@@ -595,12 +596,12 @@ export const INITIAL_PROJECT_DATA: Project[] = [
       }
     ],
     materials: [
-      { id: 'mat-7', reference: 'MAT-004', label: 'Serveur Calcul GPU AI', quantity: 2, price: 15000 },
-      { id: 'mat-8', reference: 'MAT-005', label: 'Ordinateur Portable i7', quantity: 30, price: 2200 },
-      { id: 'mat-25', reference: 'MAT-025', label: 'Écran 27" 4K Professionnel', quantity: 45, price: 1450 },
-      { id: 'mat-26', reference: 'MAT-026', label: 'Casque VR Formation Immersive', quantity: 20, price: 890 },
-      { id: 'mat-27', reference: 'MAT-027', label: 'Tableau Interactif 75"', quantity: 6, price: 9800 },
-      { id: 'mat-28', reference: 'MAT-028', label: 'Routeur Wi-Fi 6 Entreprise', quantity: 12, price: 1750 }
+      { id: 'mat-7', reference: 'MAT-004', label: 'Serveur Calcul GPU AI', quantity: 2, price: 15000, beneficiary: 'Autre' },
+      { id: 'mat-8', reference: 'MAT-005', label: 'Ordinateur Portable i7', quantity: 30, price: 2200, beneficiary: 'Autre' },
+      { id: 'mat-25', reference: 'MAT-025', label: 'Écran 27" 4K Professionnel', quantity: 45, price: 1450, beneficiary: 'Autre' },
+      { id: 'mat-26', reference: 'MAT-026', label: 'Casque VR Formation Immersive', quantity: 20, price: 890, beneficiary: 'Autre' },
+      { id: 'mat-27', reference: 'MAT-027', label: 'Tableau Interactif 75"', quantity: 6, price: 9800, beneficiary: 'Autre' },
+      { id: 'mat-28', reference: 'MAT-028', label: 'Routeur Wi-Fi 6 Entreprise', quantity: 12, price: 1750, beneficiary: 'Autre' }
     ],
     completionPercentage: 65,
     createdAt: '2025-08-25T11:45:00Z'
