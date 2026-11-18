@@ -72,7 +72,7 @@ function materialsKpis(blockId: MaterialsBlockId): DashboardKpiCatalogEntry[] {
     { id: `${blockId}.projetsDotes`, label: 'Projets dotés' },
     { id: `${blockId}.chartParProjet`, label: 'Graphique — valeur par projet' },
     { id: `${blockId}.chartParBailleur`, label: 'Graphique — valeur par bailleur / source' },
-    { id: `${blockId}.chartParBeneficiaire`, label: 'Graphique — répartition par bénéficiaire de matériel' }
+    { id: `${blockId}.chartParBeneficiaire`, label: 'Graphique — répartition de matériel par bénéficiaire' }
   ] as DashboardKpiCatalogEntry[];
 }
 

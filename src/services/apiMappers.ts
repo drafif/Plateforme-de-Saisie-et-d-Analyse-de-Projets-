@@ -8,9 +8,13 @@ import type {
   ActivityBilateral,
   ActivityMultilateral,
   AdminSettings,
+  ApprovalProjectRef,
+  ApprovalRequester,
+  ApprovalReviewNotes,
   AuditLogEntry,
   Material,
   Project,
+  ProjectApprovalRequest,
   ProjectBilateral,
   ProjectMultilateral,
   User,
@@ -386,4 +390,24 @@ export function isPersistedEntityId(id: string): boolean {
   return /^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(
     id
   );
+}
+
+export function mapApprovalRequest(raw: unknown): ProjectApprovalRequest {
+  const r = raw as Record<string, unknown>;
+  return {
+    id: r.id as string,
+    requestedBy: r.requestedBy as string,
+    projectId: (r.projectId as string | null) ?? null,
+    projectName: r.projectName as string,
+    actionType: r.actionType as ProjectApprovalRequest['actionType'],
+    status: r.status as ProjectApprovalRequest['status'],
+    payload: (r.payload as Record<string, unknown>) ?? {},
+    reviewedBy: (r.reviewedBy as string | null) ?? null,
+    reviewNotes: (r.reviewNotes as ApprovalReviewNotes | null) ?? null,
+    createdAt: r.createdAt as string,
+    updatedAt: r.updatedAt as string,
+    requester: r.requester as ApprovalRequester,
+    reviewer: (r.reviewer as ApprovalRequester | null) ?? null,
+    project: (r.project as ApprovalProjectRef | null) ?? null,
+  };
 }

@@ -224,7 +224,7 @@ export default function MaterialsAnalysisBlock({
       {showKpi('chartParBeneficiaire') && beneficiaryChartData.length > 0 && (
       <div className="bg-slate-50/50 p-4 rounded-xl border border-slate-100 space-y-3">
         <h4 className="text-xs font-bold text-slate-700 uppercase tracking-wider">
-          Répartition par Bénéficiaire de Matériel
+          Répartition de Matériel par Bénéficiaire
         </h4>
         <div className={compact ? 'h-52' : 'h-64'}>
           <ResponsiveContainer width="100%" height="100%">

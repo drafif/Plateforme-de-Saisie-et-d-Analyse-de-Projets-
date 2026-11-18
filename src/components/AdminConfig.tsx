@@ -8,11 +8,12 @@ import { addReferentialValue, toCanonicalKey, type ReferentialKey } from '../ref
 import { platformApi } from '../services/platformApi';
 import { getCurrencySelectLabel, isValidCurrencyCode, normalizeCurrencyCode } from '../utils/currencyLabels';
 import { AdminSettings, User, AuditLogEntry } from '../types';
-import { Plus, Edit2, Trash2, Check, X, ShieldAlert, Settings, Users, Key, Power, ScrollText, LayoutDashboard, Coins, Handshake } from 'lucide-react';
+import { Plus, Edit2, Trash2, Check, X, ShieldAlert, Settings, Users, Key, Power, ScrollText, LayoutDashboard, Coins, Handshake, ClipboardCheck } from 'lucide-react';
 import { motion, AnimatePresence } from 'motion/react';
 import SystemAuditLog from './SystemAuditLog';
 import DashboardVisibilitySettings from './admin/DashboardVisibilitySettings';
 import ManageReferentialModal from './ManageReferentialModal';
+import ProjectApprovalsPanel from './admin/ProjectApprovalsPanel';
 
 interface AdminConfigProps {
   settings: AdminSettings;
@@ -45,6 +46,8 @@ interface AdminConfigProps {
   auditLogs: AuditLogEntry[];
   onRefreshAuditLogs: () => void | Promise<void>;
   onNavigateToDashboard?: () => void;
+  pendingApprovalCount?: number;
+  onPendingCountChange?: (count: number) => void;
 }
 
 export default function AdminConfig({ 
@@ -60,8 +63,10 @@ export default function AdminConfig({
   auditLogs,
   onRefreshAuditLogs,
   onNavigateToDashboard,
+  pendingApprovalCount = 0,
+  onPendingCountChange,
 }: AdminConfigProps) {
-  const [adminTab, setAdminTab] = useState<'settings' | 'dashboard' | 'users' | 'audit'>('settings');
+  const [adminTab, setAdminTab] = useState<'settings' | 'dashboard' | 'users' | 'audit' | 'validations'>('settings');
   // User Management states
   const [showAddUserForm, setShowAddUserForm] = useState(false);
   const [newLastName, setNewLastName] = useState('');
@@ -424,6 +429,24 @@ export default function AdminConfig({
         >
           <ScrollText className="h-4 w-4" />
           <span>Audit Log Système</span>
+        </button>
+        <button
+          type="button"
+          id="admin-tab-validations"
+          onClick={() => setAdminTab('validations')}
+          className={`flex items-center gap-2 pb-3 px-5 text-sm font-bold border-b-2 tracking-tight transition-all cursor-pointer ${
+            adminTab === 'validations'
+              ? 'border-indigo-600 text-indigo-600'
+              : 'border-transparent text-slate-500 hover:text-slate-800'
+          }`}
+        >
+          <ClipboardCheck className="h-4 w-4" />
+          <span>Validations</span>
+          {pendingApprovalCount > 0 && (
+            <span className="inline-flex items-center justify-center min-w-[18px] h-[18px] px-1 bg-red-500 text-white text-[10px] font-bold rounded-full">
+              {pendingApprovalCount}
+            </span>
+          )}
         </button>
       </div>
 
@@ -1516,6 +1539,12 @@ export default function AdminConfig({
 
       {adminTab === 'audit' && (
         <SystemAuditLog auditLogs={auditLogs} onRefreshAuditLogs={onRefreshAuditLogs} />
+      )}
+
+      {adminTab === 'validations' && (
+        <ProjectApprovalsPanel
+          onPendingCountChange={onPendingCountChange ?? (() => {})}
+        />
       )}
 
     </div>

@@ -262,4 +262,52 @@ export interface RefreshTokenResponse {
   refreshToken: string;
 }
 
+// ─── Système de validation des opérations ───────────────────────────────────
+
+export type ApprovalActionType = 'CREATE' | 'UPDATE' | 'DELETE';
+export type ApprovalStatus = 'PENDING' | 'APPROVED' | 'REJECTED';
+
+export interface ApprovalReviewNotes {
+  globalNote: string;
+  fieldNotes?: Record<string, string>;
+}
+
+export interface ApprovalRequester {
+  id: string;
+  firstName: string;
+  lastName: string;
+  email: string;
+}
+
+export interface ApprovalProjectRef {
+  id: string;
+  displayCode: string;
+  name: string;
+}
+
+export interface ProjectApprovalRequest {
+  id: string;
+  requestedBy: string;
+  projectId: string | null;
+  projectName: string;
+  actionType: ApprovalActionType;
+  status: ApprovalStatus;
+  payload: Record<string, unknown>;
+  reviewedBy: string | null;
+  reviewNotes: ApprovalReviewNotes | null;
+  createdAt: string;
+  updatedAt: string;
+  requester: ApprovalRequester;
+  reviewer: ApprovalRequester | null;
+  project: ApprovalProjectRef | null;
+}
+
+export type SaveProjectResult =
+  | { type: 'saved'; project: Project }
+  | { type: 'pending'; message: string };
+
+export type DeleteProjectResult =
+  | { type: 'deleted' }
+  | { type: 'pending'; message: string };
+
 

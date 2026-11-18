@@ -16,9 +16,10 @@ import ProjectFormMultilateral from './components/ProjectFormMultilateral';
 import AdminConfig from './components/AdminConfig';
 import Login from './components/Login';
 import AdvancedSearch, { DEFAULT_SEARCH_PARAMS, type SearchParams } from './components/AdvancedSearch';
-import { 
-  Building2, BarChart3, Edit3, Settings, 
-  GitBranch, ShieldCheck, Check, AlertCircle, Sparkles, HelpCircle, LogOut, Search
+import UserApprovalRequestsModal from './components/UserApprovalRequestsModal';
+import {
+  Building2, BarChart3, Edit3, Settings,
+  GitBranch, ShieldCheck, Check, AlertCircle, Sparkles, HelpCircle, LogOut, Search, ClipboardList
 } from 'lucide-react';
 import { motion, AnimatePresence } from 'motion/react';
 import platformLogo from '@/img/logoV1.png';
@@ -30,6 +31,10 @@ export default function App() {
   const [users, setUsers] = useState<User[]>([]);
   const [currentUser, setCurrentUser] = useState<User | null>(null);
   const [auditLogs, setAuditLogs] = useState<AuditLogEntry[]>([]);
+  const [pendingApprovalCount, setPendingApprovalCount] = useState(0);
+  const [userPendingCount, setUserPendingCount] = useState(0);
+  const [userRejectedCount, setUserRejectedCount] = useState(0);
+  const [showUserRequestsModal, setShowUserRequestsModal] = useState(false);
   
   // Navigation active tab: 'dashboard' | 'search' | 'saisie' | 'admin'
   const [activeTab, setActiveTab] = useState<'dashboard' | 'search' | 'saisie' | 'admin'>('dashboard');
@@ -65,9 +70,17 @@ export default function App() {
       setSettings(fetchedSettings);
       setAuditLogs(fetchedLogs);
       if (user.profile === 'admin') {
-        setUsers(await platformApi.fetchUsers());
+        const [fetchedUsers, pendingCount] = await Promise.all([
+          platformApi.fetchUsers(),
+          platformApi.getPendingApprovalCount(),
+        ]);
+        setUsers(fetchedUsers);
+        setPendingApprovalCount(pendingCount);
       } else {
         setUsers([]);
+        const userRequests = await platformApi.getApprovalRequests();
+        setUserPendingCount(userRequests.filter((r) => r.status === 'PENDING').length);
+        setUserRejectedCount(userRequests.filter((r) => r.status === 'REJECTED').length);
       }
     } catch (error) {
       const message =
@@ -223,7 +236,17 @@ export default function App() {
       const payload = isEdit
         ? ({ ...savedProject, id: editingProject!.id, createdAt: editingProject!.createdAt } as Project)
         : savedProject;
-      const persisted = await platformApi.saveProject(payload, isEdit);
+      const result = await platformApi.saveProject(payload, isEdit);
+
+      if (result.type === 'pending') {
+        triggerToast(`⏳ Demande soumise — en attente de validation par l'administrateur.`);
+        setEditingProject(null);
+        setSaisieType('selection');
+        setActiveTab('dashboard');
+        return;
+      }
+
+      const persisted = result.project;
       setProjects((prev) => {
         const without = prev.filter((p) => p.id !== persisted.id);
         return [persisted, ...without];
@@ -250,7 +273,11 @@ export default function App() {
 
   const handleDeleteProject = async (id: string) => {
     try {
-      await platformApi.deleteProject(id);
+      const result = await platformApi.deleteProject(id);
+      if (result.type === 'pending') {
+        triggerToast(`⏳ Demande de suppression soumise — en attente de validation par l'administrateur.`);
+        return;
+      }
       setProjects((prev) => prev.filter((p) => p.id !== id));
       setAuditLogs(await platformApi.fetchAuditLogs());
       triggerToast(`🗑️ Projet retiré définitivement.`);
@@ -475,6 +502,8 @@ export default function App() {
                 setActiveTab('dashboard');
                 window.scrollTo({ top: 0, behavior: 'smooth' });
               }}
+              pendingApprovalCount={pendingApprovalCount}
+              onPendingCountChange={setPendingApprovalCount}
             />
           </motion.div>
         );
@@ -619,6 +648,23 @@ export default function App() {
             </span>
           </button>
 
+          {currentUser.profile === 'user' && (
+            <button
+              id="tab-btn-mes-demandes"
+              type="button"
+              onClick={() => setShowUserRequestsModal(true)}
+              className="flex items-center gap-2 pb-3 px-5 text-sm font-bold border-b-2 border-transparent text-slate-500 hover:text-slate-800 tracking-tight transition-all cursor-pointer"
+            >
+              <ClipboardList className="h-4 w-4" />
+              <span>Mes demandes</span>
+              {(userPendingCount + userRejectedCount) > 0 && (
+                <span className={`inline-flex items-center justify-center min-w-[18px] h-[18px] px-1 text-white text-[10px] font-bold rounded-full ${userRejectedCount > 0 ? 'bg-red-500' : 'bg-amber-500'}`}>
+                  {userPendingCount + userRejectedCount}
+                </span>
+              )}
+            </button>
+          )}
+
           {currentUser.profile === 'admin' && (
             <button
               id="tab-btn-admin"
@@ -635,13 +681,29 @@ export default function App() {
             >
               <Settings className="h-4 w-4" />
               <span>Options Administrateur</span>
+              {pendingApprovalCount > 0 && (
+                <span className="inline-flex items-center justify-center min-w-[18px] h-[18px] px-1 bg-red-500 text-white text-[10px] font-bold rounded-full">
+                  {pendingApprovalCount}
+                </span>
+              )}
             </button>
           )}
         </div>
       </nav>
       </div>
 
-      {/* 2. SUCCESS FLOATING SUCCESS TOAST NOTIFICATION */}
+      {/* 2. USER APPROVAL REQUESTS MODAL */}
+      {showUserRequestsModal && (
+        <UserApprovalRequestsModal
+          onClose={() => setShowUserRequestsModal(false)}
+          onCountChange={(pending, rejected) => {
+            setUserPendingCount(pending);
+            setUserRejectedCount(rejected);
+          }}
+        />
+      )}
+
+      {/* 3. SUCCESS FLOATING SUCCESS TOAST NOTIFICATION */}
       <AnimatePresence>
         {toastMessage && (
           <motion.div

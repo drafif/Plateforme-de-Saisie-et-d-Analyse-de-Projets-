@@ -3,7 +3,17 @@
  * SPDX-License-Identifier: Apache-2.0
  */
 
-import type { AdminSettings, AuditLogEntry, Project, User } from '../types';
+import type {
+  AdminSettings,
+  ApprovalReviewNotes,
+  ApprovalStatus,
+  AuditLogEntry,
+  DeleteProjectResult,
+  Project,
+  ProjectApprovalRequest,
+  SaveProjectResult,
+  User,
+} from '../types';
 import { apiClient } from './apiClient';
 import {
   type ApiActivity,
@@ -14,11 +24,12 @@ import {
   activityMatchesApiPayload,
   activityToApiPayload,
   isPersistedEntityId,
-  materialMatchesApiPayload,
   mapAdminSettings,
   mapApiAuditLog,
   mapApiProject,
   mapApiUser,
+  mapApprovalRequest,
+  materialMatchesApiPayload,
   materialToApiPayload,
   projectToApiPayload,
 } from './apiMappers';
@@ -111,25 +122,44 @@ export const platformApi = {
     return mapApiProject(raw);
   },
 
-  async saveProject(project: Project, isEdit: boolean): Promise<Project> {
+  async saveProject(project: Project, isEdit: boolean): Promise<SaveProjectResult> {
     const payload = projectToApiPayload(project);
-    let projectId: string;
 
     if (isEdit) {
-      const updated = await apiClient.put<ApiProject>(`/projects/${project.id}`, payload);
-      projectId = updated.id;
+      const { status, data } = await apiClient.putFull<ApiProject | { message: string }>(
+        `/projects/${project.id}`,
+        payload
+      );
+      if (status === 202) {
+        return { type: 'pending', message: (data as { message: string }).message };
+      }
+      const projectId = (data as ApiProject).id;
+      await syncActivities(projectId, project);
+      await syncMaterials(projectId, project);
+      return { type: 'saved', project: await this.fetchProject(projectId) };
     } else {
-      const created = await apiClient.post<ApiProject>('/projects', payload);
-      projectId = created.id;
+      const { status, data } = await apiClient.postFull<ApiProject | { message: string }>(
+        '/projects',
+        payload
+      );
+      if (status === 202) {
+        return { type: 'pending', message: (data as { message: string }).message };
+      }
+      const projectId = (data as ApiProject).id;
+      await syncActivities(projectId, project);
+      await syncMaterials(projectId, project);
+      return { type: 'saved', project: await this.fetchProject(projectId) };
     }
-
-    await syncActivities(projectId, project);
-    await syncMaterials(projectId, project);
-    return this.fetchProject(projectId);
   },
 
-  async deleteProject(projectId: string): Promise<void> {
-    await apiClient.delete(`/projects/${projectId}`);
+  async deleteProject(projectId: string): Promise<DeleteProjectResult> {
+    const { status, data } = await apiClient.deleteFull<{ message: string } | undefined>(
+      `/projects/${projectId}`
+    );
+    if (status === 202) {
+      return { type: 'pending', message: (data as { message: string }).message };
+    }
+    return { type: 'deleted' };
   },
 
   async fetchAdminSettings(): Promise<AdminSettings> {
@@ -198,5 +228,40 @@ export const platformApi = {
     description: string;
   }): Promise<void> {
     await apiClient.post('/audit-logs/export-events', entry);
+  },
+
+  // ─── Approval requests ──────────────────────────────────────────────────────
+
+  async getApprovalRequests(filters?: { status?: ApprovalStatus }): Promise<ProjectApprovalRequest[]> {
+    const params = filters?.status ? `?status=${filters.status}` : '';
+    const res = await apiClient.get<{ data: unknown[]; total: number }>(
+      `/approval-requests${params}`
+    );
+    return (res.data ?? []).map(mapApprovalRequest);
+  },
+
+  async getPendingApprovalCount(): Promise<number> {
+    const res = await apiClient.get<{ count: number }>('/approval-requests/pending-count');
+    return res.count;
+  },
+
+  async approveApprovalRequest(id: string, overrides?: Record<string, unknown>): Promise<void> {
+    await apiClient.post(`/approval-requests/${id}/approve`, { overrides: overrides ?? null });
+  },
+
+  async rejectApprovalRequest(id: string, reviewNotes: ApprovalReviewNotes): Promise<void> {
+    await apiClient.post(`/approval-requests/${id}/reject`, reviewNotes);
+  },
+
+  async resubmitApprovalRequest(
+    id: string,
+    payload: Record<string, unknown>
+  ): Promise<ProjectApprovalRequest> {
+    const raw = await apiClient.put<unknown>(`/approval-requests/${id}/resubmit`, { payload });
+    return mapApprovalRequest(raw);
+  },
+
+  async cancelApprovalRequest(id: string): Promise<void> {
+    await apiClient.delete(`/approval-requests/${id}`);
   },
 };

@@ -160,6 +160,44 @@ class ApiClient {
     return JSON.parse(text) as T;
   }
 
+  async requestFull<T>(endpoint: string, options: RequestInit = {}): Promise<{ status: number; data: T }> {
+    const isAuthRefresh = endpoint === '/auth/refresh';
+    const response = await this.fetchWithAuth(endpoint, options, !isAuthRefresh);
+
+    if (!response.ok) {
+      throw await this.parseErrorResponse(response);
+    }
+
+    if (response.status === 204) {
+      return { status: 204, data: undefined as T };
+    }
+
+    const text = await response.text();
+    if (!text) {
+      return { status: response.status, data: undefined as T };
+    }
+
+    return { status: response.status, data: JSON.parse(text) as T };
+  }
+
+  async postFull<T>(endpoint: string, data?: unknown): Promise<{ status: number; data: T }> {
+    return this.requestFull<T>(endpoint, {
+      method: 'POST',
+      body: data === undefined ? undefined : JSON.stringify(data),
+    });
+  }
+
+  async putFull<T>(endpoint: string, data: unknown): Promise<{ status: number; data: T }> {
+    return this.requestFull<T>(endpoint, {
+      method: 'PUT',
+      body: JSON.stringify(data),
+    });
+  }
+
+  async deleteFull<T>(endpoint: string): Promise<{ status: number; data: T }> {
+    return this.requestFull<T>(endpoint, { method: 'DELETE' });
+  }
+
   private async refreshAccessToken(): Promise<boolean> {
     if (this.refreshPromise) {
       return this.refreshPromise;
