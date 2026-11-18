@@ -17,6 +17,13 @@ body,
   padding-top: 10px;
 }
 
+/* Nav tabs — empêche le retour à la ligne et force le scroll horizontal */
+#main-navigation-tabs > button,
+#admin-internal-tabs > button {
+  white-space: nowrap;
+  flex-shrink: 0;
+}
+
 #app-sticky-header-nav {
   position: sticky;
   top: 0;
