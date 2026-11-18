@@ -3,7 +3,7 @@
  * SPDX-License-Identifier: Apache-2.0
  */
 
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useCallback } from 'react';
 import { ProjectBilateral, ActivityBilateral, AdminSettings, Material, ActivityBeneficiary } from '../types';
 import { CONTINENTS, COUNTRIES_BY_CONTINENT, calculateDuration, getActivityBeneficiaries, countTotalActivityBeneficiaries, isActivityWithinProjectPeriod, ACTIVITY_OUTSIDE_PROJECT_PERIOD_MESSAGE } from '../data';
 import ActivityBeneficiariesModal from './ActivityBeneficiariesModal';
@@ -63,6 +63,15 @@ export default function ProjectFormBilateral({
   // Derived states
   const [durationString, setDurationString] = useState<string>('');
   const [errors, setErrors] = useState<Record<string, string>>({});
+
+  const clearError = useCallback((field: string) => {
+    setErrors((prev) => {
+      if (!prev[field]) return prev;
+      const updated = { ...prev };
+      delete updated[field];
+      return updated;
+    });
+  }, []);
 
   const currencyOptions =
     settings.budgetCurrencies?.length > 0 ? settings.budgetCurrencies : ['EUR'];
@@ -158,6 +167,7 @@ export default function ProjectFormBilateral({
     } else {
       setSelectedDomains([...selectedDomains, domain]);
     }
+    clearError('domains');
   };
 
   // Add an activity with auto incremented index
@@ -167,6 +177,7 @@ export default function ProjectFormBilateral({
       ...activities,
       { index: nextIndex, label: '', status: 'planifiée', beneficiaries: [], result: '', startDate: '', endDate: '' }
     ]);
+    clearError('activities');
   };
 
   // Remove an activity
@@ -182,6 +193,7 @@ export default function ProjectFormBilateral({
       index: idx + 1
     }));
     setActivities(reindexed);
+    clearError('activities');
   };
 
   // Update specific activity fields
@@ -192,6 +204,7 @@ export default function ProjectFormBilateral({
       [field]: value
     };
     setActivities(updated);
+    clearError('activities');
   };
 
   const handleUpdateActivityBeneficiaries = (indexInArray: number, beneficiaries: ActivityBeneficiary[]) => {
@@ -201,6 +214,7 @@ export default function ProjectFormBilateral({
       beneficiaries
     };
     setActivities(updated);
+    clearError('activities');
   };
 
   const totalBeneficiariesCount = countTotalActivityBeneficiaries(activities);
@@ -211,11 +225,13 @@ export default function ProjectFormBilateral({
       ...materials,
       { reference: '', label: '', quantity: 1, price: 0 }
     ]);
+    clearError('materials');
   };
 
   // Remove a material row
   const handleRemoveMaterial = (idxToRemove: number) => {
     setMaterials(materials.filter((_, idx) => idx !== idxToRemove));
+    clearError('materials');
   };
 
   // Update material fields
@@ -226,6 +242,7 @@ export default function ProjectFormBilateral({
       [field]: value
     };
     setMaterials(updated);
+    clearError('materials');
   };
 
   // Main Form Submission Validator
@@ -246,7 +263,11 @@ export default function ProjectFormBilateral({
     }
 
     if (!tunisianPartner.trim()) newErrors.tunisianPartner = "Le partenaire tunisien est obligatoire.";
+    else if (settings.tunisianPartners.length > 0 && !settings.tunisianPartners.includes(tunisianPartner))
+      newErrors.tunisianPartner = "Valeur absente du référentiel. Ajoutez-la via le bouton + avant d'enregistrer.";
     if (!foreignPartner.trim()) newErrors.foreignPartner = "Le partenaire étranger est obligatoire.";
+    else if (settings.foreignPartners.length > 0 && !settings.foreignPartners.includes(foreignPartner))
+      newErrors.foreignPartner = "Valeur absente du référentiel. Ajoutez-la via le bouton + avant d'enregistrer.";
 
     const foreignAmount = parseForeignBudgetInput(budgetDevise);
     if (foreignAmount != null && !isValidCurrencyCode(normalizeCurrencyCode(budgetCurrencySymbol))) {
@@ -359,10 +380,17 @@ export default function ProjectFormBilateral({
         </div>
       </div>
 
-      {errors.activities && (
-        <div className="p-3.5 bg-red-50 border border-red-200 text-red-800 text-sm rounded-lg flex items-center gap-2">
-          <Info className="h-4 w-4 shrink-0 text-red-600" />
-          <span>{errors.activities}</span>
+      {Object.keys(errors).length > 0 && (
+        <div className="p-3.5 bg-red-50 border border-red-200 text-red-800 text-sm rounded-lg space-y-1">
+          <p className="font-semibold flex items-center gap-2">
+            <Info className="h-4 w-4 shrink-0 text-red-600" />
+            Veuillez corriger les erreurs suivantes :
+          </p>
+          <ul className="list-disc list-inside pl-6 space-y-0.5">
+            {Object.entries(errors).map(([field, message]) => (
+              <li key={field}>{message}</li>
+            ))}
+          </ul>
         </div>
       )}
 
@@ -380,7 +408,10 @@ export default function ProjectFormBilateral({
             type="text"
             placeholder="Ex: Transition et Modernisation de l'Irrigation Agricole"
             value={name}
-            onChange={(e) => setName(e.target.value)}
+            onChange={(e) => {
+              setName(e.target.value);
+              clearError('name');
+            }}
             className={`w-full text-sm bg-slate-50 border rounded-lg px-3.5 py-2.5 focus:outline-none focus:ring-2 focus:bg-white transition-all ${
               errors.name ? 'border-red-400 focus:ring-red-100' : 'border-slate-200 focus:ring-indigo-100 focus:border-indigo-500'
             }`}
@@ -399,7 +430,10 @@ export default function ProjectFormBilateral({
               type="text"
               placeholder="Ex: TRANS-AGRI"
               value={acronym}
-              onChange={(e) => setAcronym(e.target.value)}
+              onChange={(e) => {
+                setAcronym(e.target.value);
+                clearError('acronym');
+              }}
               className={`w-full text-sm bg-slate-50 border rounded-lg px-3.5 py-2 focus:outline-none focus:ring-2 focus:bg-white transition-all ${
                 errors.acronym ? 'border-red-400 focus:ring-red-100' : 'border-slate-200 focus:ring-indigo-100 focus:border-indigo-500'
               }`}
@@ -413,7 +447,10 @@ export default function ProjectFormBilateral({
             label={<>Type de Projet <span className="text-red-500">*</span></>}
             options={settings.bilateralTypes}
             value={projectType}
-            onChange={setProjectType}
+            onChange={(value) => {
+              setProjectType(value);
+              clearError('projectType');
+            }}
             settingsKey="bilateralTypes"
             settings={settings}
             onUpdateSettings={onUpdateSettings}
@@ -452,7 +489,11 @@ export default function ProjectFormBilateral({
             <select
               id="continent"
               value={continent}
-              onChange={(e) => setContinent(e.target.value)}
+              onChange={(e) => {
+                setContinent(e.target.value);
+                clearError('continent');
+                clearError('country');
+              }}
               className={`w-full text-sm bg-slate-50 border rounded-lg px-3.5 py-2.5 focus:outline-none focus:ring-2 focus:bg-white transition-all ${
                 errors.continent ? 'border-red-400 focus:ring-red-100' : 'border-slate-200 focus:ring-indigo-100 focus:border-indigo-500'
               }`}
@@ -474,7 +515,10 @@ export default function ProjectFormBilateral({
               id="country"
               value={country}
               disabled={!continent}
-              onChange={(e) => setCountry(e.target.value)}
+              onChange={(e) => {
+                setCountry(e.target.value);
+                clearError('country');
+              }}
               className={`w-full text-sm bg-slate-50 border rounded-lg px-3.5 py-2.5 focus:outline-none focus:ring-2 focus:bg-white transition-all ${
                 !continent ? 'bg-slate-100 text-slate-400 cursor-not-allowed' : ''
               } ${
@@ -508,7 +552,11 @@ export default function ProjectFormBilateral({
                 id="startDate"
                 type="date"
                 value={startDate}
-                onChange={(e) => setStartDate(e.target.value)}
+                onChange={(e) => {
+                  setStartDate(e.target.value);
+                  clearError('startDate');
+                  clearError('endDate');
+                }}
                 onClick={(e) => (e.target as HTMLInputElement).showPicker?.()}
                 className={`w-full text-sm bg-slate-50 border rounded-lg pl-3.5 pr-10 py-2 focus:outline-none focus:ring-2 focus:bg-white transition-all ${
                   errors.startDate ? 'border-red-400 focus:ring-red-100' : 'border-slate-200 focus:ring-indigo-100 focus:border-indigo-500'
@@ -529,7 +577,10 @@ export default function ProjectFormBilateral({
                 id="endDate"
                 type="date"
                 value={endDate}
-                onChange={(e) => setEndDate(e.target.value)}
+                onChange={(e) => {
+                  setEndDate(e.target.value);
+                  clearError('endDate');
+                }}
                 onClick={(e) => (e.target as HTMLInputElement).showPicker?.()}
                 className={`w-full text-sm bg-slate-50 border rounded-lg pl-3.5 pr-10 py-2 focus:outline-none focus:ring-2 focus:bg-white transition-all ${
                   errors.endDate ? 'border-red-400 focus:ring-red-100' : 'border-slate-200 focus:ring-indigo-100 focus:border-indigo-500'
@@ -565,40 +616,36 @@ export default function ProjectFormBilateral({
         
         <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
           {/* Partenaire tunisien */}
-          <div className="space-y-1.5">
-            <label htmlFor="tunisianPartner" className="block text-sm font-medium text-slate-700">
-              Partenaire Tunisien <span className="text-red-500">*</span>
-            </label>
-            <input
-              id="tunisianPartner"
-              type="text"
-              placeholder="Ex: Ministère de l'Enseignement Supérieur..."
-              value={tunisianPartner}
-              onChange={(e) => setTunisianPartner(e.target.value)}
-              className={`w-full text-sm bg-slate-50 border rounded-lg px-3.5 py-2 focus:outline-none focus:ring-2 focus:bg-white transition-all ${
-                errors.tunisianPartner ? 'border-red-400 focus:ring-red-100' : 'border-slate-200 focus:ring-indigo-100 focus:border-indigo-500'
-              }`}
-            />
-            {errors.tunisianPartner && <p className="text-xs text-red-600">{errors.tunisianPartner}</p>}
-          </div>
+          <SelectableEntityWithQuickCreate
+            id="tunisianPartner"
+            label={<>Partenaire Tunisien <span className="text-red-500">*</span></>}
+            options={settings.tunisianPartners}
+            value={tunisianPartner}
+            onChange={(v) => { setTunisianPartner(v); clearError('tunisianPartner'); }}
+            settingsKey="tunisianPartners"
+            settings={settings}
+            onUpdateSettings={onUpdateSettings}
+            canManage={canManageReferentials}
+            error={errors.tunisianPartner}
+            helperText="Ex: Ministère de l'Enseignement Supérieur..."
+            required
+          />
 
           {/* Partenaire étranger */}
-          <div className="space-y-1.5">
-            <label htmlFor="foreignPartner" className="block text-sm font-medium text-slate-700">
-              Partenaire Étranger <span className="text-red-500">*</span>
-            </label>
-            <input
-              id="foreignPartner"
-              type="text"
-              placeholder="Ex: Ambassade de Suisse, GIZ, USAID..."
-              value={foreignPartner}
-              onChange={(e) => setForeignPartner(e.target.value)}
-              className={`w-full text-sm bg-slate-50 border rounded-lg px-3.5 py-2 focus:outline-none focus:ring-2 focus:bg-white transition-all ${
-                errors.foreignPartner ? 'border-red-400 focus:ring-red-100' : 'border-slate-200 focus:ring-indigo-100 focus:border-indigo-500'
-              }`}
-            />
-            {errors.foreignPartner && <p className="text-xs text-red-600">{errors.foreignPartner}</p>}
-          </div>
+          <SelectableEntityWithQuickCreate
+            id="foreignPartner"
+            label={<>Partenaire Étranger <span className="text-red-500">*</span></>}
+            options={settings.foreignPartners}
+            value={foreignPartner}
+            onChange={(v) => { setForeignPartner(v); clearError('foreignPartner'); }}
+            settingsKey="foreignPartners"
+            settings={settings}
+            onUpdateSettings={onUpdateSettings}
+            canManage={canManageReferentials}
+            error={errors.foreignPartner}
+            helperText="Ex: Ambassade de Suisse, GIZ, USAID..."
+            required
+          />
         </div>
 
         {/* Domaines - Choix multiple de l'administrateur */}
@@ -657,6 +704,7 @@ export default function ProjectFormBilateral({
               onChange={(e) => {
                 const next = e.target.value;
                 setBudgetDevise(next);
+                clearError('budgetCurrencySymbol');
                 if (parseForeignBudgetInput(next) == null) {
                   setBudgetCurrencySymbol(CURRENCY_SELECT_PLACEHOLDER_VALUE);
                 }
@@ -678,7 +726,10 @@ export default function ProjectFormBilateral({
             <select
               id="budgetCurrencySymbol"
               value={budgetCurrencySymbol}
-              onChange={(e) => setBudgetCurrencySymbol(e.target.value)}
+              onChange={(e) => {
+                setBudgetCurrencySymbol(e.target.value);
+                clearError('budgetCurrencySymbol');
+              }}
               disabled={!currencySelectRequired}
               className="w-full text-sm bg-slate-50 border border-slate-200 rounded-lg px-3.5 py-2.5 focus:outline-none focus:ring-2 focus:ring-indigo-100 focus:border-indigo-500 focus:bg-white transition-all disabled:opacity-60 disabled:cursor-not-allowed"
             >

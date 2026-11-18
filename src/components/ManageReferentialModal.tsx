@@ -8,7 +8,7 @@ import { createPortal } from 'react-dom';
 import { motion, AnimatePresence } from 'motion/react';
 import { Plus, Edit2, Trash2, Check, X } from 'lucide-react';
 import { AdminSettings } from '../types';
-import { addReferentialValue, type ReferentialKey } from '../referentialUtils';
+import { addReferentialValue, toCanonicalKey, type ReferentialKey } from '../referentialUtils';
 import { isValidCurrencyCode, normalizeCurrencyCode } from '../utils/currencyLabels';
 import { platformApi } from '../services/platformApi';
 
@@ -59,7 +59,9 @@ export default function ManageReferentialModal({
       setAddError(result.error);
       return;
     }
-    onUpdateSettings(result.settings, { silent: true });
+    if (!result.wasExisting) {
+      onUpdateSettings(result.settings, { silent: true });
+    }
     setNewValue('');
     setAddError(null);
     onValueAdded?.(result.value);
@@ -87,7 +89,10 @@ export default function ManageReferentialModal({
       if (settingsKey === 'budgetCurrencies') {
         return item.toUpperCase() === trimmed;
       }
-      return item.toLowerCase() === trimmed.toLowerCase();
+      if (settingsKey === 'multilateralEmails') {
+        return item.toLowerCase() === trimmed.toLowerCase();
+      }
+      return toCanonicalKey(item) === toCanonicalKey(trimmed);
     });
     if (exists) {
       alert('Cette valeur existe déjà dans la liste.');

@@ -3,7 +3,7 @@
  * SPDX-License-Identifier: Apache-2.0
  */
 
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useCallback } from 'react';
 import { ProjectMultilateral, ActivityMultilateral, AdminSettings, Material, ActivityBeneficiary } from '../types';
 import { TUNISIAN_GOVERNORATES, calculateDuration, getActivityBeneficiaries, countTotalActivityBeneficiaries, isActivityWithinProjectPeriod, ACTIVITY_OUTSIDE_PROJECT_PERIOD_MESSAGE, getDelegationsForGovernorate, getAllTunisianMunicipalities } from '../data';
 import ActivityBeneficiariesModal from './ActivityBeneficiariesModal';
@@ -74,6 +74,15 @@ export default function ProjectFormMultilateral({
   // Derived states
   const [durationString, setDurationString] = useState<string>('');
   const [errors, setErrors] = useState<Record<string, string>>({});
+
+  const clearError = useCallback((field: string) => {
+    setErrors((prev) => {
+      if (!prev[field]) return prev;
+      const updated = { ...prev };
+      delete updated[field];
+      return updated;
+    });
+  }, []);
 
   const currencyOptions =
     settings.budgetCurrencies?.length > 0 ? settings.budgetCurrencies : ['EUR'];
@@ -165,10 +174,14 @@ export default function ProjectFormMultilateral({
     setGovernorate(value);
     setDelegation('');
     setMunicipality('');
+    clearError('governorate');
+    clearError('delegation');
+    clearError('municipality');
   };
 
   const handleDelegationChange = (value: string) => {
     setDelegation(value);
+    clearError('delegation');
   };
 
   // Handlers for Target Groups
@@ -178,11 +191,13 @@ export default function ProjectFormMultilateral({
     } else {
       setSelectedTargetGroups([...selectedTargetGroups, group]);
     }
+    clearError('targetGroups');
   };
 
   // Handlers for Results
   const handleAddResult = () => {
     setResults([...results, '']);
+    clearError('results');
   };
 
   const handleRemoveResult = (idx: number) => {
@@ -191,12 +206,14 @@ export default function ProjectFormMultilateral({
       return;
     }
     setResults(results.filter((_, i) => i !== idx));
+    clearError('results');
   };
 
   const handleUpdateResult = (idx: number, val: string) => {
     const updated = [...results];
     updated[idx] = val;
     setResults(updated);
+    clearError('results');
   };
 
   // Handlers for Activities list
@@ -206,6 +223,7 @@ export default function ProjectFormMultilateral({
       ...activities,
       { index: nextIndex, label: '', status: 'planifiée', beneficiaries: [], result: '', startDate: '', endDate: '' }
     ]);
+    clearError('activities');
   };
 
   const handleRemoveActivity = (idxToRemove: number) => {
@@ -219,6 +237,7 @@ export default function ProjectFormMultilateral({
       index: idx + 1
     }));
     setActivities(reindexed);
+    clearError('activities');
   };
 
   const handleUpdateActivity = (indexInArray: number, field: 'status' | 'result' | 'startDate' | 'endDate' | 'label', value: string) => {
@@ -228,6 +247,7 @@ export default function ProjectFormMultilateral({
       [field]: value
     };
     setActivities(updated);
+    clearError('activities');
   };
 
   const handleUpdateActivityBeneficiaries = (indexInArray: number, beneficiaries: ActivityBeneficiary[]) => {
@@ -237,6 +257,7 @@ export default function ProjectFormMultilateral({
       beneficiaries
     };
     setActivities(updated);
+    clearError('activities');
   };
 
   const totalBeneficiariesCount = countTotalActivityBeneficiaries(activities);
@@ -247,11 +268,13 @@ export default function ProjectFormMultilateral({
       ...materials,
       { reference: '', label: '', quantity: 1, price: 0 }
     ]);
+    clearError('materials');
   };
 
   // Remove a material row
   const handleRemoveMaterial = (idxToRemove: number) => {
     setMaterials(materials.filter((_, idx) => idx !== idxToRemove));
+    clearError('materials');
   };
 
   // Update material fields
@@ -262,6 +285,7 @@ export default function ProjectFormMultilateral({
       [field]: value
     };
     setMaterials(updated);
+    clearError('materials');
   };
 
   // Submit validation
@@ -272,8 +296,22 @@ export default function ProjectFormMultilateral({
     // Standard string validators
     if (!name.trim()) newErrors.name = "Le nom de projet est un champ obligatoire.";
     if (!implementationPartner.trim()) newErrors.implementationPartner = "La partenaire de mise en œuvre est obligatoire.";
+    else if (settings.implementationPartners.length > 0 && !settings.implementationPartners.includes(implementationPartner))
+      newErrors.implementationPartner = "Valeur absente du référentiel. Ajoutez-la via le bouton + avant d'enregistrer.";
     if (!financialPartner.trim()) newErrors.financialPartner = "Le partenaire financier est obligatoire.";
-    if (!budgetTND) newErrors.budgetTND = "Le budget de projet en dinar est obligatoire.";
+    else if (settings.financialPartners.length > 0 && !settings.financialPartners.includes(financialPartner))
+      newErrors.financialPartner = "Valeur absente du référentiel. Ajoutez-la via le bouton + avant d'enregistrer.";
+    const budgetTndTrimmed = budgetTND.trim();
+    if (budgetTndTrimmed === '') {
+      newErrors.budgetTND = 'Le budget de projet en dinar est obligatoire.';
+    } else {
+      const budgetTndNum = parseFloat(budgetTndTrimmed);
+      if (Number.isNaN(budgetTndNum)) {
+        newErrors.budgetTND = 'Le budget de projet en dinar doit être un nombre valide.';
+      } else if (budgetTndNum < 0) {
+        newErrors.budgetTND = 'Le budget de projet en dinar ne peut pas être négatif.';
+      }
+    }
 
     const foreignAmount = parseForeignBudgetInput(budgetDevise);
     if (foreignAmount != null && !isValidCurrencyCode(normalizeCurrencyCode(budgetCurrencySymbol))) {
@@ -281,14 +319,22 @@ export default function ProjectFormMultilateral({
         'Veuillez choisir une devise lorsque le budget en devise est renseigné.';
     }
     if (!projectManager.trim()) newErrors.projectManager = "Le nom du chef de projet est obligatoire.";
+    else if (settings.projectManagers.length > 0 && !settings.projectManagers.includes(projectManager))
+      newErrors.projectManager = "Valeur absente du référentiel. Ajoutez-la via le bouton + avant d'enregistrer.";
     if (!contactName.trim()) newErrors.contactName = "Le nom de contact est obligatoire.";
+    else if (settings.contactNames.length > 0 && !settings.contactNames.includes(contactName))
+      newErrors.contactName = "Valeur absente du référentiel. Ajoutez-la via le bouton + avant d'enregistrer.";
     if (!responsibleDepartment.trim()) newErrors.responsibleDepartment = "Le département responsable est obligatoire.";
+    else if (settings.responsibleDepartments.length > 0 && !settings.responsibleDepartments.includes(responsibleDepartment))
+      newErrors.responsibleDepartment = "Valeur absente du référentiel. Ajoutez-la via le bouton + avant d'enregistrer.";
     
     // Email validator
     if (!email.trim()) {
       newErrors.email = "L'adresse e-mail est obligatoire.";
     } else if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
       newErrors.email = "L'adresse e-mail saisie n'est pas valide.";
+    } else if (settings.multilateralEmails.length > 0 && !settings.multilateralEmails.includes(email.trim().toLowerCase())) {
+      newErrors.email = "Valeur absente du référentiel. Ajoutez-la via le bouton + avant d'enregistrer.";
     }
 
     if (!projectType) newErrors.projectType = "Le type de projet est obligatoire.";
@@ -309,6 +355,10 @@ export default function ProjectFormMultilateral({
     // Text descriptions
     if (!summary.trim()) newErrors.summary = "Le résumé du projet est obligatoire.";
     if (!objective.trim()) newErrors.objective = "L'objectif général du projet est obligatoire.";
+
+    if (selectedTargetGroups.length === 0) {
+      newErrors.targetGroups = 'Veuillez sélectionner au moins un groupe cible pour le projet.';
+    }
 
     // Results validity
     const emptyResults = results.some(res => !res.trim());
@@ -433,10 +483,17 @@ export default function ProjectFormMultilateral({
         </div>
       </div>
 
-      {(errors.results || errors.activities) && (
+      {Object.keys(errors).length > 0 && (
         <div className="p-3.5 bg-red-50 border border-red-200 text-red-800 text-sm rounded-lg space-y-1">
-          {errors.results && <p className="flex items-center gap-2"><Info className="h-4 w-4 shrink-0 text-red-600" /> {errors.results}</p>}
-          {errors.activities && <p className="flex items-center gap-2"><Info className="h-4 w-4 shrink-0 text-red-600" /> {errors.activities}</p>}
+          <p className="font-semibold flex items-center gap-2">
+            <Info className="h-4 w-4 shrink-0 text-red-600" />
+            Veuillez corriger les erreurs suivantes :
+          </p>
+          <ul className="list-disc list-inside pl-6 space-y-0.5">
+            {Object.entries(errors).map(([field, message]) => (
+              <li key={field}>{message}</li>
+            ))}
+          </ul>
         </div>
       )}
 
@@ -455,7 +512,10 @@ export default function ProjectFormMultilateral({
               type="text"
               placeholder="Ex: Projet de Modernisation Technologique des Réseaux Hydriques"
               value={name}
-              onChange={(e) => setName(e.target.value)}
+              onChange={(e) => {
+                setName(e.target.value);
+                clearError('name');
+              }}
               className={`w-full text-sm bg-slate-50 border rounded-lg px-3.5 py-2.5 focus:outline-none focus:ring-2 focus:bg-white transition-all ${
                 errors.name ? 'border-red-400 focus:ring-red-100' : 'border-slate-200 focus:ring-indigo-100 focus:border-indigo-500'
               }`}
@@ -565,7 +625,10 @@ export default function ProjectFormMultilateral({
               id="muni"
               label={<>Municipalité associée <span className="text-red-500">*</span></>}
               value={municipality}
-              onChange={setMunicipality}
+              onChange={(value) => {
+                setMunicipality(value);
+                clearError('municipality');
+              }}
               options={municipalityOptions}
               disabled={!governorate}
               error={errors.municipality}
@@ -582,40 +645,36 @@ export default function ProjectFormMultilateral({
         
         <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
           {/* Partenaire mise en œuvre */}
-          <div className="space-y-1.5">
-            <label htmlFor="impl-part" className="block text-sm font-medium text-slate-700">
-              Partenaire de Mise en Œuvre <span className="text-red-500">*</span>
-            </label>
-            <input
-              id="impl-part"
-              type="text"
-              placeholder="Ex: Ministère de l'Environnement, ANPE..."
-              value={implementationPartner}
-              onChange={(e) => setImplementationPartner(e.target.value)}
-              className={`w-full text-sm bg-slate-50 border rounded-lg px-3.5 py-2.5 focus:outline-none focus:ring-2 focus:bg-white transition-all ${
-                errors.implementationPartner ? 'border-red-400 focus:ring-red-100' : 'border-slate-200 focus:ring-indigo-100 focus:border-indigo-500'
-              }`}
-            />
-            {errors.implementationPartner && <p className="text-xs text-red-600">{errors.implementationPartner}</p>}
-          </div>
+          <SelectableEntityWithQuickCreate
+            id="impl-part"
+            label={<>Partenaire de Mise en Œuvre <span className="text-red-500">*</span></>}
+            options={settings.implementationPartners}
+            value={implementationPartner}
+            onChange={(v) => { setImplementationPartner(v); clearError('implementationPartner'); }}
+            settingsKey="implementationPartners"
+            settings={settings}
+            onUpdateSettings={onUpdateSettings}
+            canManage={canManageReferentials}
+            error={errors.implementationPartner}
+            helperText="Ex: Ministère de l'Environnement, ANPE..."
+            required
+          />
 
           {/* Partenaire financier */}
-          <div className="space-y-1.5">
-            <label htmlFor="fin-part" className="block text-sm font-medium text-slate-700">
-              Partenaire Financier / Bailleurs <span className="text-red-500">*</span>
-            </label>
-            <input
-              id="fin-part"
-              type="text"
-              placeholder="Ex: Banque Mondiale, BEI, Union Européenne..."
-              value={financialPartner}
-              onChange={(e) => setFinancialPartner(e.target.value)}
-              className={`w-full text-sm bg-slate-50 border rounded-lg px-3.5 py-2.5 focus:outline-none focus:ring-2 focus:bg-white transition-all ${
-                errors.financialPartner ? 'border-red-400 focus:ring-red-100' : 'border-slate-200 focus:ring-indigo-100 focus:border-indigo-500'
-              }`}
-            />
-            {errors.financialPartner && <p className="text-xs text-red-600">{errors.financialPartner}</p>}
-          </div>
+          <SelectableEntityWithQuickCreate
+            id="fin-part"
+            label={<>Partenaire Financier / Bailleurs <span className="text-red-500">*</span></>}
+            options={settings.financialPartners}
+            value={financialPartner}
+            onChange={(v) => { setFinancialPartner(v); clearError('financialPartner'); }}
+            settingsKey="financialPartners"
+            settings={settings}
+            onUpdateSettings={onUpdateSettings}
+            canManage={canManageReferentials}
+            error={errors.financialPartner}
+            helperText="Ex: Banque Mondiale, BEI, Union Européenne..."
+            required
+          />
 
           {/* Budget Dinar (Obligatoire) */}
           <div className="space-y-1.5">
@@ -630,7 +689,10 @@ export default function ProjectFormMultilateral({
                 step="any"
                 placeholder="Ex: 24500000"
                 value={budgetTND}
-                onChange={(e) => setBudgetTND(e.target.value)}
+                onChange={(e) => {
+                  setBudgetTND(e.target.value);
+                  clearError('budgetTND');
+                }}
                 className={`w-full text-sm bg-slate-50 border rounded-lg pl-3.5 pr-14 py-2.5 focus:outline-none focus:ring-2 focus:bg-white transition-all ${
                   errors.budgetTND ? 'border-red-400 focus:ring-red-100' : 'border-slate-200 focus:ring-indigo-100 focus:border-indigo-500'
                 }`}
@@ -656,6 +718,7 @@ export default function ProjectFormMultilateral({
                 onChange={(e) => {
                   const next = e.target.value;
                   setBudgetDevise(next);
+                  clearError('budgetCurrencySymbol');
                   if (parseForeignBudgetInput(next) == null) {
                     setBudgetCurrencySymbol(CURRENCY_SELECT_PLACEHOLDER_VALUE);
                   }
@@ -675,7 +738,10 @@ export default function ProjectFormMultilateral({
               <select
                 id="mul-budget-dev-symbol"
                 value={budgetCurrencySymbol}
-                onChange={(e) => setBudgetCurrencySymbol(e.target.value)}
+                onChange={(e) => {
+                  setBudgetCurrencySymbol(e.target.value);
+                  clearError('budgetCurrencySymbol');
+                }}
                 disabled={!currencySelectRequired}
                 className="w-full text-sm bg-slate-50 border border-slate-200 rounded-lg px-3.5 py-2.5 focus:outline-none focus:ring-2 focus:bg-white focus:border-indigo-500 disabled:opacity-60 disabled:cursor-not-allowed"
               >
@@ -700,76 +766,68 @@ export default function ProjectFormMultilateral({
         
         <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
           {/* Chef de Projet */}
-          <div className="space-y-1.5">
-            <label htmlFor="manager" className="block text-sm font-medium text-slate-700">
-              Chef de Projet Titulaire <span className="text-red-500">*</span>
-            </label>
-            <input
-              id="manager"
-              type="text"
-              placeholder="Ex: Dr. Moncef Slimani"
-              value={projectManager}
-              onChange={(e) => setProjectManager(e.target.value)}
-              className={`w-full text-sm bg-slate-50 border rounded-lg px-3.5 py-2.5 focus:outline-none focus:ring-2 focus:bg-white transition-all ${
-                errors.projectManager ? 'border-red-400 focus:ring-red-100' : 'border-slate-200 focus:ring-indigo-100 focus:border-indigo-500'
-              }`}
-            />
-            {errors.projectManager && <p className="text-xs text-red-600">{errors.projectManager}</p>}
-          </div>
+          <SelectableEntityWithQuickCreate
+            id="manager"
+            label={<>Chef de Projet Titulaire <span className="text-red-500">*</span></>}
+            options={settings.projectManagers}
+            value={projectManager}
+            onChange={(v) => { setProjectManager(v); clearError('projectManager'); }}
+            settingsKey="projectManagers"
+            settings={settings}
+            onUpdateSettings={onUpdateSettings}
+            canManage={canManageReferentials}
+            error={errors.projectManager}
+            helperText="Ex: Dr. Moncef Slimani"
+            required
+          />
 
           {/* Nom du Contact */}
-          <div className="space-y-1.5">
-            <label htmlFor="contact-name" className="block text-sm font-medium text-slate-700">
-              Nom de Contact du Projet <span className="text-red-500">*</span>
-            </label>
-            <input
-              id="contact-name"
-              type="text"
-              placeholder="Ex: Mme Salma Trabelsi"
-              value={contactName}
-              onChange={(e) => setContactName(e.target.value)}
-              className={`w-full text-sm bg-slate-50 border rounded-lg px-3.5 py-2.5 focus:outline-none focus:ring-2 focus:bg-white transition-all ${
-                errors.contactName ? 'border-red-400 focus:ring-red-100' : 'border-slate-200 focus:ring-indigo-100 focus:border-indigo-500'
-              }`}
-            />
-            {errors.contactName && <p className="text-xs text-red-600">{errors.contactName}</p>}
-          </div>
+          <SelectableEntityWithQuickCreate
+            id="contact-name"
+            label={<>Nom de Contact du Projet <span className="text-red-500">*</span></>}
+            options={settings.contactNames}
+            value={contactName}
+            onChange={(v) => { setContactName(v); clearError('contactName'); }}
+            settingsKey="contactNames"
+            settings={settings}
+            onUpdateSettings={onUpdateSettings}
+            canManage={canManageReferentials}
+            error={errors.contactName}
+            helperText="Ex: Mme Salma Trabelsi"
+            required
+          />
 
           {/* Département responsable */}
-          <div className="space-y-1.5">
-            <label htmlFor="dept" className="block text-sm font-medium text-slate-700">
-              Département Responsable <span className="text-red-500">*</span>
-            </label>
-            <input
-              id="dept"
-              type="text"
-              placeholder="Ex: Direction de la Planification Globale"
-              value={responsibleDepartment}
-              onChange={(e) => setResponsibleDepartment(e.target.value)}
-              className={`w-full text-sm bg-slate-50 border rounded-lg px-3.5 py-2.5 focus:outline-none focus:ring-2 focus:bg-white transition-all ${
-                errors.responsibleDepartment ? 'border-red-400 focus:ring-red-100' : 'border-slate-200 focus:ring-indigo-100 focus:border-indigo-500'
-              }`}
-            />
-            {errors.responsibleDepartment && <p className="text-xs text-red-600">{errors.responsibleDepartment}</p>}
-          </div>
+          <SelectableEntityWithQuickCreate
+            id="dept"
+            label={<>Département Responsable <span className="text-red-500">*</span></>}
+            options={settings.responsibleDepartments}
+            value={responsibleDepartment}
+            onChange={(v) => { setResponsibleDepartment(v); clearError('responsibleDepartment'); }}
+            settingsKey="responsibleDepartments"
+            settings={settings}
+            onUpdateSettings={onUpdateSettings}
+            canManage={canManageReferentials}
+            error={errors.responsibleDepartment}
+            helperText="Ex: Direction de la Planification Globale"
+            required
+          />
 
           {/* E-mail (mail obligatoire) */}
-          <div className="space-y-1.5">
-            <label htmlFor="email" className="block text-sm font-medium text-slate-700">
-              Messagerie Électronique du Projet <span className="text-red-500">*</span>
-            </label>
-            <input
-              id="email"
-              type="text"
-              placeholder="Ex: contact.muni@site.tn"
-              value={email}
-              onChange={(e) => setEmail(e.target.value)}
-              className={`w-full text-sm bg-slate-50 border rounded-lg px-3.5 py-2.5 focus:outline-none focus:ring-2 focus:bg-white transition-all ${
-                errors.email ? 'border-red-400 focus:ring-red-100' : 'border-slate-200 focus:ring-indigo-100 focus:border-indigo-500'
-              }`}
-            />
-            {errors.email && <p className="text-xs text-red-600">{errors.email}</p>}
-          </div>
+          <SelectableEntityWithQuickCreate
+            id="email"
+            label={<>Messagerie Électronique du Projet <span className="text-red-500">*</span></>}
+            options={settings.multilateralEmails}
+            value={email}
+            onChange={(v) => { setEmail(v); clearError('email'); }}
+            settingsKey="multilateralEmails"
+            settings={settings}
+            onUpdateSettings={onUpdateSettings}
+            canManage={canManageReferentials}
+            error={errors.email}
+            helperText="Ex: contact.muni@site.tn"
+            required
+          />
         </div>
       </div>
 
@@ -784,7 +842,10 @@ export default function ProjectFormMultilateral({
             label={<>Type de Projet Multilatéral <span className="text-red-500">*</span></>}
             options={settings.multilateralTypes}
             value={projectType}
-            onChange={setProjectType}
+            onChange={(value) => {
+              setProjectType(value);
+              clearError('projectType');
+            }}
             settingsKey="multilateralTypes"
             settings={settings}
             onUpdateSettings={onUpdateSettings}
@@ -836,6 +897,7 @@ export default function ProjectFormMultilateral({
           settings={settings}
           onUpdateSettings={onUpdateSettings}
           canManage={canManageReferentials}
+          error={errors.targetGroups}
         />
       </div>
 
@@ -854,7 +916,11 @@ export default function ProjectFormMultilateral({
                 id="mul-start-date"
                 type="date"
                 value={startDate}
-                onChange={(e) => setStartDate(e.target.value)}
+                onChange={(e) => {
+                  setStartDate(e.target.value);
+                  clearError('startDate');
+                  clearError('endDate');
+                }}
                 onClick={(e) => (e.target as HTMLInputElement).showPicker?.()}
                 className={`w-full text-sm bg-slate-50 border rounded-lg pl-3.5 pr-10 py-2 focus:outline-none focus:ring-2 focus:bg-white transition-all ${
                   errors.startDate ? 'border-red-400 focus:ring-red-100' : 'border-slate-200 focus:ring-indigo-100 focus:border-indigo-500'
@@ -875,7 +941,10 @@ export default function ProjectFormMultilateral({
                 id="mul-end-date"
                 type="date"
                 value={endDate}
-                onChange={(e) => setEndDate(e.target.value)}
+                onChange={(e) => {
+                  setEndDate(e.target.value);
+                  clearError('endDate');
+                }}
                 onClick={(e) => (e.target as HTMLInputElement).showPicker?.()}
                 className={`w-full text-sm bg-slate-50 border rounded-lg pl-3.5 pr-10 py-2 focus:outline-none focus:ring-2 focus:bg-white transition-all ${
                   errors.endDate ? 'border-red-400 focus:ring-red-100' : 'border-slate-200 focus:ring-indigo-100 focus:border-indigo-500'
@@ -919,7 +988,10 @@ export default function ProjectFormMultilateral({
             rows={4}
             placeholder="Rédigez un résumé détaillé intégrant l'environnement d'impact du projet..."
             value={summary}
-            onChange={(e) => setSummary(e.target.value)}
+            onChange={(e) => {
+              setSummary(e.target.value);
+              clearError('summary');
+            }}
             className={`w-full text-sm bg-slate-50 border rounded-lg px-3.5 py-2.5 focus:outline-none focus:ring-2 focus:bg-white transition-all ${
               errors.summary ? 'border-red-400 focus:ring-red-100' : 'border-slate-200 focus:ring-indigo-100 focus:border-indigo-500'
             }`}
@@ -937,7 +1009,10 @@ export default function ProjectFormMultilateral({
             rows={3}
             placeholder="Formulez l'impact attendu et le but stratégique général..."
             value={objective}
-            onChange={(e) => setObjective(e.target.value)}
+            onChange={(e) => {
+              setObjective(e.target.value);
+              clearError('objective');
+            }}
             className={`w-full text-sm bg-slate-50 border rounded-lg px-3.5 py-2.5 focus:outline-none focus:ring-2 focus:bg-white transition-all ${
               errors.objective ? 'border-red-400 focus:ring-red-100' : 'border-slate-200 focus:ring-indigo-100 focus:border-indigo-500'
             }`}

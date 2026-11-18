@@ -7,7 +7,11 @@ import React from 'react';
 import { Globe2, Handshake, MapPin } from 'lucide-react';
 import { ResponsiveContainer, PieChart, Pie, Cell, Tooltip, Legend } from 'recharts';
 import { DashboardVisibility, Project } from '../../types';
-import { hasAnyVisibleBlockInSection, isDashboardBlockVisible } from '../../dashboard/dashboardVisibilityCatalog';
+import {
+  hasAnyVisibleBlockInSection,
+  hasAnyVisibleKpiInBlock,
+  isDashboardKpiVisible
+} from '../../dashboard/dashboardVisibilityCatalog';
 import { useBilateralKPIs } from '../../hooks/useBilateralKPIs';
 import SectionHeader from './SectionHeader';
 import DashboardSectionShell from './DashboardSectionShell';
@@ -24,13 +28,15 @@ interface BilateralKPISectionProps {
   projects: Project[];
   periodStart: string | null;
   periodEnd: string | null;
+  materialsPdfAction?: React.ReactNode;
 }
 
 export default function BilateralKPISection({
   visibility,
   projects,
   periodStart,
-  periodEnd
+  periodEnd,
+  materialsPdfAction
 }: BilateralKPISectionProps) {
   const { count, geographic, partnership, domainChartData, materialsStats, beneficiariesStats } =
     useBilateralKPIs(projects, periodStart, periodEnd);
@@ -48,12 +54,29 @@ export default function BilateralKPISection({
     );
   }
 
-  const showSummary = isDashboardBlockVisible(visibility, 'bilateral.summary');
-  const showGeography = isDashboardBlockVisible(visibility, 'bilateral.geography');
-  const showDomains = isDashboardBlockVisible(visibility, 'bilateral.domains');
-  const showPartnership = isDashboardBlockVisible(visibility, 'bilateral.partnership');
-  const showMaterials = isDashboardBlockVisible(visibility, 'bilateral.materials');
-  const showBeneficiaries = isDashboardBlockVisible(visibility, 'bilateral.beneficiaries');
+  const showSummary = hasAnyVisibleKpiInBlock(visibility, 'bilateral.summary');
+  const showGeography = hasAnyVisibleKpiInBlock(visibility, 'bilateral.geography');
+  const showDomains = hasAnyVisibleKpiInBlock(visibility, 'bilateral.domains');
+  const showPartnership = hasAnyVisibleKpiInBlock(visibility, 'bilateral.partnership');
+  const showMaterials = hasAnyVisibleKpiInBlock(visibility, 'bilateral.materials');
+  const showBeneficiaries = hasAnyVisibleKpiInBlock(visibility, 'bilateral.beneficiaries');
+
+  const showDiversiteGeographique = isDashboardKpiVisible(
+    visibility,
+    'bilateral.summary.diversiteGeographique'
+  );
+  const showPartenairesCombines = isDashboardKpiVisible(visibility, 'bilateral.summary.partenairesCombines');
+  const showChartContinents = isDashboardKpiVisible(visibility, 'bilateral.geography.chartContinents');
+  const showChartTopPays = isDashboardKpiVisible(visibility, 'bilateral.geography.chartTopPays');
+  const showChartDomaines = isDashboardKpiVisible(visibility, 'bilateral.domains.chartDomaines');
+  const showChartPartenairesEtrangers = isDashboardKpiVisible(
+    visibility,
+    'bilateral.partnership.chartPartenairesEtrangers'
+  );
+  const showChartPartenairesTunisiens = isDashboardKpiVisible(
+    visibility,
+    'bilateral.partnership.chartPartenairesTunisiens'
+  );
   const anyBlock = hasAnyVisibleBlockInSection(visibility, 'bilateral');
 
   return (
@@ -72,6 +95,7 @@ export default function BilateralKPISection({
 
       {showSummary && (
       <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+        {showDiversiteGeographique && (
         <KPICard
           title="Diversité géographique"
           value={`${geographic.uniqueCountries} pays`}
@@ -79,6 +103,8 @@ export default function BilateralKPISection({
           subtitle="Nombre de pays partenaires distincts (hors « Non spécifié »)"
           iconClassName="bg-blue-50 text-blue-600"
         />
+        )}
+        {showPartenairesCombines && (
         <KPICard
           title="Combinaisons partenaires"
           value={partnership.uniquePartnershipPairs}
@@ -86,28 +112,54 @@ export default function BilateralKPISection({
           subtitle="Paires uniques partenaire tunisien / partenaire étranger"
           iconClassName="bg-indigo-50 text-indigo-600"
         />
+        )}
       </div>
       )}
 
       {showGeography && (
-      <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
+      <div className={`grid grid-cols-1 ${showChartContinents && showChartTopPays ? 'lg:grid-cols-2' : ''} gap-6`}>
+        {showChartContinents && (
         <div className="bg-white p-4 rounded-xl border border-slate-200">
           <h4 className="text-xs font-bold text-slate-700 uppercase mb-3">Distribution par continent</h4>
           <div className="min-h-[220px] h-52">
             <ResponsiveContainer width="100%" height="100%">
               <PieChart>
-                <Pie data={geographic.continentData} dataKey="value" nameKey="name" cx="50%" cy="50%" outerRadius={70}>
+                <Pie
+                  data={geographic.continentData}
+                  dataKey="value"
+                  nameKey="name"
+                  cx="50%"
+                  cy="50%"
+                  outerRadius={64}
+                  label={({ value, payload, name }) => {
+                    const row = payload as { name?: string; sharePct?: number } | undefined;
+                    const continentName = row?.name ?? (typeof name === 'string' ? name : '') ?? '';
+                    const pct = row?.sharePct ?? 0;
+                    return `${continentName} : ${value ?? 0} (${pct} %)`;
+                  }}
+                  labelLine={{ stroke: '#94a3b8', strokeWidth: 1 }}
+                >
                   {geographic.continentData.map((_, i) => (
                     <Cell key={`bil-cont-${i}`} fill={COLORS_PALETTE[i % COLORS_PALETTE.length]} />
                   ))}
                 </Pie>
                 <Tooltip content={<ProjectsCountTooltip />} />
-                <Legend wrapperStyle={{ fontSize: '11px' }} />
+                <Legend
+                  wrapperStyle={{ fontSize: '11px' }}
+                  formatter={(value, entry) => {
+                    const payload = entry.payload as { value?: number; sharePct?: number } | undefined;
+                    const count = payload?.value ?? 0;
+                    const pct = payload?.sharePct ?? 0;
+                    return `${value} : ${count} (${pct} %)`;
+                  }}
+                />
               </PieChart>
             </ResponsiveContainer>
           </div>
         </div>
+        )}
 
+        {showChartTopPays && (
         <div className="bg-white p-4 rounded-xl border border-slate-200">
           <h4 className="text-xs font-bold text-slate-700 uppercase mb-3">Top 10 pays partenaires</h4>
           <RankedCountBarChart
@@ -117,10 +169,11 @@ export default function BilateralKPISection({
             usePalette
           />
         </div>
+        )}
       </div>
       )}
 
-      {showDomains && (
+      {showDomains && showChartDomaines && (
       <div className="bg-white p-5 md:p-6 rounded-xl border border-slate-200 space-y-4">
         <div>
           <h3 className="text-sm font-bold text-slate-900">Domaines d&apos;intervention</h3>
@@ -137,7 +190,12 @@ export default function BilateralKPISection({
       )}
 
       {showPartnership && (
-      <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+      <div
+        className={`grid grid-cols-1 ${
+          showChartPartenairesEtrangers && showChartPartenairesTunisiens ? 'md:grid-cols-2' : ''
+        } gap-4`}
+      >
+        {showChartPartenairesEtrangers && (
         <div className="bg-white p-4 rounded-xl border border-slate-200">
           <h4 className="text-xs font-bold text-slate-700 uppercase mb-2">Top partenaires étrangers</h4>
           <RankedCountBarChart
@@ -146,6 +204,8 @@ export default function BilateralKPISection({
             emptyMessage="Aucun partenaire étranger renseigné."
           />
         </div>
+        )}
+        {showChartPartenairesTunisiens && (
         <div className="bg-white p-4 rounded-xl border border-slate-200">
           <h4 className="text-xs font-bold text-slate-700 uppercase mb-2">Top partenaires tunisiens</h4>
           <RankedCountBarChart
@@ -154,6 +214,7 @@ export default function BilateralKPISection({
             emptyMessage="Aucun partenaire tunisien renseigné."
           />
         </div>
+        )}
       </div>
       )}
 
@@ -162,6 +223,9 @@ export default function BilateralKPISection({
           title="Matériels — bilatéraux"
           description="Valeur par projet et par bailleur (pays) pour les projets bilatéraux uniquement."
           stats={materialsStats}
+          visibility={visibility}
+          materialsBlockId="bilateral.materials"
+          headerAction={materialsPdfAction}
         />
       )}
 
@@ -170,6 +234,8 @@ export default function BilateralKPISection({
           title="Bénéficiaires — bilatéraux"
           description="Répartition des bénéficiaires pour les projets bilatéraux uniquement."
           stats={beneficiariesStats}
+          visibility={visibility}
+          beneficiariesBlockId="bilateral.beneficiaries"
         />
       )}
     </section>

@@ -15,6 +15,14 @@ function settings(overrides: Partial<AdminSettings> = {}): AdminSettings {
     multilateralTypes: ['Programme'],
     multilateralTargetGroups: ['Jeunes Diplômés'],
     budgetCurrencies: ['EUR', 'USD'],
+    tunisianPartners: [],
+    foreignPartners: [],
+    implementationPartners: [],
+    financialPartners: [],
+    projectManagers: [],
+    contactNames: [],
+    responsibleDepartments: [],
+    multilateralEmails: [],
     dashboardVisibility: DEFAULT_DASHBOARD_VISIBILITY,
     ...overrides,
   };
@@ -80,62 +88,63 @@ describe('addReferentialValue — cas nominaux', () => {
   });
 });
 
-describe('addReferentialValue — valeurs refusées', () => {
-  test.each(['', '   ', '\t', '\n'])('refuse la valeur vide %j', (value) => {
-    const result = addReferentialValue(settings(), 'bilateralTypes', value);
+describe(‘addReferentialValue — valeurs refusées’, () => {
+  test.each([‘’, ‘   ‘, ‘\t’, ‘\n’])(‘refuse la valeur vide %j’, (value) => {
+    const result = addReferentialValue(settings(), ‘bilateralTypes’, value);
 
     expect(result).toEqual({
       success: false,
-      error: 'La valeur ne peut pas être vide.',
+      error: ‘La valeur ne peut pas être vide.’,
     });
   });
 
-  test('refuse un doublon exact', () => {
-    const result = addReferentialValue(
-      settings(),
-      'bilateralDomains',
-      'Santé Publique'
-    );
+  test(‘réutilise silencieusement un doublon exact (wasExisting)’, () => {
+    const result = addReferentialValue(settings(), ‘bilateralDomains’, ‘Santé Publique’);
 
-    expect(result).toEqual({
-      success: false,
-      error: 'Cette valeur existe déjà dans la liste.',
-    });
+    expect(result.success).toBe(true);
+    if (result.success) {
+      expect(result.wasExisting).toBe(true);
+      expect(result.value).toBe(‘Santé Publique’);
+    }
   });
 
-  test('refuse un doublon insensible à la casse', () => {
-    const result = addReferentialValue(
-      settings(),
-      'bilateralDomains',
-      'santé publique'
-    );
+  test(‘réutilise silencieusement un doublon insensible à la casse’, () => {
+    const result = addReferentialValue(settings(), ‘bilateralDomains’, ‘santé publique’);
 
-    expect(result.success).toBe(false);
+    expect(result.success).toBe(true);
+    if (result.success) {
+      expect(result.wasExisting).toBe(true);
+    }
   });
 
-  test('refuse un doublon entouré d’espaces', () => {
-    const result = addReferentialValue(
-      settings(),
-      'bilateralDomains',
-      '  Santé Publique  '
-    );
+  test(‘réutilise silencieusement un doublon entouré d’espaces’, () => {
+    const result = addReferentialValue(settings(), ‘bilateralDomains’, ‘  Santé Publique  ‘);
 
-    expect(result.success).toBe(false);
+    expect(result.success).toBe(true);
+    if (result.success) {
+      expect(result.wasExisting).toBe(true);
+    }
   });
 
-  test('autorise une valeur proche mais distincte', () => {
+  test(‘autorise une valeur proche mais distincte’, () => {
     const result = addReferentialValue(
       settings(),
-      'bilateralDomains',
-      'Santé Publique Régionale'
+      ‘bilateralDomains’,
+      ‘Santé Publique Régionale’
     );
 
     expect(result.success).toBe(true);
+    if (result.success) {
+      expect(result.wasExisting).toBe(false);
+    }
   });
 
-  test('distingue des valeurs ne différant que par les accents', () => {
-    const result = addReferentialValue(settings(), 'bilateralDomains', 'Sante Publique');
+  test(‘traite identiquement les variantes avec/sans accents (clé canonique)’, () => {
+    const result = addReferentialValue(settings(), ‘bilateralDomains’, ‘Sante Publique’);
 
     expect(result.success).toBe(true);
+    if (result.success) {
+      expect(result.wasExisting).toBe(true); // canoniquement identique à "Santé Publique"
+    }
   });
 });

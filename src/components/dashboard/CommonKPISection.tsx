@@ -27,7 +27,11 @@ import {
   Legend
 } from 'recharts';
 import { DashboardVisibility, Project } from '../../types';
-import { hasAnyVisibleBlockInSection, isDashboardBlockVisible } from '../../dashboard/dashboardVisibilityCatalog';
+import {
+  hasAnyVisibleBlockInSection,
+  hasAnyVisibleKpiInBlock,
+  isDashboardKpiVisible
+} from '../../dashboard/dashboardVisibilityCatalog';
 import { useCommonKPIs } from '../../hooks/useCommonKPIs';
 import { formatCurrencyTND, formatCurrencyTNDCompact } from '../../utils/formatCurrencyTND';
 import SectionHeader from './SectionHeader';
@@ -35,7 +39,7 @@ import DashboardSectionShell from './DashboardSectionShell';
 import KPICard from './KPICard';
 import MaterialsAnalysisBlock from './MaterialsAnalysisBlock';
 import BeneficiariesAnalysisBlock from './BeneficiariesAnalysisBlock';
-import { BudgetTooltip } from './ChartTooltips';
+import { BudgetTooltip, ProjectsCountTooltip } from './ChartTooltips';
 import { COLORS_PALETTE } from './chartConstants';
 
 interface CommonKPISectionProps {
@@ -58,12 +62,39 @@ export default function CommonKPISection({
     periodStart,
     periodEnd
   );
-  const showFinancial = isDashboardBlockVisible(visibility, 'common.financial');
-  const showTemporal = isDashboardBlockVisible(visibility, 'common.temporal');
-  const showActivities = isDashboardBlockVisible(visibility, 'common.activities');
-  const showMaterials = isDashboardBlockVisible(visibility, 'common.materials');
-  const showBeneficiaries = isDashboardBlockVisible(visibility, 'common.beneficiaries');
+  const showFinancialBlock = hasAnyVisibleKpiInBlock(visibility, 'common.financial');
+  const showTemporalBlock = hasAnyVisibleKpiInBlock(visibility, 'common.temporal');
+  const showActivitiesBlock = hasAnyVisibleKpiInBlock(visibility, 'common.activities');
+  const showMaterials = hasAnyVisibleKpiInBlock(visibility, 'common.materials');
+  const showBeneficiaries = hasAnyVisibleKpiInBlock(visibility, 'common.beneficiaries');
   const anyBlock = hasAnyVisibleBlockInSection(visibility, 'common');
+
+  const showBudgetTotal = isDashboardKpiVisible(visibility, 'common.financial.budgetTotal');
+  const showBudgetMoyen = isDashboardKpiVisible(visibility, 'common.financial.budgetMoyen');
+  const showBudgetBilateral = isDashboardKpiVisible(visibility, 'common.financial.budgetBilateral');
+  const showBudgetMultilateral = isDashboardKpiVisible(visibility, 'common.financial.budgetMultilateral');
+  const showChartRepartition = isDashboardKpiVisible(visibility, 'common.financial.chartRepartition');
+  const showChartDevises = isDashboardKpiVisible(visibility, 'common.financial.chartDevises');
+  const showFinancialCards =
+    showBudgetTotal || showBudgetMoyen || showBudgetBilateral || showBudgetMultilateral;
+  const showFinancialCharts = showChartRepartition || showChartDevises;
+
+  const showTotalProjets = isDashboardKpiVisible(visibility, 'common.temporal.totalProjets');
+  const showRepartitionNombreProjetsParType = isDashboardKpiVisible(
+    visibility,
+    'common.temporal.repartitionNombreProjetsParType'
+  );
+  const showChartRepartitionNombreProjets = isDashboardKpiVisible(
+    visibility,
+    'common.temporal.chartRepartitionNombreProjets'
+  );
+  const showDureeMoyenne = isDashboardKpiVisible(visibility, 'common.temporal.dureeMoyenne');
+  const showEnCours = isDashboardKpiVisible(visibility, 'common.temporal.enCours');
+  const showEcheances6Mois = isDashboardKpiVisible(visibility, 'common.temporal.echeances6Mois');
+
+  const showTotalActivites = isDashboardKpiVisible(visibility, 'common.activities.totalActivites');
+  const showTauxRealisation = isDashboardKpiVisible(visibility, 'common.activities.tauxRealisation');
+  const showMoyenneParProjet = isDashboardKpiVisible(visibility, 'common.activities.moyenneParProjet');
 
   const bilBudgetShare =
     financial.totalTND > 0 ? Math.round((financial.bilateralTND / financial.totalTND) * 100) : 0;
@@ -74,7 +105,7 @@ export default function CommonKPISection({
     <DashboardSectionShell variant="common" id="dashboard-common-section">
       <section className="space-y-8">
       <SectionHeader
-        title="Partie commune"
+        title="Projet de partenariat MJS"
         description="Indicateurs transverses (finances, calendrier, activités, matériels et bénéficiaires) sur la période sélectionnée."
         icon={Database}
       />
@@ -83,11 +114,13 @@ export default function CommonKPISection({
         <p className="text-sm text-slate-500 italic px-1">Aucun indicateur activé pour cette section.</p>
       )}
 
-      {showFinancial && (
+      {showFinancialBlock && (
       <>
+      {showFinancialCards && (
       <div>
         <h3 className="text-xs font-bold text-slate-500 uppercase tracking-wider mb-3">KPI financiers</h3>
         <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+          {showBudgetTotal && (
           <KPICard
             title="Budget total (TND)"
             value={formatCurrencyTNDCompact(financial.totalTND)}
@@ -96,6 +129,8 @@ export default function CommonKPISection({
             icon={Landmark}
             subtitle="Somme des budgets TND déclarés sur la période"
           />
+          )}
+          {showBudgetMoyen && (
           <KPICard
             title="Budget moyen / projet"
             value={formatCurrencyTNDCompact(financial.averageTND)}
@@ -109,6 +144,8 @@ export default function CommonKPISection({
             }
             iconClassName="bg-emerald-50 text-emerald-600"
           />
+          )}
+          {showBudgetBilateral && (
           <KPICard
             title="Budget bilatéral"
             value={formatCurrencyTNDCompact(financial.bilateralTND)}
@@ -118,6 +155,8 @@ export default function CommonKPISection({
             subtitle={financial.totalTND > 0 ? `${bilBudgetShare} % du total TND` : 'Part du total non calculable'}
             iconClassName="bg-blue-50 text-blue-600"
           />
+          )}
+          {showBudgetMultilateral && (
           <KPICard
             title="Budget multilatéral"
             value={formatCurrencyTNDCompact(financial.multilateralTND)}
@@ -127,45 +166,51 @@ export default function CommonKPISection({
             subtitle={financial.totalTND > 0 ? `${mulBudgetShare} % du total TND` : 'Part du total non calculable'}
             iconClassName="bg-violet-50 text-violet-600"
           />
+          )}
         </div>
       </div>
+      )}
 
-      <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
-        <div className="bg-white p-5 rounded-xl border border-slate-200 space-y-4">
-          <div className="flex items-center justify-between">
-            <h4 className="text-xs font-bold text-slate-700 uppercase tracking-wider">
-              Répartition budgétaire par type
-            </h4>
-            <PieChartIcon className="h-4 w-4 text-emerald-500" />
+      {showFinancialCharts && (
+      <div className="space-y-6">
+        {showChartRepartition && (
+          <div className="bg-white p-5 rounded-xl border border-slate-200 space-y-4">
+            <div className="flex items-center justify-between">
+              <h4 className="text-xs font-bold text-slate-700 uppercase tracking-wider">
+                Répartition budgétaire par type
+              </h4>
+              <PieChartIcon className="h-4 w-4 text-emerald-500" />
+            </div>
+            <div className="h-48">
+              {financial.financialChartData.length === 0 ? (
+                <p className="text-xs text-slate-400 text-center py-16">Aucun budget déclaré.</p>
+              ) : (
+                <ResponsiveContainer width="100%" height="100%">
+                  <PieChart>
+                    <Pie
+                      data={financial.financialChartData}
+                      dataKey="value"
+                      nameKey="name"
+                      cx="50%"
+                      cy="50%"
+                      innerRadius={45}
+                      outerRadius={70}
+                      paddingAngle={3}
+                    >
+                      {financial.financialChartData.map((_, index) => (
+                        <Cell key={`fin-type-${index}`} fill={COLORS_PALETTE[index % COLORS_PALETTE.length]} />
+                      ))}
+                    </Pie>
+                    <Tooltip content={<BudgetTooltip />} />
+                    <Legend wrapperStyle={{ fontSize: '11px' }} />
+                  </PieChart>
+                </ResponsiveContainer>
+              )}
+            </div>
           </div>
-          <div className="h-48">
-            {financial.financialChartData.length === 0 ? (
-              <p className="text-xs text-slate-400 text-center py-16">Aucun budget déclaré.</p>
-            ) : (
-              <ResponsiveContainer width="100%" height="100%">
-                <PieChart>
-                  <Pie
-                    data={financial.financialChartData}
-                    dataKey="value"
-                    nameKey="name"
-                    cx="50%"
-                    cy="50%"
-                    innerRadius={45}
-                    outerRadius={70}
-                    paddingAngle={3}
-                  >
-                    {financial.financialChartData.map((_, index) => (
-                      <Cell key={`fin-type-${index}`} fill={COLORS_PALETTE[index % COLORS_PALETTE.length]} />
-                    ))}
-                  </Pie>
-                  <Tooltip content={<BudgetTooltip />} />
-                  <Legend wrapperStyle={{ fontSize: '11px' }} />
-                </PieChart>
-              </ResponsiveContainer>
-            )}
-          </div>
-        </div>
+        )}
 
+        {showChartDevises && (
         <div className="bg-white p-5 rounded-xl border border-slate-200 space-y-4">
           <div className="flex items-center justify-between">
             <div>
@@ -216,20 +261,51 @@ export default function CommonKPISection({
             )}
           </div>
         </div>
+        )}
       </div>
+      )}
       </>
       )}
 
-      {showTemporal && (
-      <div>
+      {showTemporalBlock && (
+      <div className="space-y-6">
         <h3 className="text-xs font-bold text-slate-500 uppercase tracking-wider mb-3">KPI temporels</h3>
         <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+          {showTotalProjets && (
           <KPICard
             title="Total projets"
             value={temporal.total}
             icon={Building2}
-            subtitle={`Répartition : ${temporal.bilateral} bilatéraux (${temporal.bilRatio} %) · ${temporal.multilateral} multilatéraux (${temporal.mulRatio} %)`}
+            subtitle="Projets sur la période sélectionnée"
           />
+          )}
+          {showRepartitionNombreProjetsParType && (
+          <>
+          <KPICard
+            title="Projets bilatéraux"
+            value={temporal.bilateral}
+            icon={Building2}
+            subtitle={
+              temporal.total > 0
+                ? `${temporal.bilRatio} % du nombre de projets`
+                : 'Aucun projet sur la période'
+            }
+            iconClassName="bg-blue-50 text-blue-600"
+          />
+          <KPICard
+            title="Projets multilatéraux (PTF)"
+            value={temporal.multilateral}
+            icon={Building2}
+            subtitle={
+              temporal.total > 0
+                ? `${temporal.mulRatio} % du nombre de projets`
+                : 'Aucun projet sur la période'
+            }
+            iconClassName="bg-violet-50 text-violet-600"
+          />
+          </>
+          )}
+          {showDureeMoyenne && (
           <KPICard
             title="Durée moyenne"
             value={`${temporal.averageDurationMonths.toLocaleString('fr-FR', { maximumFractionDigits: 1 })} mois`}
@@ -237,6 +313,8 @@ export default function CommonKPISection({
             subtitle="Durée calendaire moyenne (début → fin) par projet"
             iconClassName="bg-cyan-50 text-cyan-600"
           />
+          )}
+          {showEnCours && (
           <KPICard
             title="En cours"
             value={temporal.running}
@@ -244,6 +322,8 @@ export default function CommonKPISection({
             subtitle={`${temporal.notStarted} à venir · ${temporal.completed} terminés (statut calendaire)`}
             iconClassName="bg-amber-50 text-amber-600"
           />
+          )}
+          {showEcheances6Mois && (
           <KPICard
             title="Échéances (6 mois)"
             value={temporal.upcomingEndWithin6Months}
@@ -251,20 +331,74 @@ export default function CommonKPISection({
             subtitle="Projets dont la date de fin est dans les 6 prochains mois"
             iconClassName="bg-rose-50 text-rose-600"
           />
+          )}
         </div>
+
+        {showChartRepartitionNombreProjets && (
+          <div className="bg-white p-5 rounded-xl border border-slate-200 space-y-4">
+            <div className="flex items-center justify-between">
+              <h4 className="text-xs font-bold text-slate-700 uppercase tracking-wider">
+                Répartition du nombre de projets par type
+              </h4>
+              <PieChartIcon className="h-4 w-4 text-blue-500" />
+            </div>
+            <div className="h-52">
+              {temporal.projectCountByTypeChartData.length === 0 ? (
+                <p className="text-xs text-slate-400 text-center py-16">Aucun projet sur la période.</p>
+              ) : (
+                <ResponsiveContainer width="100%" height="100%">
+                  <PieChart>
+                    <Pie
+                      data={temporal.projectCountByTypeChartData}
+                      dataKey="value"
+                      nameKey="name"
+                      cx="50%"
+                      cy="50%"
+                      innerRadius={42}
+                      outerRadius={64}
+                      paddingAngle={3}
+                      label={({ value, payload }) => {
+                        const pct = (payload as { sharePct?: number } | undefined)?.sharePct ?? 0;
+                        return `${value ?? 0} (${pct} %)`;
+                      }}
+                      labelLine={{ stroke: '#94a3b8', strokeWidth: 1 }}
+                    >
+                      {temporal.projectCountByTypeChartData.map((_, index) => (
+                        <Cell key={`temp-proj-count-${index}`} fill={COLORS_PALETTE[index % COLORS_PALETTE.length]} />
+                      ))}
+                    </Pie>
+                    <Tooltip content={<ProjectsCountTooltip />} />
+                    <Legend
+                      wrapperStyle={{ fontSize: '11px' }}
+                      formatter={(value, entry) => {
+                        const payload = entry.payload as { value?: number; sharePct?: number } | undefined;
+                        const count = payload?.value ?? 0;
+                        const pct = payload?.sharePct ?? 0;
+                        return `${value} : ${count} (${pct} %)`;
+                      }}
+                    />
+                  </PieChart>
+                </ResponsiveContainer>
+              )}
+            </div>
+          </div>
+        )}
       </div>
       )}
 
-      {showActivities && (
+      {showActivitiesBlock && (
       <div>
         <h3 className="text-xs font-bold text-slate-500 uppercase tracking-wider mb-3">KPI activités</h3>
         <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
+          {showTotalActivites && (
           <KPICard
             title="Total activités"
             value={activities.totalActivities}
             icon={Milestone}
             subtitle="Activités enregistrées sur tous les projets filtrés"
           />
+          )}
+          {showTauxRealisation && (
           <KPICard
             title="Taux de réalisation"
             value={`${activities.activityRate}%`}
@@ -272,6 +406,8 @@ export default function CommonKPISection({
             subtitle={`${activities.completedActivities} réalisées sur ${activities.totalActivities} activités`}
             iconClassName="bg-emerald-50 text-emerald-600"
           />
+          )}
+          {showMoyenneParProjet && (
           <KPICard
             title="Moyenne / projet"
             value={activities.averagePerProject}
@@ -279,15 +415,27 @@ export default function CommonKPISection({
             subtitle="Nombre moyen d'activités par projet"
             iconClassName="bg-indigo-50 text-indigo-600"
           />
+          )}
         </div>
       </div>
       )}
 
       {showMaterials && (
-        <MaterialsAnalysisBlock stats={materialsStats} headerAction={materialsPdfAction} />
+        <MaterialsAnalysisBlock
+          stats={materialsStats}
+          headerAction={materialsPdfAction}
+          visibility={visibility}
+          materialsBlockId="common.materials"
+        />
       )}
 
-      {showBeneficiaries && <BeneficiariesAnalysisBlock stats={beneficiariesStats} />}
+      {showBeneficiaries && (
+        <BeneficiariesAnalysisBlock
+          stats={beneficiariesStats}
+          visibility={visibility}
+          beneficiariesBlockId="common.beneficiaries"
+        />
+      )}
       </section>
     </DashboardSectionShell>
   );

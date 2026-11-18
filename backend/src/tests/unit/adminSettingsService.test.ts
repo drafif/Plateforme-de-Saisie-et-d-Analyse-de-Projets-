@@ -28,6 +28,14 @@ const validSettings = {
   multilateralTypes: ['Programme A'],
   multilateralTargetGroups: ['Groupe A'],
   budgetCurrencies: ['EUR', 'USD'],
+  tunisianPartners: [] as string[],
+  foreignPartners: [] as string[],
+  implementationPartners: [] as string[],
+  financialPartners: [] as string[],
+  projectManagers: [] as string[],
+  contactNames: [] as string[],
+  responsibleDepartments: [] as string[],
+  multilateralEmails: [] as string[],
   dashboardVisibility: buildDefaultDashboardVisibility(),
 };
 
@@ -46,7 +54,7 @@ describe('AdminSettingsService.getSettings', () => {
     await expect(service.getSettings()).resolves.toEqual(validSettings);
   });
 
-  test('retourne des valeurs par défaut non vides quand rien n’est enregistré', async () => {
+  test("retourne des valeurs par défaut non vides quand rien n'est enregistré", async () => {
     prismaAdminSettings.findFirst.mockResolvedValue(null);
 
     const settings = await service.getSettings();
@@ -69,7 +77,7 @@ describe('AdminSettingsService.getSettings', () => {
     expect(settings.dashboardVisibility.blocks['common.financial']).toBe(true);
   });
 
-  test('retourne les quatre référentiels et rien d’autre', async () => {
+  test("retourne tous les référentiels et rien d'autre", async () => {
     prismaAdminSettings.findFirst.mockResolvedValue({
       id: 'settings-1',
       updatedBy: 'user-1',
@@ -80,9 +88,17 @@ describe('AdminSettingsService.getSettings', () => {
       'bilateralDomains',
       'bilateralTypes',
       'budgetCurrencies',
+      'contactNames',
       'dashboardVisibility',
+      'financialPartners',
+      'foreignPartners',
+      'implementationPartners',
+      'multilateralEmails',
       'multilateralTargetGroups',
       'multilateralTypes',
+      'projectManagers',
+      'responsibleDepartments',
+      'tunisianPartners',
     ]);
   });
 
@@ -121,7 +137,7 @@ describe('AdminSettingsService.updateSettings', () => {
     expect(tx.adminSettings.update).not.toHaveBeenCalled();
   });
 
-  test('trace l’auteur de la modification', async () => {
+  test("trace l'auteur de la modification", async () => {
     tx.adminSettings.findFirst.mockResolvedValue({ id: 'settings-1' });
 
     await service.updateSettings(validSettings, 'user-9');
@@ -143,7 +159,7 @@ describe('AdminSettingsService.updateSettings', () => {
     ).rejects.toThrow();
   });
 
-  test('valide avant d’ouvrir la transaction', async () => {
+  test("valide avant d'ouvrir la transaction", async () => {
     await expect(service.updateSettings(null, 'user-1')).rejects.toThrow();
     expect(tx.adminSettings.findFirst).not.toHaveBeenCalled();
   });

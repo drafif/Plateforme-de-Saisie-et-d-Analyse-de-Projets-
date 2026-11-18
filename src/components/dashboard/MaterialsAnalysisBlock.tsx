@@ -3,7 +3,7 @@
  * SPDX-License-Identifier: Apache-2.0
  */
 
-import React from 'react';
+import React, { useMemo } from 'react';
 import { Building2, Database, Sparkles } from 'lucide-react';
 import {
   ResponsiveContainer,
@@ -17,9 +17,14 @@ import {
 } from 'recharts';
 import { MaterialsStats } from '../../hooks/dashboard/computeMaterialsStats';
 import { formatCurrencyTND, formatCurrencyTNDCompact } from '../../utils/formatCurrencyTND';
+import { isDashboardKpiVisible } from '../../dashboard/dashboardVisibilityCatalog';
+import type { DashboardKpiId, DashboardVisibility } from '../../types';
 import { COLORS_PALETTE } from './chartConstants';
 import { formatMaterialsValueAxisTick } from '../../utils/chartAxisFormatters';
+import { yAxisWidthForCategoryLabels } from '../../utils/chartYAxisLayout';
 import KPICard from './KPICard';
+
+type MaterialsKpiBlockId = 'common.materials' | 'bilateral.materials' | 'multilateral.materials';
 
 interface MaterialsAnalysisBlockProps {
   title?: string;
@@ -27,6 +32,12 @@ interface MaterialsAnalysisBlockProps {
   stats: MaterialsStats;
   headerAction?: React.ReactNode;
   compact?: boolean;
+  visibility?: DashboardVisibility;
+  materialsBlockId?: MaterialsKpiBlockId;
+}
+
+function materialsKpiId(blockId: MaterialsKpiBlockId, key: string): DashboardKpiId {
+  return `${blockId}.${key}` as DashboardKpiId;
 }
 
 export default function MaterialsAnalysisBlock({
@@ -34,10 +45,23 @@ export default function MaterialsAnalysisBlock({
   description = 'Valeur des matériels par projet et par bailleur / source.',
   stats,
   headerAction,
-  compact = false
+  compact = false,
+  visibility,
+  materialsBlockId = 'common.materials'
 }: MaterialsAnalysisBlockProps) {
+  const showKpi = (key: string) =>
+    !visibility || isDashboardKpiVisible(visibility, materialsKpiId(materialsBlockId, key));
+
   const projectChartData = compact ? stats.projectData.slice(0, 10) : stats.projectData;
   const donorChartData = compact ? stats.donorData.slice(0, 10) : stats.donorData;
+  const projectYAxisWidth = useMemo(
+    () => yAxisWidthForCategoryLabels(projectChartData.map((d) => d.name)),
+    [projectChartData]
+  );
+  const donorYAxisWidth = useMemo(
+    () => yAxisWidthForCategoryLabels(donorChartData.map((d) => d.name)),
+    [donorChartData]
+  );
   const projectsWithMaterial = stats.projectData.length;
   const totalProjectsHint =
     projectsWithMaterial > 0
@@ -58,6 +82,7 @@ export default function MaterialsAnalysisBlock({
       </div>
 
       <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+        {showKpi('valeurTotale') && (
         <KPICard
           title="Valeur totale matériels"
           value={formatCurrencyTNDCompact(stats.totalValue)}
@@ -67,6 +92,8 @@ export default function MaterialsAnalysisBlock({
           subtitle="Cumul des quantités × prix unitaire (TND)"
           iconClassName="bg-indigo-50 text-indigo-600"
         />
+        )}
+        {showKpi('nombreEquipements') && (
         <KPICard
           title="Nombre d'équipements"
           value={`${stats.totalQuantity} unités`}
@@ -74,6 +101,8 @@ export default function MaterialsAnalysisBlock({
           subtitle="Quantités enregistrées"
           iconClassName="bg-emerald-50 text-emerald-600"
         />
+        )}
+        {showKpi('projetsDotes') && (
         <KPICard
           title="Projets dotés"
           value={`${projectsWithMaterial}`}
@@ -81,9 +110,12 @@ export default function MaterialsAnalysisBlock({
           subtitle={totalProjectsHint}
           iconClassName="bg-amber-50 text-amber-600"
         />
+        )}
       </div>
 
+      {(showKpi('chartParProjet') || showKpi('chartParBailleur')) && (
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
+        {showKpi('chartParProjet') && (
         <div className="bg-slate-50/50 p-4 rounded-xl border border-slate-100 space-y-3">
           <h4 className="text-xs font-bold text-slate-700 uppercase tracking-wider">
             Valeur des Matériels par Projet
@@ -98,7 +130,7 @@ export default function MaterialsAnalysisBlock({
                 <BarChart
                   data={projectChartData}
                   layout="vertical"
-                  margin={{ left: 10, right: 30, top: 10, bottom: 10 }}
+                  margin={{ left: 4, right: 30, top: 10, bottom: 10 }}
                 >
                   <CartesianGrid strokeDasharray="3 3" stroke="#f1f5f9" />
                   <XAxis
@@ -112,8 +144,8 @@ export default function MaterialsAnalysisBlock({
                     dataKey="name"
                     stroke="#94a3b8"
                     fontSize={10}
-                    width={120}
-                    tickFormatter={(v) => (v.length > 18 ? `${v.substring(0, 15)}...` : v)}
+                    width={projectYAxisWidth}
+                    tick={{ fill: '#64748b' }}
                   />
                   <Tooltip
                     formatter={(value: number) => [formatCurrencyTND(Number(value)), 'Valeur']}
@@ -129,7 +161,9 @@ export default function MaterialsAnalysisBlock({
             )}
           </div>
         </div>
+        )}
 
+        {showKpi('chartParBailleur') && (
         <div className="bg-slate-50/50 p-4 rounded-xl border border-slate-100 space-y-3">
           <h4 className="text-xs font-bold text-slate-700 uppercase tracking-wider">
             Valeur des Matériels par Bailleur / Source
@@ -144,7 +178,7 @@ export default function MaterialsAnalysisBlock({
                 <BarChart
                   data={donorChartData}
                   layout="vertical"
-                  margin={{ left: 10, right: 30, top: 10, bottom: 10 }}
+                  margin={{ left: 4, right: 30, top: 10, bottom: 10 }}
                 >
                   <CartesianGrid strokeDasharray="3 3" stroke="#f1f5f9" />
                   <XAxis
@@ -158,8 +192,8 @@ export default function MaterialsAnalysisBlock({
                     dataKey="name"
                     stroke="#94a3b8"
                     fontSize={10}
-                    width={120}
-                    tickFormatter={(v) => (v.length > 18 ? `${v.substring(0, 15)}...` : v)}
+                    width={donorYAxisWidth}
+                    tick={{ fill: '#64748b' }}
                   />
                   <Tooltip
                     formatter={(value: number) => [formatCurrencyTND(Number(value)), 'Valeur']}
@@ -178,7 +212,9 @@ export default function MaterialsAnalysisBlock({
             )}
           </div>
         </div>
+        )}
       </div>
+      )}
     </div>
   );
 }

@@ -243,6 +243,12 @@ describe('CreateProjectSchema — règles multilatérales', () => {
     expect(issuePaths(error)).toContain('budgetTND');
   });
 
+  test('accepte un budget TND égal à 0', () => {
+    expect(
+      CreateProjectSchema.safeParse({ ...validMultilateral, budgetTND: 0 }).success
+    ).toBe(true);
+  });
+
   test('exige un gouvernorat quand la localisation est locale', () => {
     const error = expectInvalid({
       ...validMultilateral,

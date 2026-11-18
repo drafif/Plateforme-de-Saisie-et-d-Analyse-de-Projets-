@@ -111,9 +111,73 @@ export type DashboardBlockId =
   | 'multilateral.materials'
   | 'multilateral.beneficiaries';
 
+/** Identifiants KPI (bloc + clé), ex. common.financial.budgetTotal */
+export type DashboardKpiId =
+  | 'common.financial.budgetTotal'
+  | 'common.financial.budgetMoyen'
+  | 'common.financial.budgetBilateral'
+  | 'common.financial.budgetMultilateral'
+  | 'common.financial.chartRepartition'
+  | 'common.financial.chartDevises'
+  | 'common.temporal.totalProjets'
+  | 'common.temporal.repartitionNombreProjetsParType'
+  | 'common.temporal.chartRepartitionNombreProjets'
+  | 'common.temporal.dureeMoyenne'
+  | 'common.temporal.enCours'
+  | 'common.temporal.echeances6Mois'
+  | 'common.activities.totalActivites'
+  | 'common.activities.tauxRealisation'
+  | 'common.activities.moyenneParProjet'
+  | 'common.materials.valeurTotale'
+  | 'common.materials.nombreEquipements'
+  | 'common.materials.projetsDotes'
+  | 'common.materials.chartParProjet'
+  | 'common.materials.chartParBailleur'
+  | 'common.beneficiaries.totalBeneficiaires'
+  | 'common.beneficiaries.typesDistincts'
+  | 'common.beneficiaries.projetsConcernes'
+  | 'common.beneficiaries.chartParProjet'
+  | 'common.beneficiaries.chartParType'
+  | 'bilateral.summary.diversiteGeographique'
+  | 'bilateral.summary.partenairesCombines'
+  | 'bilateral.geography.chartContinents'
+  | 'bilateral.geography.chartTopPays'
+  | 'bilateral.domains.chartDomaines'
+  | 'bilateral.partnership.chartPartenairesEtrangers'
+  | 'bilateral.partnership.chartPartenairesTunisiens'
+  | 'bilateral.materials.valeurTotale'
+  | 'bilateral.materials.nombreEquipements'
+  | 'bilateral.materials.projetsDotes'
+  | 'bilateral.materials.chartParProjet'
+  | 'bilateral.materials.chartParBailleur'
+  | 'bilateral.beneficiaries.totalBeneficiaires'
+  | 'bilateral.beneficiaries.typesDistincts'
+  | 'bilateral.beneficiaries.projetsConcernes'
+  | 'bilateral.beneficiaries.chartParProjet'
+  | 'bilateral.beneficiaries.chartParType'
+  | 'multilateral.summary.realisationMoyenne'
+  | 'multilateral.summary.couvertureTerritoriale'
+  | 'multilateral.summary.objectifsDocumentes'
+  | 'multilateral.localization.chartNationalVsLocal'
+  | 'multilateral.localization.chartGouvernorats'
+  | 'multilateral.projectTypes.chartTypesProjets'
+  | 'multilateral.governance.chartBailleursFinanciers'
+  | 'multilateral.governance.chartTranchesRealisation'
+  | 'multilateral.materials.valeurTotale'
+  | 'multilateral.materials.nombreEquipements'
+  | 'multilateral.materials.projetsDotes'
+  | 'multilateral.materials.chartParProjet'
+  | 'multilateral.materials.chartParBailleur'
+  | 'multilateral.beneficiaries.totalBeneficiaires'
+  | 'multilateral.beneficiaries.typesDistincts'
+  | 'multilateral.beneficiaries.projetsConcernes'
+  | 'multilateral.beneficiaries.chartParProjet'
+  | 'multilateral.beneficiaries.chartParType';
+
 export interface DashboardVisibility {
   sections: Record<DashboardSectionId, boolean>;
   blocks: Record<DashboardBlockId, boolean>;
+  kpis: Record<DashboardKpiId, boolean>;
 }
 
 export interface AdminSettings {
@@ -123,6 +187,17 @@ export interface AdminSettings {
   multilateralTargetGroups: string[];
   /** Codes ISO 4217 (3 lettres majuscules), ex. EUR, USD */
   budgetCurrencies: string[];
+  /** Référentiels partenaires bilatéraux */
+  tunisianPartners: string[];
+  foreignPartners: string[];
+  /** Référentiels partenaires et responsables multilatéraux */
+  implementationPartners: string[];
+  financialPartners: string[];
+  projectManagers: string[];
+  contactNames: string[];
+  responsibleDepartments: string[];
+  /** Emails multilatéraux (normalisés en minuscules) */
+  multilateralEmails: string[];
   dashboardVisibility: DashboardVisibility;
 }
 

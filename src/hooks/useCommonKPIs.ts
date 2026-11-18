@@ -104,12 +104,23 @@ export function useCommonKPIs(
     });
 
     const total = projects.length;
+    const projectCountByTypeChartData = [
+      { name: 'Projets Bilatéraux', value: bilateral },
+      { name: 'Projets Multilatéraux', value: multilateral }
+    ]
+      .filter((item) => item.value > 0)
+      .map((item) => ({
+        ...item,
+        sharePct: total > 0 ? Math.round((item.value / total) * 100) : 0
+      }));
+
     return {
       total,
       bilateral,
       multilateral,
       bilRatio: total > 0 ? Math.round((bilateral / total) * 100) : 0,
       mulRatio: total > 0 ? Math.round((multilateral / total) * 100) : 0,
+      projectCountByTypeChartData,
       averageDurationMonths: total > 0 ? Math.round((sumMonths / total) * 10) / 10 : 0,
       notStarted,
       running,

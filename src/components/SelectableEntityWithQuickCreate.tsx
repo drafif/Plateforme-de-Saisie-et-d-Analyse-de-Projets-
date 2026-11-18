@@ -4,10 +4,10 @@
  */
 
 import React, { useState } from 'react';
-import { createPortal } from 'react-dom';
 import { AdminSettings } from '../types';
-import { ReferentialKey, addReferentialValue } from '../referentialUtils';
-import { Plus, X } from 'lucide-react';
+import { ReferentialKey } from '../referentialUtils';
+import { Plus } from 'lucide-react';
+import ManageReferentialModal from './ManageReferentialModal';
 
 interface BaseQuickCreateProps {
   id: string;
@@ -34,106 +34,42 @@ interface MultiSelectModeProps extends BaseQuickCreateProps {
   selectedValues: string[];
   onToggle: (value: string) => void;
   description?: string;
+  error?: string;
 }
 
 export type SelectableEntityWithQuickCreateProps = SelectModeProps | MultiSelectModeProps;
 
-function QuickCreateModal({
-  title,
-  inputId,
-  onClose,
-  onSubmit,
-  error
-}: {
-  title: string;
-  inputId: string;
-  onClose: () => void;
-  onSubmit: (value: string) => void;
-  error: string | null;
-}) {
-  const [draft, setDraft] = useState('');
-
-  const submitDraft = () => {
-    onSubmit(draft);
-  };
-
-  return createPortal(
-    <div className="fixed inset-0 z-[100] flex items-center justify-center p-4">
-      <div
-        className="absolute inset-0 bg-slate-900/50 backdrop-blur-[1px]"
-        onClick={onClose}
-        aria-hidden="true"
-      />
-      <div
-        className="relative w-full max-w-md bg-white rounded-xl border border-slate-200 shadow-2xl overflow-hidden"
-        role="dialog"
-        aria-modal="true"
-        aria-labelledby={`${inputId}-modal-title`}
-      >
-        <div className="flex items-center justify-between px-5 py-4 border-b border-slate-100 bg-slate-50">
-          <h4 id={`${inputId}-modal-title`} className="text-sm font-bold text-slate-900">
-            {title}
-          </h4>
-          <button
-            type="button"
-            onClick={onClose}
-            className="p-1.5 rounded-lg text-slate-400 hover:text-slate-700 hover:bg-slate-200 transition-colors cursor-pointer"
-            aria-label="Fermer"
-          >
-            <X className="h-5 w-5" />
-          </button>
-        </div>
-
-        {/* Pas de <form> : évite la soumission du formulaire projet parent (HTML interdit les forms imbriqués) */}
-        <div className="p-5 space-y-4">
-          <div className="space-y-1.5">
-            <label htmlFor={inputId} className="block text-xs font-semibold text-slate-700">
-              Nouvelle valeur
-            </label>
-            <input
-              id={inputId}
-              type="text"
-              autoFocus
-              value={draft}
-              onChange={(e) => setDraft(e.target.value)}
-              onKeyDown={(e) => {
-                if (e.key === 'Enter') {
-                  e.preventDefault();
-                  e.stopPropagation();
-                  submitDraft();
-                }
-              }}
-              placeholder="Saisir la nouvelle entrée..."
-              className={`w-full text-sm bg-slate-50 border rounded-lg px-3.5 py-2 focus:outline-none focus:ring-2 focus:bg-white transition-all ${
-                error
-                  ? 'border-red-400 focus:ring-red-100'
-                  : 'border-slate-200 focus:ring-indigo-100 focus:border-indigo-500'
-              }`}
-            />
-            {error && <p className="text-xs text-red-600">{error}</p>}
-          </div>
-
-          <div className="flex justify-end gap-2 pt-1">
-            <button
-              type="button"
-              onClick={onClose}
-              className="px-4 py-2 text-xs font-semibold text-slate-600 bg-slate-100 hover:bg-slate-200 rounded-lg transition-colors cursor-pointer"
-            >
-              Annuler
-            </button>
-            <button
-              type="button"
-              onClick={submitDraft}
-              className="px-4 py-2 text-xs font-semibold text-white bg-indigo-600 hover:bg-indigo-700 rounded-lg transition-colors cursor-pointer"
-            >
-              Enregistrer
-            </button>
-          </div>
-        </div>
-      </div>
-    </div>,
-    document.body
-  );
+function referentialManageTitle(settingsKey: ReferentialKey): string {
+  switch (settingsKey) {
+    case 'bilateralTypes':
+      return 'Types de projets bilatéraux';
+    case 'bilateralDomains':
+      return "Domaines d'intervention bilatéraux";
+    case 'multilateralTypes':
+      return 'Types de projets multilatéraux';
+    case 'multilateralTargetGroups':
+      return 'Groupes cibles multilatéraux';
+    case 'budgetCurrencies':
+      return 'Devises budgétaires';
+    case 'tunisianPartners':
+      return 'Partenaires tunisiens';
+    case 'foreignPartners':
+      return 'Partenaires étrangers';
+    case 'implementationPartners':
+      return 'Partenaires de mise en œuvre';
+    case 'financialPartners':
+      return 'Partenaires financiers';
+    case 'projectManagers':
+      return 'Chefs de projet';
+    case 'contactNames':
+      return 'Contacts';
+    case 'responsibleDepartments':
+      return 'Départements responsables';
+    case 'multilateralEmails':
+      return 'Emails multilatéraux';
+    default:
+      return 'Gestion de la liste';
+  }
 }
 
 export default function SelectableEntityWithQuickCreate(props: SelectableEntityWithQuickCreateProps) {
@@ -148,45 +84,66 @@ export default function SelectableEntityWithQuickCreate(props: SelectableEntityW
   } = props;
 
   const [modalOpen, setModalOpen] = useState(false);
-  const [modalError, setModalError] = useState<string | null>(null);
 
-  const modalTitle =
-    settingsKey === 'bilateralTypes'
-      ? 'Nouveau type de projet bilatéral'
-      : settingsKey === 'bilateralDomains'
-        ? 'Nouveau domaine d\'intervention'
-        : settingsKey === 'multilateralTypes'
-          ? 'Nouveau type de projet multilatéral'
-          : 'Nouveau groupe cible';
+  const modalTitle = referentialManageTitle(settingsKey);
 
-  const handleQuickCreate = (rawValue: string) => {
-    const result = addReferentialValue(settings, settingsKey, rawValue);
-    if (result.success === false) {
-      setModalError(result.error);
-      return;
-    }
-    onUpdateSettings(result.settings, { silent: true });
-    setModalOpen(false);
-    setModalError(null);
-
+  const handleValueAdded = (value: string) => {
+    // Si la valeur existait déjà (doublon canonique), on la sélectionne silencieusement
     if (props.mode === 'multiselect') {
-      if (!props.selectedValues.includes(result.value)) {
-        props.onToggle(result.value);
+      if (!props.selectedValues.includes(value)) {
+        props.onToggle(value);
       }
     } else {
-      props.onChange(result.value);
+      props.onChange(value);
+    }
+  };
+
+  const handleValueRenamed = (oldValue: string, newValue: string) => {
+    if (props.mode === 'multiselect') {
+      if (props.selectedValues.includes(oldValue)) {
+        props.onToggle(oldValue);
+        if (!props.selectedValues.includes(newValue)) {
+          props.onToggle(newValue);
+        }
+      }
+    } else if (props.value === oldValue) {
+      props.onChange(newValue);
+    }
+  };
+
+  const handleValueDeleted = (value: string) => {
+    if (props.mode === 'multiselect') {
+      if (props.selectedValues.includes(value)) {
+        props.onToggle(value);
+      }
+    } else if (props.value === value) {
+      props.onChange('');
     }
   };
 
   const openModal = (e: React.MouseEvent) => {
     e.preventDefault();
     e.stopPropagation();
-    setModalError(null);
     setModalOpen(true);
   };
 
+  const manageModal = modalOpen ? (
+    <ManageReferentialModal
+      isOpen={modalOpen}
+      onClose={() => setModalOpen(false)}
+      title={modalTitle}
+      settingsKey={settingsKey}
+      settings={settings}
+      onUpdateSettings={onUpdateSettings}
+      onValueAdded={handleValueAdded}
+      onValueRenamed={handleValueRenamed}
+      onValueDeleted={handleValueDeleted}
+      inputIdPrefix={`${id}-referential`}
+    />
+  ) : null;
+
   if (props.mode === 'multiselect') {
-    const { selectedValues, onToggle, description } = props;
+    const { selectedValues, onToggle, description, error } = props;
     return (
       <div className="space-y-2" id={id}>
         <div className="flex items-center justify-between gap-2">
@@ -197,7 +154,7 @@ export default function SelectableEntityWithQuickCreate(props: SelectableEntityW
               id={`${id}-quick-create-btn`}
               onClick={openModal}
               className="shrink-0 p-1.5 text-indigo-600 bg-indigo-50 hover:bg-indigo-100 border border-indigo-200 rounded-lg transition-colors cursor-pointer"
-              title="Ajouter une nouvelle valeur"
+              title="Gérer la liste (ajouter, modifier, supprimer)"
             >
               <Plus className="h-4 w-4" />
             </button>
@@ -205,7 +162,11 @@ export default function SelectableEntityWithQuickCreate(props: SelectableEntityW
         </div>
         {description && <p className="text-xs text-slate-500 mb-2">{description}</p>}
 
-        <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 gap-2.5 max-h-48 overflow-y-auto p-3 bg-slate-50 border border-slate-100 rounded-lg">
+        <div
+          className={`grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 gap-2.5 max-h-48 overflow-y-auto p-3 bg-slate-50 border rounded-lg ${
+            error ? 'border-red-400' : 'border-slate-100'
+          }`}
+        >
           {options.map((option, i) => {
             const isChecked = selectedValues.includes(option);
             return (
@@ -230,27 +191,19 @@ export default function SelectableEntityWithQuickCreate(props: SelectableEntityW
             );
           })}
         </div>
+        {error && <p className="text-xs text-red-600">{error}</p>}
 
-        {modalOpen && (
-          <QuickCreateModal
-            title={modalTitle}
-            inputId={`${id}-quick-create-input`}
-            onClose={() => setModalOpen(false)}
-            onSubmit={handleQuickCreate}
-            error={modalError}
-          />
-        )}
+        {manageModal}
       </div>
     );
   }
 
-  const { value, onChange, error, helperText, required, selectClassName } = props;
+  const { value, onChange, error, helperText, selectClassName } = props;
 
   return (
     <div className="space-y-1.5" id={id}>
       <label htmlFor={`${id}-select`} className="block text-sm font-medium text-slate-700">
         {label}
-        {required && <span className="text-red-500"> *</span>}
       </label>
       <div className="flex items-start gap-2">
         <select
@@ -279,7 +232,7 @@ export default function SelectableEntityWithQuickCreate(props: SelectableEntityW
             id={`${id}-quick-create-btn`}
             onClick={openModal}
             className="shrink-0 p-2.5 text-indigo-600 bg-indigo-50 hover:bg-indigo-100 border border-indigo-200 rounded-lg transition-colors cursor-pointer mt-0"
-            title="Ajouter une nouvelle valeur"
+            title="Gérer la liste (ajouter, modifier, supprimer)"
           >
             <Plus className="h-4 w-4" />
           </button>
@@ -288,15 +241,7 @@ export default function SelectableEntityWithQuickCreate(props: SelectableEntityW
       {error && <p className="text-xs text-red-600">{error}</p>}
       {helperText && <p className="text-[11px] text-slate-400">{helperText}</p>}
 
-      {modalOpen && (
-        <QuickCreateModal
-          title={modalTitle}
-          inputId={`${id}-quick-create-input`}
-          onClose={() => setModalOpen(false)}
-          onSubmit={handleQuickCreate}
-          error={modalError}
-        />
-      )}
+      {manageModal}
     </div>
   );
 }

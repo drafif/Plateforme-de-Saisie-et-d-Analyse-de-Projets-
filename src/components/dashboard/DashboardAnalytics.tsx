@@ -4,13 +4,13 @@
  */
 
 import React from 'react';
-import { Printer } from 'lucide-react';
 import { DashboardVisibility, Project } from '../../types';
-import { isDashboardBlockVisible, isDashboardSectionVisible } from '../../dashboard/dashboardVisibilityCatalog';
+import { hasAnyVisibleKpiInBlock, isDashboardSectionVisible } from '../../dashboard/dashboardVisibilityCatalog';
 import StickyFilters from './StickyFilters';
 import CommonKPISection from './CommonKPISection';
 import BilateralKPISection from './BilateralKPISection';
 import MultilateralKPISection from './MultilateralKPISection';
+import MaterialsReportPdfButton, { MaterialsReportScope } from './MaterialsReportPdfButton';
 
 interface DashboardAnalyticsProps {
   visibility: DashboardVisibility;
@@ -27,7 +27,7 @@ interface DashboardAnalyticsProps {
   onPresetAll: () => void;
   onPresetYear: (year: number) => void;
   isPresetActive: (startYear: number | '', endYear: number | '') => boolean;
-  onGenerateMaterialsReportPdf: () => void;
+  onGenerateMaterialsReportPdf: (scope?: MaterialsReportScope) => void;
 }
 
 export default function DashboardAnalytics({
@@ -47,7 +47,9 @@ export default function DashboardAnalytics({
   isPresetActive,
   onGenerateMaterialsReportPdf
 }: DashboardAnalyticsProps) {
-  const showCommonMaterialsPdf = isDashboardBlockVisible(visibility, 'common.materials');
+  const showCommonMaterialsPdf = hasAnyVisibleKpiInBlock(visibility, 'common.materials');
+  const showBilateralMaterialsPdf = hasAnyVisibleKpiInBlock(visibility, 'bilateral.materials');
+  const showMultilateralMaterialsPdf = hasAnyVisibleKpiInBlock(visibility, 'multilateral.materials');
 
   return (
     <>
@@ -74,16 +76,10 @@ export default function DashboardAnalytics({
             periodEnd={periodEnd}
             materialsPdfAction={
               showCommonMaterialsPdf ? (
-                <button
-                  id="btn-report-materials-pdf"
-                  onClick={onGenerateMaterialsReportPdf}
-                  className="px-4 py-2 bg-indigo-600 hover:bg-indigo-700 text-white rounded-lg text-xs font-semibold flex items-center gap-1.5 shadow-sm transition-all cursor-pointer"
-                  title="Générer le rapport de synthèse annuel/périodique des matériels"
-                  type="button"
-                >
-                  <Printer className="h-4 w-4" />
-                  <span>Générer Rapport Matériels (PDF)</span>
-                </button>
+                <MaterialsReportPdfButton
+                  buttonId="btn-report-materials-pdf"
+                  onClick={() => onGenerateMaterialsReportPdf('all')}
+                />
               ) : undefined
             }
           />
@@ -95,6 +91,14 @@ export default function DashboardAnalytics({
             projects={filteredByPeriodProjects}
             periodStart={periodStart}
             periodEnd={periodEnd}
+            materialsPdfAction={
+              showBilateralMaterialsPdf ? (
+                <MaterialsReportPdfButton
+                  buttonId="btn-report-materials-pdf-bilateral"
+                  onClick={() => onGenerateMaterialsReportPdf('bilateral')}
+                />
+              ) : undefined
+            }
           />
         )}
 
@@ -104,6 +108,14 @@ export default function DashboardAnalytics({
             projects={filteredByPeriodProjects}
             periodStart={periodStart}
             periodEnd={periodEnd}
+            materialsPdfAction={
+              showMultilateralMaterialsPdf ? (
+                <MaterialsReportPdfButton
+                  buttonId="btn-report-materials-pdf-multilateral"
+                  onClick={() => onGenerateMaterialsReportPdf('multilateral')}
+                />
+              ) : undefined
+            }
           />
         )}
       </div>

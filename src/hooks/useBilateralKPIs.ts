@@ -31,8 +31,13 @@ export function useBilateralKPIs(
       countryMap[country] = (countryMap[country] || 0) + 1;
     });
 
+    const continentTotal = bilateralProjects.length;
     const continentData = Object.entries(continentMap)
-      .map(([name, value]) => ({ name, value }))
+      .map(([name, value]) => ({
+        name,
+        value,
+        sharePct: continentTotal > 0 ? Math.round((value / continentTotal) * 100) : 0
+      }))
       .sort((a, b) => b.value - a.value);
 
     const topCountries = Object.entries(countryMap)

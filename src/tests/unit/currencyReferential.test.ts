@@ -18,6 +18,14 @@ const baseSettings: AdminSettings = {
   multilateralTypes: ['C'],
   multilateralTargetGroups: ['D'],
   budgetCurrencies: ['EUR'],
+  tunisianPartners: [],
+  foreignPartners: [],
+  implementationPartners: [],
+  financialPartners: [],
+  projectManagers: [],
+  contactNames: [],
+  responsibleDepartments: [],
+  multilateralEmails: [],
   dashboardVisibility: DEFAULT_DASHBOARD_VISIBILITY,
 };
 

@@ -9,6 +9,7 @@ import { mergeDashboardVisibility } from '../dashboard/dashboardVisibilityCatalo
 import { getActivityBeneficiaries } from '../data';
 import { computeMaterialsStats } from '../hooks/dashboard/computeMaterialsStats';
 import DashboardAnalytics from './dashboard/DashboardAnalytics';
+import type { MaterialsReportScope } from './dashboard/MaterialsReportPdfButton';
 import type { DashboardTypeFilter } from './dashboard/StickyFilters';
 import { generateAvailableYears, yearToPeriodStart, yearToPeriodEnd } from '../generateAvailableYears';
 import {
@@ -368,11 +369,6 @@ export default function Dashboard({
   const formatNumber = (num: number) => {
     return new Intl.NumberFormat('fr-TN', { style: 'currency', currency: 'TND', maximumFractionDigits: 0 }).format(num);
   };
-
-  const materialsStats = useMemo(
-    () => computeMaterialsStats(filteredByPeriodProjects),
-    [filteredByPeriodProjects]
-  );
 
   // Export single project sheet to PDF
   const exportProjectToPDF = (project: Project) => {
@@ -856,7 +852,7 @@ export default function Dashboard({
   };
 
   // Export annual/periodic materials report to PDF
-  const generateMaterialsReportPDF = () => {
+  const generateMaterialsReportPDF = (scope: MaterialsReportScope = 'all') => {
     const printWindow = window.open('', '_blank', 'width=1000,height=900');
     if (!printWindow) {
       alert("Impossible d'ouvrir la fenêtre d'impression. Veuillez désactiver votre bloqueur de fenêtres surgissantes.");
@@ -869,7 +865,14 @@ export default function Dashboard({
         ? `Année ${periodStartYear}`
         : `Période de ${periodStartYear || '…'} à ${periodEndYear || '…'}`;
 
-    const statsObj = materialsStats;
+    const projectsForReport =
+      scope === 'bilateral'
+        ? filteredByPeriodProjects.filter((p) => p.type === 'bilateral')
+        : scope === 'multilateral'
+          ? filteredByPeriodProjects.filter((p) => p.type === 'multilateral')
+          : filteredByPeriodProjects;
+
+    const statsObj = computeMaterialsStats(projectsForReport);
     
     // Breakdown by donor
     const donorRows = statsObj.donorData.map(d => {
@@ -892,7 +895,7 @@ export default function Dashboard({
 
     // Breakdown by project
     const projectRows = statsObj.projectData.map(pData => {
-      const origProj = projects.find(proj => proj.id === pData.name || (proj.type === 'bilateral' && proj.acronym === pData.name) || proj.name === pData.name);
+      const origProj = projectsForReport.find(proj => proj.id === pData.name || (proj.type === 'bilateral' && proj.acronym === pData.name) || proj.name === pData.name);
       const typeLabel = origProj ? (origProj.type === 'bilateral' ? 'Bilatéral' : 'Multilatéral') : '-';
       const beneficiary = origProj ? (origProj.type === 'bilateral' ? origProj.tunisianPartner : origProj.implementationPartner) : '-';
       let qty = 0;

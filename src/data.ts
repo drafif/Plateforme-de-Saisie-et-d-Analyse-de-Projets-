@@ -346,6 +346,14 @@ export const DEFAULT_ADMIN_SETTINGS: AdminSettings = {
     'Startups Innovantes'
   ],
   budgetCurrencies: ['EUR', 'USD', 'GBP', 'CHF', 'JPY', 'CAD'],
+  tunisianPartners: [],
+  foreignPartners: [],
+  implementationPartners: [],
+  financialPartners: [],
+  projectManagers: [],
+  contactNames: [],
+  responsibleDepartments: [],
+  multilateralEmails: [],
   dashboardVisibility: DEFAULT_DASHBOARD_VISIBILITY
 };
 

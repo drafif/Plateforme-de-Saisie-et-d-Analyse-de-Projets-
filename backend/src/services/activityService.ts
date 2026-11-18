@@ -9,6 +9,7 @@ import {
 } from '../utils/entityAuditDescriptions';
 import { getProjectLabel } from '../utils/projectAuditLabels';
 import { AuditService } from './auditService';
+import { assertCanModifyProject } from './projectAccess';
 
 const auditService = new AuditService();
 
@@ -34,10 +35,7 @@ export class ActivityService {
   ) {
     return prisma.$transaction(async (tx) => {
       const project = await tx.project.findUnique({ where: { id: projectId } });
-      
-      if (!project) {
-        throw new Error('Projet non trouvé');
-      }
+      assertCanModifyProject(project, userId, isAdmin);
 
       const validated = CreateActivitySchema.parse(data);
       const maxIndex = await tx.activity.aggregate({
@@ -81,10 +79,7 @@ export class ActivityService {
   ) {
     return prisma.$transaction(async (tx) => {
       const project = await tx.project.findUnique({ where: { id: projectId } });
-      
-      if (!project) {
-        throw new Error('Projet non trouvé');
-      }
+      assertCanModifyProject(project, userId, isAdmin);
 
       const existing = await tx.activity.findFirst({
         where: { id: activityId, projectId },
@@ -138,10 +133,7 @@ export class ActivityService {
   ) {
     return prisma.$transaction(async (tx) => {
       const project = await tx.project.findUnique({ where: { id: projectId } });
-      
-      if (!project) {
-        throw new Error('Projet non trouvé');
-      }
+      assertCanModifyProject(project, userId, isAdmin);
 
       const existing = await tx.activity.findFirst({
         where: { id: activityId, projectId },

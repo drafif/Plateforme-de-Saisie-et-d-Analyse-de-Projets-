@@ -9,6 +9,7 @@ import {
 } from '../utils/entityAuditDescriptions';
 import { getProjectLabel } from '../utils/projectAuditLabels';
 import { AuditService } from './auditService';
+import { assertCanModifyProject } from './projectAccess';
 
 const auditService = new AuditService();
 
@@ -34,10 +35,7 @@ export class MaterialService {
   ) {
     return prisma.$transaction(async (tx) => {
       const project = await tx.project.findUnique({ where: { id: projectId } });
-      
-      if (!project) {
-        throw new Error('Projet non trouvé');
-      }
+      assertCanModifyProject(project, userId, isAdmin);
 
       const validated = CreateMaterialSchema.parse(data);
       const material = await tx.material.create({
@@ -72,10 +70,7 @@ export class MaterialService {
   ) {
     return prisma.$transaction(async (tx) => {
       const project = await tx.project.findUnique({ where: { id: projectId } });
-      
-      if (!project) {
-        throw new Error('Projet non trouvé');
-      }
+      assertCanModifyProject(project, userId, isAdmin);
 
       const existing = await tx.material.findFirst({
         where: { id: materialId, projectId },
@@ -125,10 +120,7 @@ export class MaterialService {
   ) {
     return prisma.$transaction(async (tx) => {
       const project = await tx.project.findUnique({ where: { id: projectId } });
-      
-      if (!project) {
-        throw new Error('Projet non trouvé');
-      }
+      assertCanModifyProject(project, userId, isAdmin);
 
       const existing = await tx.material.findFirst({
         where: { id: materialId, projectId },

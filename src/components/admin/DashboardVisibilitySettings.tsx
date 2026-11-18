@@ -5,11 +5,19 @@
 
 import React, { useEffect, useState } from 'react';
 import { LayoutDashboard, Save } from 'lucide-react';
-import type { AdminSettings, DashboardBlockId, DashboardSectionId, DashboardVisibility } from '../../types';
+import type {
+  AdminSettings,
+  DashboardBlockId,
+  DashboardKpiId,
+  DashboardSectionId,
+  DashboardVisibility,
+} from '../../types';
 import {
   DASHBOARD_VISIBILITY_CATALOG,
   atLeastOneDashboardSectionVisible,
   blockIdsForSection,
+  countVisibleKpisInBlock,
+  kpiIdsForBlock,
   mergeDashboardVisibility,
 } from '../../dashboard/dashboardVisibilityCatalog';
 
@@ -51,10 +59,32 @@ export default function DashboardVisibilitySettings({
     const ids = blockIdsForSection(sectionId);
     setDraft((prev) => {
       const blocks = { ...prev.blocks };
+      const kpis = { ...prev.kpis };
       for (const id of ids) {
         blocks[id] = visible;
+        for (const kpiId of kpiIdsForBlock(id)) {
+          kpis[kpiId] = visible;
+        }
       }
-      return { ...prev, blocks };
+      return { ...prev, blocks, kpis };
+    });
+  };
+
+  const setKpiVisible = (kpiId: DashboardKpiId, visible: boolean) => {
+    setDraft((prev) => ({
+      ...prev,
+      kpis: { ...prev.kpis, [kpiId]: visible },
+    }));
+  };
+
+  const setAllKpisInBlock = (blockId: DashboardBlockId, visible: boolean) => {
+    const ids = kpiIdsForBlock(blockId);
+    setDraft((prev) => {
+      const kpis = { ...prev.kpis };
+      for (const id of ids) {
+        kpis[id] = visible;
+      }
+      return { ...prev, kpis };
     });
   };
 
@@ -90,7 +120,7 @@ export default function DashboardVisibilitySettings({
           </h3>
           <p className="text-xs text-slate-500 max-w-2xl">
             Les libellés ci-dessous reprennent les <strong>mêmes titres et blocs</strong> que le tableau de bord
-            principal (partie commune, bilatérale, multilatérale). Un élément masqué est invisible pour{' '}
+            principal (Projet de partenariat MJS, bilatérale, Partie PTF). Un élément masqué est invisible pour{' '}
             <strong>tous les utilisateurs</strong>, y compris les administrateurs. La période KPI (barre sticky) filtre
             les indicateurs ; le type Bilatéral / Multilatéral ne concerne que la liste des projets sous le tableau.
           </p>
@@ -156,25 +186,79 @@ export default function DashboardVisibilitySettings({
                 </button>
               </div>
 
-              <ul className={`grid grid-cols-1 md:grid-cols-2 gap-2 ${!sectionOn ? 'opacity-50 pointer-events-none' : ''}`}>
-                {section.blocks.map((block) => (
-                  <li key={block.id}>
-                    <label className="flex items-start gap-2 text-xs text-slate-700 cursor-pointer p-2 rounded-lg hover:bg-white border border-transparent hover:border-slate-100">
-                      <input
-                        type="checkbox"
-                        checked={draft.blocks[block.id] !== false}
-                        onChange={(e) => setBlockVisible(block.id, e.target.checked)}
-                        className="mt-0.5 rounded border-slate-300 text-indigo-600 focus:ring-indigo-500"
-                      />
-                      <span>
-                        <span className="font-semibold block">{block.label}</span>
-                        {block.description ? (
-                          <span className="text-slate-500 block mt-0.5 leading-snug">{block.description}</span>
-                        ) : null}
-                      </span>
-                    </label>
-                  </li>
-                ))}
+              <ul className={`space-y-4 ${!sectionOn ? 'opacity-50 pointer-events-none' : ''}`}>
+                {section.blocks.map((block) => {
+                  const blockOn = draft.blocks[block.id] !== false;
+                  const kpiCounts = countVisibleKpisInBlock(draft, block.id);
+                  return (
+                    <li
+                      key={block.id}
+                      className="rounded-xl border border-slate-200/80 bg-white/70 p-3 space-y-2"
+                    >
+                      <label className="flex items-start gap-2 text-xs text-slate-700 cursor-pointer">
+                        <input
+                          type="checkbox"
+                          checked={blockOn}
+                          onChange={(e) => setBlockVisible(block.id, e.target.checked)}
+                          className="mt-0.5 rounded border-slate-300 text-indigo-600 focus:ring-indigo-500"
+                        />
+                        <span className="flex-1">
+                          <span className="font-semibold block">{block.label}</span>
+                          {block.description ? (
+                            <span className="text-slate-500 block mt-0.5 leading-snug">{block.description}</span>
+                          ) : null}
+                        </span>
+                        <span className="text-[10px] font-bold text-slate-400 shrink-0 tabular-nums">
+                          {kpiCounts.visible}/{kpiCounts.total} KPI
+                        </span>
+                      </label>
+
+                      <div className="flex flex-wrap gap-2 pl-6">
+                        <button
+                          type="button"
+                          disabled={!blockOn}
+                          onClick={() => setAllKpisInBlock(block.id, true)}
+                          className="text-[10px] font-bold uppercase tracking-wide px-2 py-1 rounded border border-slate-200 bg-white disabled:opacity-40 hover:bg-slate-50 cursor-pointer"
+                        >
+                          Tout afficher (KPI)
+                        </button>
+                        <button
+                          type="button"
+                          disabled={!blockOn}
+                          onClick={() => setAllKpisInBlock(block.id, false)}
+                          className="text-[10px] font-bold uppercase tracking-wide px-2 py-1 rounded border border-slate-200 bg-white disabled:opacity-40 hover:bg-slate-50 cursor-pointer"
+                        >
+                          Tout masquer (KPI)
+                        </button>
+                      </div>
+
+                      <ul
+                        className={`grid grid-cols-1 md:grid-cols-2 gap-1 pl-6 ${
+                          !blockOn ? 'opacity-50 pointer-events-none' : ''
+                        }`}
+                      >
+                        {block.kpis.map((kpi) => (
+                          <li key={kpi.id}>
+                            <label className="flex items-start gap-2 text-[11px] text-slate-600 cursor-pointer p-1.5 rounded-md hover:bg-slate-50">
+                              <input
+                                type="checkbox"
+                                checked={draft.kpis[kpi.id] !== false}
+                                onChange={(e) => setKpiVisible(kpi.id, e.target.checked)}
+                                className="mt-0.5 rounded border-slate-300 text-indigo-600 focus:ring-indigo-500"
+                              />
+                              <span>
+                                <span className="font-medium block">{kpi.label}</span>
+                                {kpi.description ? (
+                                  <span className="text-slate-400 block mt-0.5 leading-snug">{kpi.description}</span>
+                                ) : null}
+                              </span>
+                            </label>
+                          </li>
+                        ))}
+                      </ul>
+                    </li>
+                  );
+                })}
               </ul>
             </div>
           );

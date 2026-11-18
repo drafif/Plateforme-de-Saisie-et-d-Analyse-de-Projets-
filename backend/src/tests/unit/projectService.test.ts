@@ -33,6 +33,21 @@ jest.mock('../../services/auditService', () => ({
   })),
 }));
 
+jest.mock('../../services/adminSettingsService', () => ({
+  AdminSettingsService: jest.fn().mockImplementation(() => ({
+    getSettings: jest.fn().mockResolvedValue({
+      tunisianPartners: [],
+      foreignPartners: [],
+      implementationPartners: [],
+      financialPartners: [],
+      projectManagers: [],
+      contactNames: [],
+      responsibleDepartments: [],
+      multilateralEmails: [],
+    }),
+  })),
+}));
+
 const service = new ProjectService();
 
 const USER_ID = 'user-1';
@@ -142,14 +157,12 @@ describe('ProjectService.getUserProjects', () => {
     expect(prismaProject.findMany.mock.calls[0][0].where).toBeUndefined();
   });
 
-  test('restreint aux projets du créateur pour un utilisateur standard', async () => {
+  test('ne filtre pas non plus pour un utilisateur standard (lecture ouverte)', async () => {
     prismaProject.findMany.mockResolvedValue([]);
 
     await service.getUserProjects(USER_ID, false);
 
-    expect(prismaProject.findMany.mock.calls[0][0].where).toEqual({
-      createdBy: USER_ID,
-    });
+    expect(prismaProject.findMany.mock.calls[0][0].where).toBeUndefined();
   });
 
   test('trie du plus récent au plus ancien', async () => {
@@ -172,14 +185,14 @@ describe('ProjectService.getProjectById', () => {
     ).resolves.toMatchObject({ id: 'project-1' });
   });
 
-  test('refuse l’accès au projet d’un autre utilisateur', async () => {
+  test('autorise la lecture du projet d’un autre utilisateur', async () => {
     prismaProject.findUnique.mockResolvedValue(
       existingProject({ createdBy: 'autre' })
     );
 
     await expect(
       service.getProjectById('project-1', USER_ID, false)
-    ).rejects.toThrow('Non autorisé');
+    ).resolves.toMatchObject({ id: 'project-1' });
   });
 
   test('autorise un admin sur le projet d’un autre utilisateur', async () => {

@@ -53,7 +53,9 @@ const ProjectBilateralObjectSchema = ProjectBaseSchema.extend({
 
 const ProjectMultilateralObjectSchema = ProjectBaseSchema.extend({
   type: z.literal('multilateral'),
-  budgetTND: z.number().positive('Budget obligatoire pour multilateral'),
+  budgetTND: z
+    .number({ required_error: 'Budget obligatoire pour multilateral' })
+    .min(0, 'Le budget TND doit être un nombre positif ou nul'),
   acronym: z.string().optional(),
   programName: z.string().optional(),
   localizationType: z.enum(['national', 'local']),

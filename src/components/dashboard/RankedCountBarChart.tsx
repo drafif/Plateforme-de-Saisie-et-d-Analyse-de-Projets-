@@ -14,6 +14,7 @@ import {
   Tooltip,
   Cell
 } from 'recharts';
+import { yAxisWidthForCategoryLabels } from '../../utils/chartYAxisLayout';
 import { COLORS_PALETTE } from './chartConstants';
 import { ProjectsCountTooltip } from './ChartTooltips';
 
@@ -43,22 +44,28 @@ export default function RankedCountBarChart({
     );
   }
 
+  const yAxisWidth = yAxisWidthForCategoryLabels(data.map((d) => d.name));
+
   return (
     <div className={heightClassName}>
       <ResponsiveContainer width="100%" height="100%">
-        <BarChart data={data} layout="vertical" margin={{ left: 10, right: 20, top: 8, bottom: 8 }}>
+        <BarChart
+          data={data}
+          layout="vertical"
+          margin={{ left: 4, right: 20, top: 8, bottom: 8 }}
+        >
           <CartesianGrid strokeDasharray="3 3" stroke="#f1f5f9" />
           <XAxis type="number" allowDecimals={false} fontSize={10} stroke="#94a3b8" />
           <YAxis
             type="category"
             dataKey="name"
-            width={120}
+            width={yAxisWidth}
             fontSize={10}
             stroke="#94a3b8"
-            tickFormatter={(v) => (v.length > 18 ? `${v.substring(0, 15)}…` : v)}
+            tick={{ fill: '#64748b' }}
           />
           <Tooltip content={<ProjectsCountTooltip />} labelFormatter={(label) => String(label)} />
-          <Bar dataKey="value" radius={[0, 4, 4, 0]}>
+          <Bar dataKey="value" name="Nombre de projets" radius={[0, 4, 4, 0]}>
             {data.map((_, index) => (
               <Cell
                 key={`rank-${index}`}

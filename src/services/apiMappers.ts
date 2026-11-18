@@ -243,6 +243,11 @@ export function mapApiUser(raw: ApiUser): User {
 
 const DEFAULT_BUDGET_CURRENCIES = ['EUR', 'USD', 'GBP', 'CHF', 'JPY', 'CAD'];
 
+function mergeStringArray(raw: unknown): string[] {
+  if (!Array.isArray(raw)) return [];
+  return raw.filter((item): item is string => typeof item === 'string' && item.trim().length > 0);
+}
+
 export function mapAdminSettings(raw: AdminSettings): AdminSettings {
   const budgetCurrencies =
     Array.isArray(raw.budgetCurrencies) && raw.budgetCurrencies.length > 0
@@ -252,6 +257,14 @@ export function mapAdminSettings(raw: AdminSettings): AdminSettings {
   return {
     ...raw,
     budgetCurrencies,
+    tunisianPartners: mergeStringArray(raw.tunisianPartners),
+    foreignPartners: mergeStringArray(raw.foreignPartners),
+    implementationPartners: mergeStringArray(raw.implementationPartners),
+    financialPartners: mergeStringArray(raw.financialPartners),
+    projectManagers: mergeStringArray(raw.projectManagers),
+    contactNames: mergeStringArray(raw.contactNames),
+    responsibleDepartments: mergeStringArray(raw.responsibleDepartments),
+    multilateralEmails: mergeStringArray(raw.multilateralEmails),
     dashboardVisibility: mergeDashboardVisibility(raw.dashboardVisibility),
   };
 }

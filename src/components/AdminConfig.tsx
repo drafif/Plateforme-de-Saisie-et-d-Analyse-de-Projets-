@@ -4,14 +4,15 @@
  */
 
 import React, { useState } from 'react';
-import { addReferentialValue, type ReferentialKey } from '../referentialUtils';
+import { addReferentialValue, toCanonicalKey, type ReferentialKey } from '../referentialUtils';
 import { platformApi } from '../services/platformApi';
 import { getCurrencySelectLabel, isValidCurrencyCode, normalizeCurrencyCode } from '../utils/currencyLabels';
 import { AdminSettings, User, AuditLogEntry } from '../types';
-import { Plus, Edit2, Trash2, Check, X, ShieldAlert, Settings, Users, Key, Power, ScrollText, LayoutDashboard, Coins } from 'lucide-react';
+import { Plus, Edit2, Trash2, Check, X, ShieldAlert, Settings, Users, Key, Power, ScrollText, LayoutDashboard, Coins, Handshake } from 'lucide-react';
 import { motion, AnimatePresence } from 'motion/react';
 import SystemAuditLog from './SystemAuditLog';
 import DashboardVisibilitySettings from './admin/DashboardVisibilitySettings';
+import ManageReferentialModal from './ManageReferentialModal';
 
 interface AdminConfigProps {
   settings: AdminSettings;
@@ -249,6 +250,9 @@ export default function AdminConfig({
   const [editingCurrencyIdx, setEditingCurrencyIdx] = useState<number | null>(null);
   const [editingCurrencyVal, setEditingCurrencyVal] = useState('');
 
+  // Modal de gestion pour les 8 nouveaux référentiels partenaires
+  const [partnerModalKey, setPartnerModalKey] = useState<ReferentialKey | null>(null);
+
   // Generic helpers to modify arrays in Settings
   const addValue = (key: ReferentialKey, value: string, resetFn: () => void) => {
     const result = addReferentialValue(settings, key, value);
@@ -289,7 +293,10 @@ export default function AdminConfig({
       if (key === 'budgetCurrencies') {
         return item.toUpperCase() === trimmed;
       }
-      return item.toLowerCase() === trimmed.toLowerCase();
+      if (key === 'multilateralEmails') {
+        return item.toLowerCase() === trimmed.toLowerCase();
+      }
+      return toCanonicalKey(item) === toCanonicalKey(trimmed);
     });
     if (exists) {
       alert('Cette valeur existe déjà dans la liste.');
@@ -970,6 +977,83 @@ export default function AdminConfig({
           </AnimatePresence>
         </div>
       </div>
+
+      {/* --- SECTION 3 : RÉFÉRENTIELS PARTENAIRES --- */}
+      <div className="bg-white rounded-xl p-5 border border-slate-200 shadow-xs space-y-5" id="admin-sec-partners">
+        <div className="flex items-center justify-between border-b border-slate-100 pb-3">
+          <div className="space-y-0.5">
+            <h3 className="text-lg font-bold font-display text-slate-900 flex items-center gap-2">
+              <Handshake className="h-5 w-5 text-indigo-600" />
+              <span>Référentiels Partenaires & Responsables</span>
+            </h3>
+            <p className="text-xs text-slate-500">
+              Listes contrôlées pour les champs partenaires et responsables des formulaires bilatéraux et multilatéraux.
+            </p>
+          </div>
+          <span className="text-xs font-semibold px-2.5 py-1 bg-indigo-50 text-indigo-800 rounded-md">Global</span>
+        </div>
+
+        <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+          {(
+            [
+              { key: 'tunisianPartners' as ReferentialKey, label: 'Partenaires Tunisiens', badge: 'Bilatéral' },
+              { key: 'foreignPartners' as ReferentialKey, label: 'Partenaires Étrangers', badge: 'Bilatéral' },
+              { key: 'implementationPartners' as ReferentialKey, label: 'Partenaires de Mise en Œuvre', badge: 'Multilatéral' },
+              { key: 'financialPartners' as ReferentialKey, label: 'Partenaires Financiers', badge: 'Multilatéral' },
+              { key: 'projectManagers' as ReferentialKey, label: 'Chefs de Projet', badge: 'Multilatéral' },
+              { key: 'contactNames' as ReferentialKey, label: 'Contacts', badge: 'Multilatéral' },
+              { key: 'responsibleDepartments' as ReferentialKey, label: 'Départements Responsables', badge: 'Multilatéral' },
+              { key: 'multilateralEmails' as ReferentialKey, label: 'Emails Multilatéraux', badge: 'Multilatéral' },
+            ] as const
+          ).map(({ key, label, badge }) => (
+            <div key={key} className="border border-slate-100 rounded-lg p-4 space-y-3">
+              <div className="flex items-center justify-between">
+                <div>
+                  <h4 className="text-sm font-semibold text-slate-900">{label}</h4>
+                  <span className="text-[10px] font-semibold px-1.5 py-0.5 bg-slate-100 text-slate-500 rounded">{badge}</span>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setPartnerModalKey(key)}
+                  className="flex items-center gap-1.5 text-xs font-semibold text-indigo-600 bg-indigo-50 hover:bg-indigo-100 border border-indigo-200 rounded-lg px-3 py-1.5 transition-colors cursor-pointer"
+                >
+                  <Plus className="h-3.5 w-3.5" />
+                  Gérer
+                </button>
+              </div>
+              <div className="text-xs text-slate-600">
+                {settings[key].length === 0 ? (
+                  <span className="text-slate-400 italic">Aucune entrée — cliquez sur Gérer pour en ajouter.</span>
+                ) : (
+                  <span>{settings[key].length} entrée{settings[key].length > 1 ? 's' : ''} : {settings[key].slice(0, 3).join(', ')}{settings[key].length > 3 ? `, +${settings[key].length - 3}` : ''}</span>
+                )}
+              </div>
+            </div>
+          ))}
+        </div>
+      </div>
+
+      {partnerModalKey && (
+        <ManageReferentialModal
+          isOpen={true}
+          onClose={() => setPartnerModalKey(null)}
+          title={
+            partnerModalKey === 'tunisianPartners' ? 'Partenaires Tunisiens' :
+            partnerModalKey === 'foreignPartners' ? 'Partenaires Étrangers' :
+            partnerModalKey === 'implementationPartners' ? 'Partenaires de Mise en Œuvre' :
+            partnerModalKey === 'financialPartners' ? 'Partenaires Financiers' :
+            partnerModalKey === 'projectManagers' ? 'Chefs de Projet' :
+            partnerModalKey === 'contactNames' ? 'Contacts' :
+            partnerModalKey === 'responsibleDepartments' ? 'Départements Responsables' :
+            'Emails Multilatéraux'
+          }
+          settingsKey={partnerModalKey}
+          settings={settings}
+          onUpdateSettings={onUpdateSettings}
+          inputIdPrefix={`admin-partner-${partnerModalKey}`}
+        />
+      )}
+
       </div>
       )}
 

@@ -5,6 +5,7 @@
 
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { ChevronDown, Search } from 'lucide-react';
+import { toCanonicalKey } from '../referentialUtils';
 
 export interface SearchableSelectProps {
   id: string;
@@ -39,9 +40,9 @@ export default function SearchableSelect({
   const [search, setSearch] = useState('');
 
   const filteredOptions = useMemo(() => {
-    const term = search.trim().toLowerCase();
+    const term = toCanonicalKey(search);
     if (!term) return options;
-    return options.filter((option) => option.toLowerCase().includes(term));
+    return options.filter((option) => toCanonicalKey(option).includes(term));
   }, [options, search]);
 
   useEffect(() => {

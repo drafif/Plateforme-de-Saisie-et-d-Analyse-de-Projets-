@@ -86,13 +86,14 @@ describe('ActivityService.listByProject', () => {
     });
   });
 
-  test('refuse l’accès au projet d’un autre utilisateur', async () => {
+  test('autorise la lecture des activités du projet d’un autre utilisateur', async () => {
     prismaProject.findUnique.mockResolvedValue({ createdBy: 'autre' });
+    prismaActivity.findMany.mockResolvedValue([]);
 
     await expect(
       service.listByProject(PROJECT_ID, USER_ID, false)
-    ).rejects.toThrow('Non autorisé');
-    expect(prismaActivity.findMany).not.toHaveBeenCalled();
+    ).resolves.toEqual([]);
+    expect(prismaActivity.findMany).toHaveBeenCalledTimes(1);
   });
 
   test('signale un projet inexistant', async () => {
@@ -216,6 +217,7 @@ describe('ActivityService.updateActivity', () => {
     );
 
     expect(tx.activity.update.mock.calls[0][0].data).toEqual({
+      startDate: new Date(START),
       endDate: new Date('2025-12-31T00:00:00.000Z'),
     });
   });

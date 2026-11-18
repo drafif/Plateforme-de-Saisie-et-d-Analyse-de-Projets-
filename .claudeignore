@@ -1,0 +1,27 @@
+# Dossiers de dépendances et de build
+node_modules/
+dist/
+coverage/
+
+# Fichiers et dossiers système / outils
+.git/
+.cursor/
+.omm/
+
+# Variables d'environnement et fichiers sensibles
+.env
+.env.*
+!.env.example
+
+# Bases de données et exports SQL lourds
+*.sql
+dump.sql
+plateforme_projets.sql
+
+# Médias, scripts de maintenance et documentation secondaire
+*.ts
+!src/**/*.ts
+!backend/**/*.ts
+DEMARRAGE_SERVICES.bat
+INSTALLATION_COMPLETE_FULL.bat
+START_HERE.txt

@@ -49,6 +49,14 @@ export const REFERENTIAL_FIELDS = [
   'multilateralTypes',
   'multilateralTargetGroups',
   'budgetCurrencies',
+  'tunisianPartners',
+  'foreignPartners',
+  'implementationPartners',
+  'financialPartners',
+  'projectManagers',
+  'contactNames',
+  'responsibleDepartments',
+  'multilateralEmails',
 ] as const;
 
 export type ReferentialField = (typeof REFERENTIAL_FIELDS)[number];
@@ -58,6 +66,8 @@ export const checkValueUsageSchema = z.object({
   value: z.string().min(1, 'La valeur ne peut pas être vide'),
 });
 
+const emailArray = z.array(z.string().email('Email invalide')).default([]);
+
 export const AdminSettingsSchema = z
   .object({
     bilateralTypes: nonEmptyStringArray('Types bilatéraux'),
@@ -65,6 +75,14 @@ export const AdminSettingsSchema = z
     multilateralTypes: nonEmptyStringArray('Types multilatéraux'),
     multilateralTargetGroups: nonEmptyStringArray('Groupes cibles multilatéraux'),
     budgetCurrencies: budgetCurrenciesArray,
+    tunisianPartners: z.array(z.string().min(1)).default([]),
+    foreignPartners: z.array(z.string().min(1)).default([]),
+    implementationPartners: z.array(z.string().min(1)).default([]),
+    financialPartners: z.array(z.string().min(1)).default([]),
+    projectManagers: z.array(z.string().min(1)).default([]),
+    contactNames: z.array(z.string().min(1)).default([]),
+    responsibleDepartments: z.array(z.string().min(1)).default([]),
+    multilateralEmails: emailArray,
     dashboardVisibility: DashboardVisibilitySchema,
   });
 

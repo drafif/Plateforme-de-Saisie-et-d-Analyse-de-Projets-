@@ -8,11 +8,36 @@ import { isValidCurrencyCode, normalizeCurrencyCode } from './utils/currencyLabe
 
 export type ReferentialKey = Exclude<keyof AdminSettings, 'dashboardVisibility'>;
 
+/** Clé de comparaison canonique : trim, espaces multiples → un, minuscules, sans diacritiques. */
+export function toCanonicalKey(s: string): string {
+  return s
+    .trim()
+    .replace(/\s+/g, ' ')
+    .toLowerCase()
+    .normalize('NFD')
+    .replace(/[̀-ͯ]/g, '');
+}
+
+/** Normalise un libellé textuel en Title Case (premier mot capitalisé, espaces réduits). */
+export function normalizeReferentialLabel(s: string): string {
+  const trimmed = s.trim().replace(/\s+/g, ' ');
+  if (!trimmed) return trimmed;
+  return trimmed
+    .split(' ')
+    .map((word) => word.charAt(0).toUpperCase() + word.slice(1))
+    .join(' ');
+}
+
+/** Normalise un email : trim + toLowerCase. */
+export function normalizeEmail(s: string): string {
+  return s.trim().toLowerCase();
+}
+
 export type AddReferentialResult =
-  | { success: true; settings: AdminSettings; value: string }
+  | { success: true; settings: AdminSettings; value: string; wasExisting: boolean }
   | { success: false; error: string };
 
-/** Ajoute une valeur à un référentiel avec les mêmes règles que le module d'administration. */
+/** Ajoute une valeur à un référentiel avec normalisation canonique et anti-doublon. */
 export function addReferentialValue(
   settings: AdminSettings,
   key: ReferentialKey,
@@ -23,32 +48,55 @@ export function addReferentialValue(
     return { success: false, error: 'La valeur ne peut pas être vide.' };
   }
 
-  let value = trimmed;
   if (key === 'budgetCurrencies') {
-    value = normalizeCurrencyCode(trimmed);
+    const value = normalizeCurrencyCode(trimmed);
     if (!isValidCurrencyCode(value)) {
       return {
         success: false,
         error: 'Code devise invalide : 3 lettres majuscules (ex. EUR, USD).',
       };
     }
+    const existing = settings[key].find((item) => item.toUpperCase() === value);
+    if (existing) {
+      return { success: true, value: existing, wasExisting: true, settings };
+    }
+    return {
+      success: true,
+      value,
+      wasExisting: false,
+      settings: { ...settings, [key]: [...settings[key], value] },
+    };
   }
 
-  const exists = settings[key].some((item) => {
-    if (key === 'budgetCurrencies') {
-      return item.toUpperCase() === value;
+  if (key === 'multilateralEmails') {
+    const value = normalizeEmail(trimmed);
+    const emailRegex = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+    if (!emailRegex.test(value)) {
+      return { success: false, error: 'Adresse email invalide.' };
     }
-    return item.toLowerCase() === value.toLowerCase();
-  });
-  if (exists) {
-    return { success: false, error: 'Cette valeur existe déjà dans la liste.' };
+    const existing = settings[key].find((item) => item.toLowerCase() === value);
+    if (existing) {
+      return { success: true, value: existing, wasExisting: true, settings };
+    }
+    return {
+      success: true,
+      value,
+      wasExisting: false,
+      settings: { ...settings, [key]: [...settings[key], value] },
+    };
   }
+
+  const canonicalNew = toCanonicalKey(trimmed);
+  const existing = settings[key].find((item) => toCanonicalKey(item) === canonicalNew);
+  if (existing) {
+    return { success: true, value: existing, wasExisting: true, settings };
+  }
+
+  const value = normalizeReferentialLabel(trimmed);
   return {
     success: true,
     value,
-    settings: {
-      ...settings,
-      [key]: [...settings[key], value],
-    },
+    wasExisting: false,
+    settings: { ...settings, [key]: [...settings[key], value] },
   };
 }

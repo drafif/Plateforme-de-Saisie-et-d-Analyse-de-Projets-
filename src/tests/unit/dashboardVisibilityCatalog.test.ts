@@ -8,6 +8,7 @@ import {
   DEFAULT_DASHBOARD_VISIBILITY,
   blockIdsForSection,
   isDashboardBlockVisible,
+  isDashboardKpiVisible,
   isDashboardSectionVisible,
   mergeDashboardVisibility,
 } from '../../dashboard/dashboardVisibilityCatalog';
@@ -19,6 +20,38 @@ describe('dashboardVisibilityCatalog', () => {
     expect(merged.blocks['bilateral.geography']).toBe(true);
     expect(merged.blocks['bilateral.domains']).toBe(true);
     expect(merged.blocks['multilateral.projectTypes']).toBe(true);
+    expect(merged.kpis['common.financial.budgetTotal']).toBe(true);
+  });
+
+  test('rétrocompatibilité sans champ kpis', () => {
+    const merged = mergeDashboardVisibility({
+      sections: { common: true, bilateral: true, multilateral: true },
+      blocks: DEFAULT_DASHBOARD_VISIBILITY.blocks,
+    } as Partial<typeof DEFAULT_DASHBOARD_VISIBILITY>);
+    expect(merged.kpis['common.financial.budgetMultilateral']).toBe(true);
+  });
+
+  test('KPI masqué individuellement', () => {
+    const v = mergeDashboardVisibility({
+      kpis: { 'common.financial.budgetMultilateral': false },
+    });
+    expect(isDashboardKpiVisible(v, 'common.financial.budgetTotal')).toBe(true);
+    expect(isDashboardKpiVisible(v, 'common.financial.budgetMultilateral')).toBe(false);
+  });
+
+  test('bloc masqué masque les KPI enfants', () => {
+    const v = mergeDashboardVisibility({
+      blocks: { 'common.financial': false },
+      kpis: { 'common.financial.budgetTotal': true },
+    });
+    expect(isDashboardKpiVisible(v, 'common.financial.budgetTotal')).toBe(false);
+  });
+
+  test('migration chartRepartitionNombreProjets financial vers temporal', () => {
+    const merged = mergeDashboardVisibility({
+      kpis: { 'common.financial.chartRepartitionNombreProjets': false } as Record<string, boolean>,
+    });
+    expect(merged.kpis['common.temporal.chartRepartitionNombreProjets']).toBe(false);
   });
 
   test('migration common.sectors vers domains et projectTypes', () => {

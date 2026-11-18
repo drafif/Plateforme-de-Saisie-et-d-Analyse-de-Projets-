@@ -3,7 +3,7 @@
  * SPDX-License-Identifier: Apache-2.0
  */
 
-import React from 'react';
+import React, { useMemo } from 'react';
 import { Building2, ListCollapse, Users } from 'lucide-react';
 import {
   ResponsiveContainer,
@@ -18,23 +18,46 @@ import {
 } from 'recharts';
 import { PREDEFINED_BENEFICIARIES, CUSTOM_BENEFICIARIES_CHART_KEY } from '../../data';
 import { BeneficiariesStats } from '../../hooks/dashboard/computeBeneficiariesStats';
+import { isDashboardKpiVisible } from '../../dashboard/dashboardVisibilityCatalog';
+import type { DashboardKpiId, DashboardVisibility } from '../../types';
+import { yAxisWidthForCategoryLabels } from '../../utils/chartYAxisLayout';
 import { COLORS_PALETTE } from './chartConstants';
 import KPICard from './KPICard';
+
+type BeneficiariesKpiBlockId =
+  | 'common.beneficiaries'
+  | 'bilateral.beneficiaries'
+  | 'multilateral.beneficiaries';
 
 interface BeneficiariesAnalysisBlockProps {
   title?: string;
   description?: string;
   stats: BeneficiariesStats;
   compact?: boolean;
+  visibility?: DashboardVisibility;
+  beneficiariesBlockId?: BeneficiariesKpiBlockId;
+}
+
+function beneficiariesKpiId(blockId: BeneficiariesKpiBlockId, key: string): DashboardKpiId {
+  return `${blockId}.${key}` as DashboardKpiId;
 }
 
 export default function BeneficiariesAnalysisBlock({
   title = 'Répartition des Bénéficiaires par Projet',
   description = 'Effectifs par projet et par catégorie, filtrés selon la période.',
   stats,
-  compact = false
+  compact = false,
+  visibility,
+  beneficiariesBlockId = 'common.beneficiaries'
 }: BeneficiariesAnalysisBlockProps) {
+  const showKpi = (key: string) =>
+    !visibility || isDashboardKpiVisible(visibility, beneficiariesKpiId(beneficiariesBlockId, key));
+
   const projectData = compact ? stats.projectChartData.slice(0, 8) : stats.projectChartData;
+  const projectYAxisWidth = useMemo(
+    () => yAxisWidthForCategoryLabels(projectData.map((d) => d.name)),
+    [projectData]
+  );
   const avgPerProject =
     stats.projectsWithBeneficiaries > 0
       ? Math.round(stats.totalCount / stats.projectsWithBeneficiaries)
@@ -51,6 +74,7 @@ export default function BeneficiariesAnalysisBlock({
       </div>
 
       <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+        {showKpi('totalBeneficiaires') && (
         <KPICard
           title="Total bénéficiaires"
           value={stats.totalCount.toLocaleString('fr-TN')}
@@ -58,6 +82,8 @@ export default function BeneficiariesAnalysisBlock({
           subtitle="Sur la période sélectionnée"
           iconClassName="bg-emerald-50 text-emerald-600"
         />
+        )}
+        {showKpi('typesDistincts') && (
         <KPICard
           title="Types distincts"
           value={stats.typeDistribution.length}
@@ -65,6 +91,8 @@ export default function BeneficiariesAnalysisBlock({
           subtitle="Catégories touchées"
           iconClassName="bg-indigo-50 text-indigo-600"
         />
+        )}
+        {showKpi('projetsConcernes') && (
         <KPICard
           title="Projets concernés"
           value={stats.projectsWithBeneficiaries}
@@ -72,9 +100,12 @@ export default function BeneficiariesAnalysisBlock({
           subtitle={`Impact moyen ~ ${avgPerProject} / projet`}
           iconClassName="bg-amber-50 text-amber-600"
         />
+        )}
       </div>
 
+      {(showKpi('chartParProjet') || showKpi('chartParType')) && (
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
+        {showKpi('chartParProjet') && (
         <div className="bg-slate-50/50 p-4 rounded-xl border border-slate-100 space-y-3">
           <h4 className="text-xs font-bold text-slate-700 uppercase tracking-wider">
             Bénéficiaires par Projet
@@ -89,7 +120,7 @@ export default function BeneficiariesAnalysisBlock({
                 <BarChart
                   data={projectData}
                   layout="vertical"
-                  margin={{ left: 10, right: 30, top: 10, bottom: 10 }}
+                  margin={{ left: 4, right: 30, top: 10, bottom: 10 }}
                 >
                   <CartesianGrid strokeDasharray="3 3" stroke="#f1f5f9" />
                   <XAxis type="number" stroke="#94a3b8" fontSize={10} allowDecimals={false} />
@@ -98,8 +129,8 @@ export default function BeneficiariesAnalysisBlock({
                     dataKey="name"
                     stroke="#94a3b8"
                     fontSize={10}
-                    width={120}
-                    tickFormatter={(v) => (v.length > 18 ? `${v.substring(0, 15)}...` : v)}
+                    width={projectYAxisWidth}
+                    tick={{ fill: '#64748b' }}
                   />
                   <Tooltip />
                   {!compact && <Legend wrapperStyle={{ fontSize: '10px' }} />}
@@ -122,7 +153,9 @@ export default function BeneficiariesAnalysisBlock({
             )}
           </div>
         </div>
+        )}
 
+        {showKpi('chartParType') && (
         <div className="bg-slate-50/50 p-4 rounded-xl border border-slate-100 space-y-3">
           <h4 className="text-xs font-bold text-slate-700 uppercase tracking-wider">
             Répartition globale par type
@@ -159,7 +192,9 @@ export default function BeneficiariesAnalysisBlock({
             )}
           </div>
         </div>
+        )}
       </div>
+      )}
     </div>
   );
 }

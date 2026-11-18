@@ -155,7 +155,8 @@ describe('requireProjectOwner', () => {
     expect(spy.status).not.toHaveBeenCalled();
   });
 
-  test('laisse passer un admin sans interroger la base', async () => {
+  test('laisse passer un admin (existence du projet vérifiée)', async () => {
+    findUnique.mockResolvedValue({ id: 'p1' });
     const next = createNextSpy();
     const spy = createResponseSpy();
 
@@ -169,7 +170,7 @@ describe('requireProjectOwner', () => {
     );
 
     expect(next).toHaveBeenCalledTimes(1);
-    expect(findUnique).not.toHaveBeenCalled();
+    expect(findUnique).toHaveBeenCalledTimes(1);
   });
 
   test('renvoie 404 quand le projet n’existe pas', async () => {
@@ -188,8 +189,8 @@ describe('requireProjectOwner', () => {
     expect(next).not.toHaveBeenCalled();
   });
 
-  test('renvoie 403 quand le projet appartient à un autre utilisateur', async () => {
-    findUnique.mockResolvedValue({ createdBy: 'u2' });
+  test('laisse passer un non-propriétaire (lecture ouverte ; écriture contrôlée par les services)', async () => {
+    findUnique.mockResolvedValue({ id: 'p1' });
     const next = createNextSpy();
     const spy = createResponseSpy();
 
@@ -199,10 +200,8 @@ describe('requireProjectOwner', () => {
       next
     );
 
-    expect(spy.status).toHaveBeenCalledWith(403);
-    expect(spy.json).toHaveBeenCalledWith({
-      error: 'Accès refusé - Pas le propriétaire',
-    });
+    expect(next).toHaveBeenCalledTimes(1);
+    expect(spy.status).not.toHaveBeenCalled();
   });
 
   test('renvoie 401 sans utilisateur authentifié', async () => {
@@ -228,12 +227,12 @@ describe('requireProjectOwner', () => {
 
     expect(spy.status).toHaveBeenCalledWith(500);
     expect(spy.json).toHaveBeenCalledWith({
-      error: 'Erreur vérification propriété',
+      error: 'Erreur de vérification',
     });
   });
 
-  test('ne sélectionne que la colonne createdBy', async () => {
-    findUnique.mockResolvedValue({ createdBy: 'u1' });
+  test('ne sélectionne que la colonne id', async () => {
+    findUnique.mockResolvedValue({ id: 'p1' });
     const spy = createResponseSpy();
 
     await requireProjectOwner(
@@ -244,7 +243,7 @@ describe('requireProjectOwner', () => {
 
     expect(findUnique).toHaveBeenCalledWith({
       where: { id: 'p1' },
-      select: { createdBy: true },
+      select: { id: true },
     });
   });
 });

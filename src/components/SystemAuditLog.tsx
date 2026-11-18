@@ -5,8 +5,62 @@
 
 import React, { useMemo, useState } from 'react';
 import { AuditActionType, AuditLogEntry } from '../types';
-import { formatAuditTimestamp, getAllAuditLogs, getAuditActionLabel } from '../auditLog';
-import { ScrollText, Search, ChevronLeft, ChevronRight, RefreshCw } from 'lucide-react';
+import { formatAuditTimestamp, getAuditActionLabel } from '../auditLog';
+import { ScrollText, Search, ChevronLeft, ChevronRight, RefreshCw, ArrowUpDown } from 'lucide-react';
+
+type AuditSortField = 'timestamp' | 'userDisplayName' | 'actionType' | 'projectLabel' | 'description';
+type SortOrder = 'asc' | 'desc';
+
+const LOCALE_COMPARE = { sensitivity: 'base' as const };
+
+function compareProjectLabelForSort(a: string | null, b: string | null, order: SortOrder): number {
+  const la = a?.trim() || '';
+  const lb = b?.trim() || '';
+  if (!la && !lb) return 0;
+  if (!la) return 1;
+  if (!lb) return -1;
+  const cmp = la.localeCompare(lb, 'fr', LOCALE_COMPARE);
+  return order === 'asc' ? cmp : -cmp;
+}
+
+function compareAuditLogs(
+  a: AuditLogEntry,
+  b: AuditLogEntry,
+  field: AuditSortField,
+  order: SortOrder
+): number {
+  let cmp = 0;
+  switch (field) {
+    case 'timestamp':
+      cmp = new Date(a.timestamp).getTime() - new Date(b.timestamp).getTime();
+      break;
+    case 'userDisplayName':
+      cmp = a.userDisplayName.localeCompare(b.userDisplayName, 'fr', LOCALE_COMPARE);
+      break;
+    case 'actionType':
+      cmp = getAuditActionLabel(a.actionType).localeCompare(
+        getAuditActionLabel(b.actionType),
+        'fr',
+        LOCALE_COMPARE
+      );
+      break;
+    case 'projectLabel':
+      cmp = compareProjectLabelForSort(a.projectLabel, b.projectLabel, order);
+      break;
+    case 'description':
+      cmp = a.description.localeCompare(b.description, 'fr', LOCALE_COMPARE);
+      break;
+    default:
+      break;
+  }
+
+  if (field !== 'projectLabel' && order === 'desc') {
+    cmp = -cmp;
+  }
+
+  if (cmp !== 0) return cmp;
+  return new Date(b.timestamp).getTime() - new Date(a.timestamp).getTime();
+}
 
 interface SystemAuditLogProps {
   auditLogs: AuditLogEntry[];
@@ -44,12 +98,13 @@ export default function SystemAuditLog({ auditLogs, onRefreshAuditLogs }: System
   const [dateFrom, setDateFrom] = useState('');
   const [dateTo, setDateTo] = useState('');
   const [currentPage, setCurrentPage] = useState(1);
+  const [sortBy, setSortBy] = useState<AuditSortField>('timestamp');
+  const [sortOrder, setSortOrder] = useState<SortOrder>('desc');
 
   const filteredLogs = useMemo(() => {
-    const sorted = getAllAuditLogs(auditLogs);
     const query = searchTerm.trim().toLowerCase();
 
-    return sorted.filter((log) => {
+    return auditLogs.filter((log) => {
       if (actionFilter !== 'all' && log.actionType !== actionFilter) return false;
 
       if (dateFrom) {
@@ -81,16 +136,43 @@ export default function SystemAuditLog({ auditLogs, onRefreshAuditLogs }: System
     });
   }, [auditLogs, searchTerm, actionFilter, dateFrom, dateTo]);
 
-  const totalPages = Math.max(1, Math.ceil(filteredLogs.length / PAGE_SIZE));
+  const sortedLogs = useMemo(
+    () =>
+      [...filteredLogs].sort((a, b) => compareAuditLogs(a, b, sortBy, sortOrder)),
+    [filteredLogs, sortBy, sortOrder]
+  );
+
+  const requestSort = (field: AuditSortField) => {
+    if (sortBy === field) {
+      setSortOrder(sortOrder === 'asc' ? 'desc' : 'asc');
+    } else {
+      setSortBy(field);
+      setSortOrder('asc');
+    }
+  };
+
+  const renderSortableHeader = (field: AuditSortField, label: string) => (
+    <th
+      className="py-3 px-4 font-semibold text-slate-600 cursor-pointer hover:bg-slate-100 transition-colors"
+      onClick={() => requestSort(field)}
+    >
+      <span className="flex items-center gap-1">
+        {label}
+        <ArrowUpDown className={`h-3 w-3 ${sortBy === field ? 'text-indigo-600' : ''}`} />
+      </span>
+    </th>
+  );
+
+  const totalPages = Math.max(1, Math.ceil(sortedLogs.length / PAGE_SIZE));
   const safePage = Math.min(currentPage, totalPages);
-  const paginatedLogs = filteredLogs.slice(
+  const paginatedLogs = sortedLogs.slice(
     (safePage - 1) * PAGE_SIZE,
     safePage * PAGE_SIZE
   );
 
   React.useEffect(() => {
     setCurrentPage(1);
-  }, [searchTerm, actionFilter, dateFrom, dateTo]);
+  }, [searchTerm, actionFilter, dateFrom, dateTo, sortBy, sortOrder]);
 
   return (
     <div className="space-y-6" id="system-audit-log">
@@ -175,11 +257,11 @@ export default function SystemAuditLog({ auditLogs, onRefreshAuditLogs }: System
             <table className="w-full text-xs">
               <thead>
                 <tr className="bg-slate-50 border-b border-slate-200 text-left">
-                  <th className="py-3 px-4 font-semibold text-slate-600">Date / Heure</th>
-                  <th className="py-3 px-4 font-semibold text-slate-600">Utilisateur</th>
-                  <th className="py-3 px-4 font-semibold text-slate-600">Type</th>
-                  <th className="py-3 px-4 font-semibold text-slate-600">Projet</th>
-                  <th className="py-3 px-4 font-semibold text-slate-600">Description</th>
+                  {renderSortableHeader('timestamp', 'Date / Heure')}
+                  {renderSortableHeader('userDisplayName', 'Utilisateur')}
+                  {renderSortableHeader('actionType', 'Type')}
+                  {renderSortableHeader('projectLabel', 'Projet')}
+                  {renderSortableHeader('description', 'Description')}
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-100">
@@ -198,7 +280,7 @@ export default function SystemAuditLog({ auditLogs, onRefreshAuditLogs }: System
                         {getAuditActionLabel(log.actionType)}
                       </span>
                     </td>
-                    <td className="py-3 px-4 text-slate-700 whitespace-nowrap">
+                    <td className="py-3 px-4 text-slate-700 whitespace-normal break-words max-w-xs">
                       {log.projectLabel ? (
                         <span className="font-semibold text-slate-800">{log.projectLabel}</span>
                       ) : (
@@ -215,7 +297,7 @@ export default function SystemAuditLog({ auditLogs, onRefreshAuditLogs }: System
           </div>
         )}
 
-        {filteredLogs.length > PAGE_SIZE && (
+        {sortedLogs.length > PAGE_SIZE && (
           <div className="flex items-center justify-between px-4 py-3 border-t border-slate-200 bg-slate-50">
             <span className="text-[11px] text-slate-500">
               Page {safePage} sur {totalPages}

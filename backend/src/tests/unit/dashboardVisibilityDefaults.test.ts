@@ -8,6 +8,7 @@ describe('dashboardVisibilityDefaults', () => {
     const merged = mergeDashboardVisibility(null);
     expect(merged.sections.common).toBe(true);
     expect(merged.blocks['common.financial']).toBe(true);
+    expect(merged.kpis['common.financial.budgetTotal']).toBe(true);
   });
 
   test('mergeDashboardVisibility conserve les overrides partiels', () => {
@@ -30,9 +31,10 @@ describe('dashboardVisibilityDefaults', () => {
 });
 
 describe('buildDefaultDashboardVisibility', () => {
-  test('toutes les sections et blocs sont visibles', () => {
+  test('toutes les sections, blocs et KPI sont visibles', () => {
     const v = buildDefaultDashboardVisibility();
     expect(Object.values(v.sections).every(Boolean)).toBe(true);
     expect(Object.values(v.blocks).every(Boolean)).toBe(true);
+    expect(Object.values(v.kpis).every(Boolean)).toBe(true);
   });
 });

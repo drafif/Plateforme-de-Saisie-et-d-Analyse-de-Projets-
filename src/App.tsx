@@ -414,7 +414,7 @@ export default function App() {
                       <Building2 className="h-5 w-5 text-slate-400 group-hover:text-indigo-600 transition-colors" />
                     </div>
                     <div className="space-y-2">
-                      <h4 className="text-lg font-bold font-display text-slate-900">🌍 Fiche de Projet Multilatérale</h4>
+                      <h4 className="text-lg font-bold font-display text-slate-900">🌍 Fiche de Projet Multilatérale (PTF)</h4>
                       <p className="text-xs text-slate-500 leading-relaxed font-normal">
                         Saisie de budget structuré, avec restriction géographique Tunisie (Gouvernorats, Délégations, Municipalités). Inclut le département porteur, un chef de projet, objectifs d'impact, résultats attendus multiples et calendrier d'activités précis.
                       </p>
@@ -507,17 +507,20 @@ export default function App() {
           
           {/* Logo representation */}
           <div className="flex items-center gap-3">
-            <div className="h-10 w-10 shrink-0 rounded-xl shadow-md shadow-indigo-100 overflow-hidden flex items-center justify-center bg-white">
+            <div className="h-[4.68rem] w-[4.68rem] shrink-0 rounded-xl shadow-md shadow-indigo-100 overflow-hidden flex items-center justify-center bg-white">
               <img
                 src={platformLogo}
                 alt="Logo du ministère de la jeunesse et des sports"
                 className="h-full w-full object-contain"
               />
             </div>
-            <div>
+            <div className="flex flex-col items-center">
               <h1 className="text-lg font-bold tracking-tight text-slate-900 font-display">
-                Plateforme de Saisie et d'Analyse de Projets
+                Ministère de la jeunesse et des Sports
               </h1>
+              <p className="text-xs text-slate-600 font-medium tracking-wide mt-0.5">
+                Bureau de Coopération Internationale
+              </p>
               <p className="text-[10px] text-slate-500 font-semibold uppercase tracking-wider flex items-center gap-1.5 mt-0.5">
                 <ShieldCheck className="h-3.5 w-3.5 text-emerald-500" />
                 <span>Outil National de Suivi & Reporting</span>

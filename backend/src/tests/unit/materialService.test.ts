@@ -80,12 +80,14 @@ describe('MaterialService.listByProject', () => {
     });
   });
 
-  test('refuse l’accès au projet d’un autre utilisateur', async () => {
+  test('autorise la lecture des matériels du projet d’un autre utilisateur', async () => {
     prismaProject.findUnique.mockResolvedValue({ createdBy: 'autre' });
+    prismaMaterial.findMany.mockResolvedValue([]);
 
     await expect(
       service.listByProject(PROJECT_ID, USER_ID, false)
-    ).rejects.toThrow('Non autorisé');
+    ).resolves.toEqual([]);
+    expect(prismaMaterial.findMany).toHaveBeenCalledTimes(1);
   });
 });
 
