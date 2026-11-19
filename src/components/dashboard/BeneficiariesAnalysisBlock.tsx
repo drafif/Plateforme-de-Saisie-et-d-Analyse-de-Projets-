@@ -5,22 +5,13 @@
 
 import React, { useMemo } from 'react';
 import { Building2, ListCollapse, Users } from 'lucide-react';
-import {
-  ResponsiveContainer,
-  BarChart,
-  Bar,
-  XAxis,
-  Tooltip,
-  Cell,
-  LabelList
-} from 'recharts';
 import { BeneficiariesStats } from '../../hooks/dashboard/computeBeneficiariesStats';
 import { isDashboardKpiVisible } from '../../dashboard/dashboardVisibilityCatalog';
 import type { DashboardKpiId, DashboardVisibility } from '../../types';
 import { COLORS_PALETTE } from './chartConstants';
 import KPICard from './KPICard';
 import MobileProgressBarList, { MobileProgressBarItem } from './MobileProgressBarList';
-import { BarColumnTooltip } from './ChartTooltips';
+import VerticalPillBarChart from '../charts/VerticalPillBarChart';
 
 type BeneficiariesKpiBlockId =
   | 'common.beneficiaries'
@@ -41,7 +32,7 @@ function beneficiariesKpiId(blockId: BeneficiariesKpiBlockId, key: string): Dash
 }
 
 export default function BeneficiariesAnalysisBlock({
-  title = 'Répartition des Bénéficiaires par Projet',
+  title = "Répartition des bénéficiaires d'activités par projet",
   description = 'Effectifs par projet et par catégorie, filtrés selon la période.',
   stats,
   compact = false,
@@ -68,7 +59,7 @@ export default function BeneficiariesAnalysisBlock({
     <div className="bg-white p-5 md:p-6 rounded-xl border border-slate-200 shadow-sm space-y-5">
       <div className="space-y-1 border-b border-slate-100 pb-3">
         <h3 className="text-base font-bold text-slate-900 flex items-center gap-2 font-display">
-          <Users className="h-5 w-5 text-emerald-600" />
+          <span className="inline-flex items-center justify-center rounded-md p-1 bg-indigo-50"><Users className="h-5 w-5 text-indigo-600" /></span>
           <span>{title}</span>
         </h3>
         <p className="text-xs text-slate-500">{description}</p>
@@ -77,11 +68,11 @@ export default function BeneficiariesAnalysisBlock({
       <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
         {showKpi('totalBeneficiaires') && (
         <KPICard
-          title="Total bénéficiaires"
+          title="Total bénéficiaires d'activités"
           value={stats.totalCount.toLocaleString('fr-TN')}
           icon={Users}
           subtitle="Sur la période sélectionnée"
-          iconClassName="bg-emerald-50 text-emerald-600"
+          iconClassName="bg-indigo-50 text-indigo-600"
         />
         )}
         {showKpi('typesDistincts') && (
@@ -109,11 +100,11 @@ export default function BeneficiariesAnalysisBlock({
         {showKpi('chartParProjet') && (
         <div className="bg-slate-50/50 p-4 rounded-xl border border-slate-100 space-y-3">
           <h4 className="text-xs font-bold text-slate-700 uppercase tracking-wider">
-            Bénéficiaires par Projet
+            Bénéficiaires d'activités par projet
           </h4>
           {projectData.length === 0 ? (
             <div className="h-full flex items-center justify-center border border-dashed border-slate-200 rounded-lg">
-              <span className="text-xs text-slate-400">Aucun bénéficiaire déclaré.</span>
+              <span className="text-xs text-slate-400">Aucun bénéficiaire d'activité déclaré.</span>
             </div>
           ) : (
             <MobileProgressBarList items={projectMobileItems} />
@@ -124,42 +115,14 @@ export default function BeneficiariesAnalysisBlock({
         {showKpi('chartParType') && (
         <div className="bg-slate-50/50 p-4 rounded-xl border border-slate-100 space-y-3">
           <h4 className="text-xs font-bold text-slate-700 uppercase tracking-wider">
-            Répartition globale par type
+            Répartition par type / profil
           </h4>
-          <div className={compact ? 'h-56' : 'h-72'}>
-            {stats.typeDistribution.length === 0 ? (
-              <div className="h-full flex items-center justify-center border border-dashed border-slate-200 rounded-lg">
-                <span className="text-xs text-slate-400">Aucune catégorie.</span>
-              </div>
-            ) : (
-              <ResponsiveContainer width="100%" height="100%">
-                <BarChart
-                  data={stats.typeDistribution}
-                  margin={{ top: 24, right: 8, left: 8, bottom: 4 }}
-                >
-                  <XAxis
-                    dataKey="name"
-                    axisLine={false}
-                    tickLine={false}
-                    fontSize={12}
-                    fontWeight={500}
-                    fill="#475569"
-                    tick={{ fill: '#475569' }}
-                    angle={-25}
-                    textAnchor="end"
-                    height={70}
-                  />
-                  <Tooltip content={<BarColumnTooltip label="Bénéficiaires" />} cursor={{ fill: 'rgba(241, 245, 249, 0.5)', radius: 12 }} />
-                  <Bar dataKey="value" maxBarSize={28} background={{ fill: '#f1f5f9', radius: 999 }} radius={[999, 999, 999, 999]}>
-                    {stats.typeDistribution.map((_, index) => (
-                      <Cell key={`benef-type-${index}`} fill={COLORS_PALETTE[index % COLORS_PALETTE.length]} />
-                    ))}
-                    <LabelList dataKey="value" position="top" style={{ fontSize: 11, fontWeight: 600, fill: '#475569' }} />
-                  </Bar>
-                </BarChart>
-              </ResponsiveContainer>
-            )}
-          </div>
+          <VerticalPillBarChart
+            data={stats.typeDistribution}
+            tooltipLabel="Bénéficiaires d'activités"
+            height={compact ? 224 : 288}
+            emptyMessage="Aucune catégorie."
+          />
         </div>
         )}
       </div>

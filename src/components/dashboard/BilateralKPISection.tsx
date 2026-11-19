@@ -230,8 +230,8 @@ export default function BilateralKPISection({
 
       {showBeneficiaries && (
         <BeneficiariesAnalysisBlock
-          title="Bénéficiaires — bilatéraux"
-          description="Répartition des bénéficiaires pour les projets bilatéraux uniquement."
+          title="Bénéficiaires d'activités — bilatéraux"
+          description="Répartition des bénéficiaires d'activités pour les projets bilatéraux uniquement."
           stats={beneficiariesStats}
           visibility={visibility}
           beneficiariesBlockId="bilateral.beneficiaries"

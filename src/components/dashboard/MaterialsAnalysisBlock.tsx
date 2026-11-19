@@ -4,7 +4,7 @@
  */
 
 import React, { useMemo } from 'react';
-import { Building2, Database, Sparkles } from 'lucide-react';
+import { Building2, Database, Package, Sparkles } from 'lucide-react';
 import MobileProgressBarList, { MobileProgressBarItem } from './MobileProgressBarList';
 import { MaterialsStats } from '../../hooks/dashboard/computeMaterialsStats';
 import { formatCurrencyTND, formatCurrencyTNDCompact } from '../../utils/formatCurrencyTND';
@@ -83,7 +83,7 @@ export default function MaterialsAnalysisBlock({
       <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3 border-b border-slate-100 pb-3">
         <div className="space-y-1">
           <h3 className="text-base font-bold text-slate-900 flex items-center gap-2 font-display">
-            <Sparkles className="h-5 w-5 text-indigo-600" />
+            <span className="inline-flex items-center justify-center rounded-md p-1 bg-amber-50"><Package className="h-5 w-5 text-amber-600" /></span>
             <span>{title}</span>
           </h3>
           <p className="text-xs text-slate-500">{description}</p>
@@ -160,7 +160,7 @@ export default function MaterialsAnalysisBlock({
       {showKpi('chartParBeneficiaire') && beneficiaryChartData.length > 0 && (
       <div className="bg-slate-50/50 p-4 rounded-xl border border-slate-100 space-y-3">
         <h4 className="text-xs font-bold text-slate-700 uppercase tracking-wider">
-          Répartition de Matériel par Bénéficiaire
+          Répartition par bénéficiaires de matériels
         </h4>
         <MobileProgressBarList items={beneficiaryMobileItems} />
       </div>

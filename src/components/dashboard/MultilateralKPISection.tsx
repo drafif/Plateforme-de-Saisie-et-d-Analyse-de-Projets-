@@ -11,10 +11,6 @@ import {
   Pie,
   Cell,
   Tooltip,
-  BarChart,
-  Bar,
-  XAxis,
-  LabelList,
   Legend
 } from 'recharts';
 import MobileProgressBarList, { MobileProgressBarItem } from './MobileProgressBarList';
@@ -34,6 +30,7 @@ import BeneficiariesAnalysisBlock from './BeneficiariesAnalysisBlock';
 import { COLORS_PALETTE } from './chartConstants';
 import { ProjectsCountTooltip } from './ChartTooltips';
 import RankedCountBarChart from './RankedCountBarChart';
+import VerticalPillBarChart from '../charts/VerticalPillBarChart';
 import { formatFrenchCount } from '../../utils/frenchLabels';
 
 interface MultilateralKPISectionProps {
@@ -231,31 +228,11 @@ export default function MultilateralKPISection({
         {showChartTranchesRealisation && (
         <div className="bg-white p-4 rounded-xl border border-slate-200">
           <h4 className="text-xs font-bold text-slate-700 uppercase mb-2">Tranches de réalisation</h4>
-          <div className="h-52">
-            <ResponsiveContainer width="100%" height="100%">
-              <BarChart data={programmatic.completionTrancheData} margin={{ top: 24, right: 8, left: 8, bottom: 4 }}>
-                <XAxis
-                  dataKey="name"
-                  axisLine={false}
-                  tickLine={false}
-                  fontSize={12}
-                  fontWeight={500}
-                  tick={{ fill: '#475569' }}
-                  interval={0}
-                  angle={-15}
-                  textAnchor="end"
-                  height={50}
-                />
-                <Tooltip content={<ProjectsCountTooltip />} labelFormatter={(label) => String(label)} cursor={{ fill: 'rgba(241, 245, 249, 0.5)', radius: 12 }} />
-                <Bar dataKey="value" name="Nombre de projets" maxBarSize={28} background={{ fill: '#f1f5f9', radius: 999 }} radius={[999, 999, 999, 999]}>
-                  {programmatic.completionTrancheData.map((_, i) => (
-                    <Cell key={`tr-${i}`} fill={COLORS_PALETTE[i % COLORS_PALETTE.length]} />
-                  ))}
-                  <LabelList dataKey="value" position="top" style={{ fontSize: 11, fontWeight: 600, fill: '#475569' }} />
-                </Bar>
-              </BarChart>
-            </ResponsiveContainer>
-          </div>
+          <VerticalPillBarChart
+            data={programmatic.completionTrancheData}
+            tooltipContent={<ProjectsCountTooltip />}
+            height={208}
+          />
         </div>
         )}
       </div>
@@ -274,8 +251,8 @@ export default function MultilateralKPISection({
 
       {showBeneficiaries && (
         <BeneficiariesAnalysisBlock
-          title="Bénéficiaires PTF"
-          description="Répartition des bénéficiaires pour les projets multilatéraux uniquement."
+          title="Bénéficiaires d'activités PTF"
+          description="Répartition des bénéficiaires d'activités pour les projets multilatéraux uniquement."
           stats={beneficiariesStats}
           visibility={visibility}
           beneficiariesBlockId="multilateral.beneficiaries"
