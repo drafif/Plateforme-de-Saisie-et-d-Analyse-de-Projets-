@@ -13,14 +13,11 @@ import {
   YAxis,
   CartesianGrid,
   Tooltip,
-  Legend,
   Cell
 } from 'recharts';
-import { PREDEFINED_BENEFICIARIES, CUSTOM_BENEFICIARIES_CHART_KEY } from '../../data';
 import { BeneficiariesStats } from '../../hooks/dashboard/computeBeneficiariesStats';
 import { isDashboardKpiVisible } from '../../dashboard/dashboardVisibilityCatalog';
 import type { DashboardKpiId, DashboardVisibility } from '../../types';
-import { yAxisWidthForCategoryLabels } from '../../utils/chartYAxisLayout';
 import { COLORS_PALETTE } from './chartConstants';
 import KPICard from './KPICard';
 import MobileProgressBarList, { MobileProgressBarItem } from './MobileProgressBarList';
@@ -55,10 +52,6 @@ export default function BeneficiariesAnalysisBlock({
     !visibility || isDashboardKpiVisible(visibility, beneficiariesKpiId(beneficiariesBlockId, key));
 
   const projectData = compact ? stats.projectChartData.slice(0, 8) : stats.projectChartData;
-  const projectYAxisWidth = useMemo(
-    () => yAxisWidthForCategoryLabels(projectData.map((d) => d.name)),
-    [projectData]
-  );
   const projectMobileItems: MobileProgressBarItem[] = useMemo(
     () => projectData.map((d) => {
       const total = Number(d.total) || 0;
@@ -123,47 +116,7 @@ export default function BeneficiariesAnalysisBlock({
               <span className="text-xs text-slate-400">Aucun bénéficiaire déclaré.</span>
             </div>
           ) : (
-            <>
-              <div className="md:hidden">
-                <MobileProgressBarList items={projectMobileItems} />
-              </div>
-              <div className={`hidden md:block ${compact ? 'h-56' : 'h-72'}`}>
-                <ResponsiveContainer width="100%" height="100%">
-                  <BarChart
-                    data={projectData}
-                    layout="vertical"
-                    margin={{ left: 4, right: 30, top: 10, bottom: 10 }}
-                  >
-                    <CartesianGrid strokeDasharray="3 3" stroke="#f1f5f9" />
-                    <XAxis type="number" stroke="#94a3b8" fontSize={10} allowDecimals={false} />
-                    <YAxis
-                      type="category"
-                      dataKey="name"
-                      stroke="#94a3b8"
-                      fontSize={10}
-                      width={projectYAxisWidth}
-                      tick={{ fill: '#64748b' }}
-                    />
-                    <Tooltip />
-                    {!compact && <Legend wrapperStyle={{ fontSize: '10px' }} />}
-                    {PREDEFINED_BENEFICIARIES.map((beneficiary, index) => (
-                      <Bar
-                        key={beneficiary}
-                        dataKey={beneficiary}
-                        stackId="beneficiaries"
-                        fill={COLORS_PALETTE[index % COLORS_PALETTE.length]}
-                      />
-                    ))}
-                    <Bar
-                      dataKey={CUSTOM_BENEFICIARIES_CHART_KEY}
-                      stackId="beneficiaries"
-                      fill="#64748b"
-                      radius={[0, 4, 4, 0]}
-                    />
-                  </BarChart>
-                </ResponsiveContainer>
-              </div>
-            </>
+            <MobileProgressBarList items={projectMobileItems} />
           )}
         </div>
         )}

@@ -3,7 +3,7 @@
  * SPDX-License-Identifier: Apache-2.0
  */
 
-import React, { useMemo } from 'react';
+import React from 'react';
 import { ClipboardCheck, MapPinned, Percent } from 'lucide-react';
 import {
   ResponsiveContainer,
@@ -16,8 +16,7 @@ import {
   XAxis,
   YAxis,
   CartesianGrid,
-  Legend,
-  LabelList
+  Legend
 } from 'recharts';
 import MobileProgressBarList, { MobileProgressBarItem } from './MobileProgressBarList';
 import { DashboardVisibility, Project } from '../../types';
@@ -37,7 +36,6 @@ import { COLORS_PALETTE } from './chartConstants';
 import { ProjectsCountTooltip } from './ChartTooltips';
 import RankedCountBarChart from './RankedCountBarChart';
 import { formatFrenchCount } from '../../utils/frenchLabels';
-import { yAxisWidthForCategoryLabels } from '../../utils/chartYAxisLayout';
 
 interface MultilateralKPISectionProps {
   visibility: DashboardVisibility;
@@ -56,11 +54,6 @@ export default function MultilateralKPISection({
 }: MultilateralKPISectionProps) {
   const { count, localization, governance, programmatic, projectTypeChartData, materialsStats, beneficiariesStats } =
     useMultilateralKPIs(projects, periodStart, periodEnd);
-
-  const governorateYAxisWidth = useMemo(
-    () => yAxisWidthForCategoryLabels(localization.governorateData.map((d) => d.name)),
-    [localization.governorateData]
-  );
 
   if (count === 0) {
     return (
@@ -192,34 +185,15 @@ export default function MultilateralKPISection({
         {showChartGouvernorats && (
         <div className="bg-white p-4 rounded-xl border border-slate-200">
           <h4 className="text-xs font-bold text-slate-700 uppercase mb-2">Gouvernorats (projets locaux)</h4>
-          <div className="md:hidden">
-            <MobileProgressBarList
-              items={localization.governorateData.map((d): MobileProgressBarItem => ({
-                name: d.name,
-                value: d.value,
-                formattedValue: String(d.value),
-                color: '#8b5cf6'
-              }))}
-              emptyMessage="Aucun gouvernorat renseigné."
-            />
-          </div>
-          <div className="hidden md:block h-56">
-            <ResponsiveContainer width="100%" height="100%">
-              <BarChart
-                data={localization.governorateData}
-                layout="vertical"
-                margin={{ left: 4, right: 48, top: 8, bottom: 8 }}
-              >
-                <CartesianGrid strokeDasharray="3 3" stroke="#f1f5f9" />
-                <XAxis type="number" allowDecimals={false} fontSize={10} />
-                <YAxis type="category" dataKey="name" width={governorateYAxisWidth} fontSize={10} tick={{ fill: '#64748b' }} />
-                <Tooltip content={<ProjectsCountTooltip />} labelFormatter={(label) => String(label)} />
-                <Bar dataKey="value" name="Nombre de projets" fill="#8b5cf6" radius={[0, 4, 4, 0]}>
-                  <LabelList dataKey="value" position="right" style={{ fontSize: 10, fill: '#475569' }} />
-                </Bar>
-              </BarChart>
-            </ResponsiveContainer>
-          </div>
+          <MobileProgressBarList
+            items={localization.governorateData.map((d): MobileProgressBarItem => ({
+              name: d.name,
+              value: d.value,
+              formattedValue: String(d.value),
+              color: '#8b5cf6'
+            }))}
+            emptyMessage="Aucun gouvernorat renseigné."
+          />
         </div>
         )}
       </div>

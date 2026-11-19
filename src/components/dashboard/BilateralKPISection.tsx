@@ -164,7 +164,6 @@ export default function BilateralKPISection({
           <h4 className="text-xs font-bold text-slate-700 uppercase mb-3">Top 10 pays partenaires</h4>
           <RankedCountBarChart
             data={geographic.topCountries}
-            heightClassName="h-64"
             emptyMessage="Aucun pays renseigné."
             usePalette
           />
