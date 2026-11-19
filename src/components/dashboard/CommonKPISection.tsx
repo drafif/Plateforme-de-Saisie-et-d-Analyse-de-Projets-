@@ -24,8 +24,11 @@ import {
   XAxis,
   YAxis,
   CartesianGrid,
-  Legend
+  Legend,
+  LabelList
 } from 'recharts';
+import { formatGenericValueAxisTick } from '../../utils/chartAxisFormatters';
+import MobileProgressBarList, { MobileProgressBarItem } from './MobileProgressBarList';
 import { DashboardVisibility, Project } from '../../types';
 import {
   hasAnyVisibleBlockInSection,
@@ -221,45 +224,57 @@ export default function CommonKPISection({
             </div>
             <Globe2 className="h-4 w-4 text-indigo-500" />
           </div>
-          <div className="h-48">
-            {financial.currencyChartData.length === 0 ? (
-              <p className="text-xs text-slate-400 text-center py-8">Aucune devise déclarée.</p>
-            ) : (
-              <ResponsiveContainer width="100%" height="100%">
-                <BarChart
-                  data={financial.currencyChartData}
-                  layout="vertical"
-                  margin={{ left: 10, right: 24, top: 8, bottom: 8 }}
-                >
-                  <CartesianGrid strokeDasharray="3 3" stroke="#f1f5f9" />
-                  <XAxis type="number" allowDecimals={false} fontSize={10} stroke="#94a3b8" />
-                  <YAxis
-                    type="category"
-                    dataKey="name"
-                    width={72}
-                    fontSize={10}
-                    stroke="#94a3b8"
-                    tickFormatter={(v) => (v.length > 10 ? `${v.substring(0, 8)}…` : v)}
-                  />
-                  <Tooltip
-                    formatter={(value: number, _name, item) => {
-                      const currency = String(item?.payload?.name ?? '');
-                      return [
-                        `${new Intl.NumberFormat('fr-TN').format(Number(value))} ${currency}`,
-                        'Montant'
-                      ];
-                    }}
-                    labelFormatter={(label) => String(label)}
-                  />
-                  <Bar dataKey="value" fill={COLORS_PALETTE[2]} radius={[0, 4, 4, 0]}>
-                    {financial.currencyChartData.map((_, index) => (
-                      <Cell key={`cur-${index}`} fill={COLORS_PALETTE[(index + 2) % COLORS_PALETTE.length]} />
-                    ))}
-                  </Bar>
-                </BarChart>
-              </ResponsiveContainer>
-            )}
-          </div>
+          {financial.currencyChartData.length === 0 ? (
+            <p className="text-xs text-slate-400 text-center py-8">Aucune devise déclarée.</p>
+          ) : (
+            <>
+              <div className="md:hidden">
+                <MobileProgressBarList
+                  items={financial.currencyChartData.map((d, i): MobileProgressBarItem => ({
+                    name: String(d.name),
+                    value: Number(d.value),
+                    formattedValue: `${formatGenericValueAxisTick(Number(d.value))} ${d.name}`,
+                    color: COLORS_PALETTE[(i + 2) % COLORS_PALETTE.length]
+                  }))}
+                />
+              </div>
+              <div className="hidden md:block h-48">
+                <ResponsiveContainer width="100%" height="100%">
+                  <BarChart
+                    data={financial.currencyChartData}
+                    layout="vertical"
+                    margin={{ left: 10, right: 56, top: 8, bottom: 8 }}
+                  >
+                    <CartesianGrid strokeDasharray="3 3" stroke="#f1f5f9" />
+                    <XAxis type="number" allowDecimals={false} fontSize={10} stroke="#94a3b8" tickFormatter={formatGenericValueAxisTick} />
+                    <YAxis
+                      type="category"
+                      dataKey="name"
+                      width={48}
+                      fontSize={10}
+                      stroke="#94a3b8"
+                    />
+                    <Tooltip
+                      formatter={(value: number, _name, item) => {
+                        const currency = String(item?.payload?.name ?? '');
+                        return [
+                          `${new Intl.NumberFormat('fr-TN').format(Number(value))} ${currency}`,
+                          'Montant'
+                        ];
+                      }}
+                      labelFormatter={(label) => String(label)}
+                    />
+                    <Bar dataKey="value" fill={COLORS_PALETTE[2]} radius={[0, 4, 4, 0]}>
+                      <LabelList dataKey="value" position="right" formatter={formatGenericValueAxisTick} style={{ fontSize: 10, fill: '#475569' }} />
+                      {financial.currencyChartData.map((_, index) => (
+                        <Cell key={`cur-${index}`} fill={COLORS_PALETTE[(index + 2) % COLORS_PALETTE.length]} />
+                      ))}
+                    </Bar>
+                  </BarChart>
+                </ResponsiveContainer>
+              </div>
+            </>
+          )}
         </div>
         )}
       </div>

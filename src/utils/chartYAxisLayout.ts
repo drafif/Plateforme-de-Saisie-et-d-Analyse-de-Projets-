@@ -5,7 +5,7 @@
 const CHAR_WIDTH_PX = 5.6;
 const Y_AXIS_PADDING_PX = 12;
 const Y_AXIS_WIDTH_MIN = 96;
-const Y_AXIS_WIDTH_MAX = 360;
+const Y_AXIS_WIDTH_MAX = 190;
 
 export function yAxisWidthForCategoryLabels(
   labels: string[],

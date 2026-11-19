@@ -13,8 +13,10 @@ import {
   YAxis,
   CartesianGrid,
   Tooltip,
-  Cell
+  Cell,
+  LabelList
 } from 'recharts';
+import MobileProgressBarList, { MobileProgressBarItem } from './MobileProgressBarList';
 import { MaterialsStats } from '../../hooks/dashboard/computeMaterialsStats';
 import { formatCurrencyTND, formatCurrencyTNDCompact } from '../../utils/formatCurrencyTND';
 import { isDashboardKpiVisible } from '../../dashboard/dashboardVisibilityCatalog';
@@ -73,6 +75,34 @@ export default function MaterialsAnalysisBlock({
       ? `${projectsWithMaterial} projet${projectsWithMaterial > 1 ? 's' : ''} avec matériel`
       : undefined;
 
+  const projectMobileItems: MobileProgressBarItem[] = useMemo(
+    () => projectChartData.map((d, i) => ({
+      name: d.name,
+      value: d.value,
+      formattedValue: formatCurrencyTNDCompact(d.value),
+      color: COLORS_PALETTE[i % COLORS_PALETTE.length]
+    })),
+    [projectChartData]
+  );
+  const donorMobileItems: MobileProgressBarItem[] = useMemo(
+    () => donorChartData.map((d, i) => ({
+      name: d.name,
+      value: d.value,
+      formattedValue: formatCurrencyTNDCompact(d.value),
+      color: COLORS_PALETTE[(i + 3) % COLORS_PALETTE.length]
+    })),
+    [donorChartData]
+  );
+  const beneficiaryMobileItems: MobileProgressBarItem[] = useMemo(
+    () => beneficiaryChartData.map((d, i) => ({
+      name: d.name,
+      value: d.value,
+      formattedValue: formatCurrencyTNDCompact(d.value),
+      color: COLORS_PALETTE[(i + 5) % COLORS_PALETTE.length]
+    })),
+    [beneficiaryChartData]
+  );
+
   return (
     <div className="bg-white p-5 md:p-6 rounded-xl border border-slate-200 shadow-sm space-y-5">
       <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3 border-b border-slate-100 pb-3">
@@ -125,46 +155,52 @@ export default function MaterialsAnalysisBlock({
           <h4 className="text-xs font-bold text-slate-700 uppercase tracking-wider">
             Valeur des Matériels par Projet
           </h4>
-          <div className={compact ? 'h-52' : 'h-64'}>
-            {projectChartData.length === 0 ? (
-              <div className="h-full flex items-center justify-center border border-dashed border-slate-200 rounded-lg">
-                <span className="text-xs text-slate-400">Aucun matériel déclaré.</span>
+          {projectChartData.length === 0 ? (
+            <div className="h-full flex items-center justify-center border border-dashed border-slate-200 rounded-lg">
+              <span className="text-xs text-slate-400">Aucun matériel déclaré.</span>
+            </div>
+          ) : (
+            <>
+              <div className="md:hidden">
+                <MobileProgressBarList items={projectMobileItems} />
               </div>
-            ) : (
-              <ResponsiveContainer width="100%" height="100%">
-                <BarChart
-                  data={projectChartData}
-                  layout="vertical"
-                  margin={{ left: 4, right: 30, top: 10, bottom: 10 }}
-                >
-                  <CartesianGrid strokeDasharray="3 3" stroke="#f1f5f9" />
-                  <XAxis
-                    type="number"
-                    stroke="#94a3b8"
-                    fontSize={10}
-                    tickFormatter={formatMaterialsValueAxisTick}
-                  />
-                  <YAxis
-                    type="category"
-                    dataKey="name"
-                    stroke="#94a3b8"
-                    fontSize={10}
-                    width={projectYAxisWidth}
-                    tick={{ fill: '#64748b' }}
-                  />
-                  <Tooltip
-                    formatter={(value: number) => [formatCurrencyTND(Number(value)), 'Valeur']}
-                    labelFormatter={(label) => String(label)}
-                  />
-                  <Bar dataKey="value" fill="#6366f1" radius={[0, 4, 4, 0]}>
-                    {projectChartData.map((_, index) => (
-                      <Cell key={`mat-proj-${index}`} fill={COLORS_PALETTE[index % COLORS_PALETTE.length]} />
-                    ))}
-                  </Bar>
-                </BarChart>
-              </ResponsiveContainer>
-            )}
-          </div>
+              <div className={`hidden md:block ${compact ? 'h-52' : 'h-64'}`}>
+                <ResponsiveContainer width="100%" height="100%">
+                  <BarChart
+                    data={projectChartData}
+                    layout="vertical"
+                    margin={{ left: 4, right: 56, top: 10, bottom: 10 }}
+                  >
+                    <CartesianGrid strokeDasharray="3 3" stroke="#f1f5f9" />
+                    <XAxis
+                      type="number"
+                      stroke="#94a3b8"
+                      fontSize={10}
+                      tickFormatter={formatMaterialsValueAxisTick}
+                    />
+                    <YAxis
+                      type="category"
+                      dataKey="name"
+                      stroke="#94a3b8"
+                      fontSize={10}
+                      width={projectYAxisWidth}
+                      tick={{ fill: '#64748b' }}
+                    />
+                    <Tooltip
+                      formatter={(value: number) => [formatCurrencyTND(Number(value)), 'Valeur']}
+                      labelFormatter={(label) => String(label)}
+                    />
+                    <Bar dataKey="value" fill="#6366f1" radius={[0, 4, 4, 0]}>
+                      <LabelList dataKey="value" position="right" formatter={formatMaterialsValueAxisTick} style={{ fontSize: 10, fill: '#475569' }} />
+                      {projectChartData.map((_, index) => (
+                        <Cell key={`mat-proj-${index}`} fill={COLORS_PALETTE[index % COLORS_PALETTE.length]} />
+                      ))}
+                    </Bar>
+                  </BarChart>
+                </ResponsiveContainer>
+              </div>
+            </>
+          )}
         </div>
         )}
 
@@ -173,49 +209,55 @@ export default function MaterialsAnalysisBlock({
           <h4 className="text-xs font-bold text-slate-700 uppercase tracking-wider">
             Valeur des Matériels par Bailleur / Source
           </h4>
-          <div className={compact ? 'h-52' : 'h-64'}>
-            {donorChartData.length === 0 ? (
-              <div className="h-full flex items-center justify-center border border-dashed border-slate-200 rounded-lg">
-                <span className="text-xs text-slate-400">Aucun bailleur renseigné.</span>
+          {donorChartData.length === 0 ? (
+            <div className="h-full flex items-center justify-center border border-dashed border-slate-200 rounded-lg">
+              <span className="text-xs text-slate-400">Aucun bailleur renseigné.</span>
+            </div>
+          ) : (
+            <>
+              <div className="md:hidden">
+                <MobileProgressBarList items={donorMobileItems} />
               </div>
-            ) : (
-              <ResponsiveContainer width="100%" height="100%">
-                <BarChart
-                  data={donorChartData}
-                  layout="vertical"
-                  margin={{ left: 4, right: 30, top: 10, bottom: 10 }}
-                >
-                  <CartesianGrid strokeDasharray="3 3" stroke="#f1f5f9" />
-                  <XAxis
-                    type="number"
-                    stroke="#94a3b8"
-                    fontSize={10}
-                    tickFormatter={formatMaterialsValueAxisTick}
-                  />
-                  <YAxis
-                    type="category"
-                    dataKey="name"
-                    stroke="#94a3b8"
-                    fontSize={10}
-                    width={donorYAxisWidth}
-                    tick={{ fill: '#64748b' }}
-                  />
-                  <Tooltip
-                    formatter={(value: number) => [formatCurrencyTND(Number(value)), 'Valeur']}
-                    labelFormatter={(label) => String(label)}
-                  />
-                  <Bar dataKey="value" fill="#06b6d4" radius={[0, 4, 4, 0]}>
-                    {donorChartData.map((_, index) => (
-                      <Cell
-                        key={`mat-donor-${index}`}
-                        fill={COLORS_PALETTE[(index + 3) % COLORS_PALETTE.length]}
-                      />
-                    ))}
-                  </Bar>
-                </BarChart>
-              </ResponsiveContainer>
-            )}
-          </div>
+              <div className={`hidden md:block ${compact ? 'h-52' : 'h-64'}`}>
+                <ResponsiveContainer width="100%" height="100%">
+                  <BarChart
+                    data={donorChartData}
+                    layout="vertical"
+                    margin={{ left: 4, right: 56, top: 10, bottom: 10 }}
+                  >
+                    <CartesianGrid strokeDasharray="3 3" stroke="#f1f5f9" />
+                    <XAxis
+                      type="number"
+                      stroke="#94a3b8"
+                      fontSize={10}
+                      tickFormatter={formatMaterialsValueAxisTick}
+                    />
+                    <YAxis
+                      type="category"
+                      dataKey="name"
+                      stroke="#94a3b8"
+                      fontSize={10}
+                      width={donorYAxisWidth}
+                      tick={{ fill: '#64748b' }}
+                    />
+                    <Tooltip
+                      formatter={(value: number) => [formatCurrencyTND(Number(value)), 'Valeur']}
+                      labelFormatter={(label) => String(label)}
+                    />
+                    <Bar dataKey="value" fill="#06b6d4" radius={[0, 4, 4, 0]}>
+                      <LabelList dataKey="value" position="right" formatter={formatMaterialsValueAxisTick} style={{ fontSize: 10, fill: '#475569' }} />
+                      {donorChartData.map((_, index) => (
+                        <Cell
+                          key={`mat-donor-${index}`}
+                          fill={COLORS_PALETTE[(index + 3) % COLORS_PALETTE.length]}
+                        />
+                      ))}
+                    </Bar>
+                  </BarChart>
+                </ResponsiveContainer>
+              </div>
+            </>
+          )}
         </div>
         )}
       </div>
@@ -226,12 +268,15 @@ export default function MaterialsAnalysisBlock({
         <h4 className="text-xs font-bold text-slate-700 uppercase tracking-wider">
           Répartition de Matériel par Bénéficiaire
         </h4>
-        <div className={compact ? 'h-52' : 'h-64'}>
+        <div className="md:hidden">
+          <MobileProgressBarList items={beneficiaryMobileItems} />
+        </div>
+        <div className={`hidden md:block ${compact ? 'h-52' : 'h-64'}`}>
           <ResponsiveContainer width="100%" height="100%">
             <BarChart
               data={beneficiaryChartData}
               layout="vertical"
-              margin={{ left: 4, right: 30, top: 10, bottom: 10 }}
+              margin={{ left: 4, right: 56, top: 10, bottom: 10 }}
             >
               <CartesianGrid strokeDasharray="3 3" stroke="#f1f5f9" />
               <XAxis
@@ -256,6 +301,7 @@ export default function MaterialsAnalysisBlock({
                 labelFormatter={(label) => String(label)}
               />
               <Bar dataKey="value" fill="#10b981" radius={[0, 4, 4, 0]}>
+                <LabelList dataKey="value" position="right" formatter={formatMaterialsValueAxisTick} style={{ fontSize: 10, fill: '#475569' }} />
                 {beneficiaryChartData.map((_, index) => (
                   <Cell
                     key={`mat-benef-${index}`}

@@ -16,8 +16,10 @@ import {
   XAxis,
   YAxis,
   CartesianGrid,
-  Legend
+  Legend,
+  LabelList
 } from 'recharts';
+import MobileProgressBarList, { MobileProgressBarItem } from './MobileProgressBarList';
 import { DashboardVisibility, Project } from '../../types';
 import {
   hasAnyVisibleBlockInSection,
@@ -190,18 +192,31 @@ export default function MultilateralKPISection({
         {showChartGouvernorats && (
         <div className="bg-white p-4 rounded-xl border border-slate-200">
           <h4 className="text-xs font-bold text-slate-700 uppercase mb-2">Gouvernorats (projets locaux)</h4>
-          <div className="h-56">
+          <div className="md:hidden">
+            <MobileProgressBarList
+              items={localization.governorateData.map((d): MobileProgressBarItem => ({
+                name: d.name,
+                value: d.value,
+                formattedValue: String(d.value),
+                color: '#8b5cf6'
+              }))}
+              emptyMessage="Aucun gouvernorat renseigné."
+            />
+          </div>
+          <div className="hidden md:block h-56">
             <ResponsiveContainer width="100%" height="100%">
               <BarChart
                 data={localization.governorateData}
                 layout="vertical"
-                margin={{ left: 4, right: 20, top: 8, bottom: 8 }}
+                margin={{ left: 4, right: 48, top: 8, bottom: 8 }}
               >
                 <CartesianGrid strokeDasharray="3 3" stroke="#f1f5f9" />
                 <XAxis type="number" allowDecimals={false} fontSize={10} />
                 <YAxis type="category" dataKey="name" width={governorateYAxisWidth} fontSize={10} tick={{ fill: '#64748b' }} />
                 <Tooltip content={<ProjectsCountTooltip />} labelFormatter={(label) => String(label)} />
-                <Bar dataKey="value" name="Nombre de projets" fill="#8b5cf6" radius={[0, 4, 4, 0]} />
+                <Bar dataKey="value" name="Nombre de projets" fill="#8b5cf6" radius={[0, 4, 4, 0]}>
+                  <LabelList dataKey="value" position="right" style={{ fontSize: 10, fill: '#475569' }} />
+                </Bar>
               </BarChart>
             </ResponsiveContainer>
           </div>

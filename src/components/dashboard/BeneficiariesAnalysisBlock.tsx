@@ -23,6 +23,7 @@ import type { DashboardKpiId, DashboardVisibility } from '../../types';
 import { yAxisWidthForCategoryLabels } from '../../utils/chartYAxisLayout';
 import { COLORS_PALETTE } from './chartConstants';
 import KPICard from './KPICard';
+import MobileProgressBarList, { MobileProgressBarItem } from './MobileProgressBarList';
 
 type BeneficiariesKpiBlockId =
   | 'common.beneficiaries'
@@ -56,6 +57,13 @@ export default function BeneficiariesAnalysisBlock({
   const projectData = compact ? stats.projectChartData.slice(0, 8) : stats.projectChartData;
   const projectYAxisWidth = useMemo(
     () => yAxisWidthForCategoryLabels(projectData.map((d) => d.name)),
+    [projectData]
+  );
+  const projectMobileItems: MobileProgressBarItem[] = useMemo(
+    () => projectData.map((d) => {
+      const total = Number(d.total) || 0;
+      return { name: String(d.name), value: total, formattedValue: total.toLocaleString('fr-TN'), color: COLORS_PALETTE[0] };
+    }),
     [projectData]
   );
   const avgPerProject =
@@ -110,48 +118,53 @@ export default function BeneficiariesAnalysisBlock({
           <h4 className="text-xs font-bold text-slate-700 uppercase tracking-wider">
             Bénéficiaires par Projet
           </h4>
-          <div className={compact ? 'h-56' : 'h-72'}>
-            {projectData.length === 0 ? (
-              <div className="h-full flex items-center justify-center border border-dashed border-slate-200 rounded-lg">
-                <span className="text-xs text-slate-400">Aucun bénéficiaire déclaré.</span>
+          {projectData.length === 0 ? (
+            <div className="h-full flex items-center justify-center border border-dashed border-slate-200 rounded-lg">
+              <span className="text-xs text-slate-400">Aucun bénéficiaire déclaré.</span>
+            </div>
+          ) : (
+            <>
+              <div className="md:hidden">
+                <MobileProgressBarList items={projectMobileItems} />
               </div>
-            ) : (
-              <ResponsiveContainer width="100%" height="100%">
-                <BarChart
-                  data={projectData}
-                  layout="vertical"
-                  margin={{ left: 4, right: 30, top: 10, bottom: 10 }}
-                >
-                  <CartesianGrid strokeDasharray="3 3" stroke="#f1f5f9" />
-                  <XAxis type="number" stroke="#94a3b8" fontSize={10} allowDecimals={false} />
-                  <YAxis
-                    type="category"
-                    dataKey="name"
-                    stroke="#94a3b8"
-                    fontSize={10}
-                    width={projectYAxisWidth}
-                    tick={{ fill: '#64748b' }}
-                  />
-                  <Tooltip />
-                  {!compact && <Legend wrapperStyle={{ fontSize: '10px' }} />}
-                  {PREDEFINED_BENEFICIARIES.map((beneficiary, index) => (
-                    <Bar
-                      key={beneficiary}
-                      dataKey={beneficiary}
-                      stackId="beneficiaries"
-                      fill={COLORS_PALETTE[index % COLORS_PALETTE.length]}
+              <div className={`hidden md:block ${compact ? 'h-56' : 'h-72'}`}>
+                <ResponsiveContainer width="100%" height="100%">
+                  <BarChart
+                    data={projectData}
+                    layout="vertical"
+                    margin={{ left: 4, right: 30, top: 10, bottom: 10 }}
+                  >
+                    <CartesianGrid strokeDasharray="3 3" stroke="#f1f5f9" />
+                    <XAxis type="number" stroke="#94a3b8" fontSize={10} allowDecimals={false} />
+                    <YAxis
+                      type="category"
+                      dataKey="name"
+                      stroke="#94a3b8"
+                      fontSize={10}
+                      width={projectYAxisWidth}
+                      tick={{ fill: '#64748b' }}
                     />
-                  ))}
-                  <Bar
-                    dataKey={CUSTOM_BENEFICIARIES_CHART_KEY}
-                    stackId="beneficiaries"
-                    fill="#64748b"
-                    radius={[0, 4, 4, 0]}
-                  />
-                </BarChart>
-              </ResponsiveContainer>
-            )}
-          </div>
+                    <Tooltip />
+                    {!compact && <Legend wrapperStyle={{ fontSize: '10px' }} />}
+                    {PREDEFINED_BENEFICIARIES.map((beneficiary, index) => (
+                      <Bar
+                        key={beneficiary}
+                        dataKey={beneficiary}
+                        stackId="beneficiaries"
+                        fill={COLORS_PALETTE[index % COLORS_PALETTE.length]}
+                      />
+                    ))}
+                    <Bar
+                      dataKey={CUSTOM_BENEFICIARIES_CHART_KEY}
+                      stackId="beneficiaries"
+                      fill="#64748b"
+                      radius={[0, 4, 4, 0]}
+                    />
+                  </BarChart>
+                </ResponsiveContainer>
+              </div>
+            </>
+          )}
         </div>
         )}
 
