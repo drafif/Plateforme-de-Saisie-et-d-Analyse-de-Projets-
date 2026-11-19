@@ -20,6 +20,7 @@ import type { DashboardKpiId, DashboardVisibility } from '../../types';
 import { COLORS_PALETTE } from './chartConstants';
 import KPICard from './KPICard';
 import MobileProgressBarList, { MobileProgressBarItem } from './MobileProgressBarList';
+import { BarColumnTooltip } from './ChartTooltips';
 
 type BeneficiariesKpiBlockId =
   | 'common.beneficiaries'
@@ -148,7 +149,7 @@ export default function BeneficiariesAnalysisBlock({
                     textAnchor="end"
                     height={70}
                   />
-                  <Tooltip />
+                  <Tooltip content={<BarColumnTooltip label="Bénéficiaires" />} cursor={{ fill: 'rgba(241, 245, 249, 0.5)', radius: 12 }} />
                   <Bar dataKey="value" maxBarSize={28} background={{ fill: '#f1f5f9', radius: 999 }} radius={[999, 999, 999, 999]}>
                     {stats.typeDistribution.map((_, index) => (
                       <Cell key={`benef-type-${index}`} fill={COLORS_PALETTE[index % COLORS_PALETTE.length]} />

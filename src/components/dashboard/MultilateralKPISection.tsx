@@ -246,7 +246,7 @@ export default function MultilateralKPISection({
                   textAnchor="end"
                   height={50}
                 />
-                <Tooltip content={<ProjectsCountTooltip />} labelFormatter={(label) => String(label)} />
+                <Tooltip content={<ProjectsCountTooltip />} labelFormatter={(label) => String(label)} cursor={{ fill: 'rgba(241, 245, 249, 0.5)', radius: 12 }} />
                 <Bar dataKey="value" name="Nombre de projets" maxBarSize={28} background={{ fill: '#f1f5f9', radius: 999 }} radius={[999, 999, 999, 999]}>
                   {programmatic.completionTrancheData.map((_, i) => (
                     <Cell key={`tr-${i}`} fill={COLORS_PALETTE[i % COLORS_PALETTE.length]} />
