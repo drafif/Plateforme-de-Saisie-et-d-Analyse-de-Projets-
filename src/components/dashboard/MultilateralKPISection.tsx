@@ -14,8 +14,7 @@ import {
   BarChart,
   Bar,
   XAxis,
-  YAxis,
-  CartesianGrid,
+  LabelList,
   Legend
 } from 'recharts';
 import MobileProgressBarList, { MobileProgressBarItem } from './MobileProgressBarList';
@@ -234,15 +233,25 @@ export default function MultilateralKPISection({
           <h4 className="text-xs font-bold text-slate-700 uppercase mb-2">Tranches de réalisation</h4>
           <div className="h-52">
             <ResponsiveContainer width="100%" height="100%">
-              <BarChart data={programmatic.completionTrancheData}>
-                <CartesianGrid strokeDasharray="3 3" stroke="#f1f5f9" />
-                <XAxis dataKey="name" fontSize={8} interval={0} angle={-15} textAnchor="end" height={50} />
-                <YAxis allowDecimals={false} fontSize={10} />
+              <BarChart data={programmatic.completionTrancheData} margin={{ top: 24, right: 8, left: 8, bottom: 4 }}>
+                <XAxis
+                  dataKey="name"
+                  axisLine={false}
+                  tickLine={false}
+                  fontSize={12}
+                  fontWeight={500}
+                  tick={{ fill: '#475569' }}
+                  interval={0}
+                  angle={-15}
+                  textAnchor="end"
+                  height={50}
+                />
                 <Tooltip content={<ProjectsCountTooltip />} labelFormatter={(label) => String(label)} />
-                <Bar dataKey="value" name="Nombre de projets" fill="#6366f1">
+                <Bar dataKey="value" name="Nombre de projets" maxBarSize={28} background={{ fill: '#f1f5f9', radius: 999 }} radius={[999, 999, 999, 999]}>
                   {programmatic.completionTrancheData.map((_, i) => (
                     <Cell key={`tr-${i}`} fill={COLORS_PALETTE[i % COLORS_PALETTE.length]} />
                   ))}
+                  <LabelList dataKey="value" position="top" style={{ fontSize: 11, fontWeight: 600, fill: '#475569' }} />
                 </Bar>
               </BarChart>
             </ResponsiveContainer>

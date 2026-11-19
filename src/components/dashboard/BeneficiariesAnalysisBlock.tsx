@@ -10,10 +10,9 @@ import {
   BarChart,
   Bar,
   XAxis,
-  YAxis,
-  CartesianGrid,
   Tooltip,
-  Cell
+  Cell,
+  LabelList
 } from 'recharts';
 import { BeneficiariesStats } from '../../hooks/dashboard/computeBeneficiariesStats';
 import { isDashboardKpiVisible } from '../../dashboard/dashboardVisibilityCatalog';
@@ -135,23 +134,26 @@ export default function BeneficiariesAnalysisBlock({
               <ResponsiveContainer width="100%" height="100%">
                 <BarChart
                   data={stats.typeDistribution}
-                  margin={{ left: 10, right: 20, top: 10, bottom: 40 }}
+                  margin={{ top: 24, right: 8, left: 8, bottom: 4 }}
                 >
-                  <CartesianGrid strokeDasharray="3 3" stroke="#f1f5f9" />
                   <XAxis
                     dataKey="name"
-                    stroke="#94a3b8"
-                    fontSize={9}
+                    axisLine={false}
+                    tickLine={false}
+                    fontSize={12}
+                    fontWeight={500}
+                    fill="#475569"
+                    tick={{ fill: '#475569' }}
                     angle={-25}
                     textAnchor="end"
                     height={70}
                   />
-                  <YAxis stroke="#94a3b8" fontSize={10} allowDecimals={false} />
                   <Tooltip />
-                  <Bar dataKey="value" fill="#10b981" radius={[4, 4, 0, 0]}>
+                  <Bar dataKey="value" maxBarSize={28} background={{ fill: '#f1f5f9', radius: 999 }} radius={[999, 999, 999, 999]}>
                     {stats.typeDistribution.map((_, index) => (
                       <Cell key={`benef-type-${index}`} fill={COLORS_PALETTE[index % COLORS_PALETTE.length]} />
                     ))}
+                    <LabelList dataKey="value" position="top" style={{ fontSize: 11, fontWeight: 600, fill: '#475569' }} />
                   </Bar>
                 </BarChart>
               </ResponsiveContainer>
