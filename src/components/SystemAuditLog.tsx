@@ -6,7 +6,7 @@
 import React, { useMemo, useState } from 'react';
 import { AuditActionType, AuditLogEntry } from '../types';
 import { formatAuditTimestamp, getAuditActionLabel } from '../auditLog';
-import { ScrollText, Search, ChevronLeft, ChevronRight, RefreshCw, ArrowUpDown } from 'lucide-react';
+import { Search, ChevronLeft, ChevronRight, ArrowUpDown } from 'lucide-react';
 
 type AuditSortField = 'timestamp' | 'userDisplayName' | 'actionType' | 'projectLabel' | 'description';
 type SortOrder = 'asc' | 'desc';
@@ -68,6 +68,7 @@ interface SystemAuditLogProps {
 }
 
 const PAGE_SIZE = 25;
+const AUDIT_REFRESH_MS = 60_000;
 
 const ACTION_OPTIONS: { value: 'all' | AuditActionType; label: string }[] = [
   { value: 'all', label: 'Tous les types' },
@@ -100,6 +101,19 @@ export default function SystemAuditLog({ auditLogs, onRefreshAuditLogs }: System
   const [currentPage, setCurrentPage] = useState(1);
   const [sortBy, setSortBy] = useState<AuditSortField>('timestamp');
   const [sortOrder, setSortOrder] = useState<SortOrder>('desc');
+
+  // Journal ouvert et page visible : rechargement périodique et au retour sur la fenêtre
+  React.useEffect(() => {
+    const refresh = () => {
+      if (document.visibilityState === 'visible') onRefreshAuditLogs();
+    };
+    const timer = window.setInterval(refresh, AUDIT_REFRESH_MS);
+    document.addEventListener('visibilitychange', refresh);
+    return () => {
+      window.clearInterval(timer);
+      document.removeEventListener('visibilitychange', refresh);
+    };
+  }, [onRefreshAuditLogs]);
 
   const filteredLogs = useMemo(() => {
     const query = searchTerm.trim().toLowerCase();
@@ -176,44 +190,20 @@ export default function SystemAuditLog({ auditLogs, onRefreshAuditLogs }: System
 
   return (
     <div className="space-y-6" id="system-audit-log">
-      <div className="bg-slate-900 text-white rounded-xl p-6 shadow-sm border border-slate-800 flex flex-col md:flex-row items-start md:items-center justify-between gap-4">
-        <div className="flex items-center gap-4">
-          <div className="p-3 bg-indigo-600 rounded-lg text-white">
-            <ScrollText className="h-6 w-6" />
-          </div>
-          <div>
-            <h2 className="text-xl font-bold tracking-tight">Audit Log Système</h2>
-            <p className="text-slate-400 text-sm mt-1">
-              Consultation de toutes les actions enregistrées sur les projets et les exports.
-            </p>
-          </div>
-        </div>
-        <div className="flex items-center gap-3">
-          <div className="text-xs text-slate-300 bg-slate-800 px-3 py-1.5 rounded-lg border border-slate-700">
-            {filteredLogs.length} entrée{filteredLogs.length !== 1 ? 's' : ''}
-          </div>
-          <button
-            type="button"
-            onClick={onRefreshAuditLogs}
-            className="p-1.5 bg-slate-800 hover:bg-slate-700 text-slate-300 hover:text-white border border-slate-700 rounded-lg transition-colors"
-            title="Rafraîchir les logs"
-          >
-            <RefreshCw className="h-4 w-4" />
-          </button>
-        </div>
-      </div>
-
-      <div className="bg-white rounded-xl border border-slate-200 p-4 shadow-xs space-y-3">
-        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-3">
-          <div className="relative lg:col-span-2">
+      <div className="bg-white rounded-xl border border-slate-200 p-4 shadow-xs">
+        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-[minmax(0,1fr)_12rem_auto] gap-3">
+          <div className="relative md:col-span-2 lg:col-span-1">
             <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-slate-400" />
             <input
               type="text"
               placeholder="Rechercher (utilisateur, projet, description...)"
               value={searchTerm}
               onChange={(e) => setSearchTerm(e.target.value)}
-              className="w-full pl-9 pr-3 py-2 text-sm bg-slate-50 border border-slate-200 rounded-lg focus:outline-none focus:border-indigo-500 focus:ring-1 focus:ring-indigo-500"
+              className="w-full pl-9 pr-28 py-2 text-sm bg-slate-50 border border-slate-200 rounded-lg focus:outline-none focus:border-indigo-500 focus:ring-1 focus:ring-indigo-500"
             />
+            <span className="absolute right-3 top-1/2 -translate-y-1/2 text-xs text-slate-500 pointer-events-none">
+              {filteredLogs.length} entrée{filteredLogs.length !== 1 ? 's' : ''}
+            </span>
           </div>
 
           <select
@@ -233,14 +223,14 @@ export default function SystemAuditLog({ auditLogs, onRefreshAuditLogs }: System
               type="date"
               value={dateFrom}
               onChange={(e) => setDateFrom(e.target.value)}
-              className="flex-1 text-sm bg-slate-50 border border-slate-200 rounded-lg px-2 py-2 focus:outline-none focus:border-indigo-500"
+              className="flex-1 min-w-0 text-sm bg-slate-50 border border-slate-200 rounded-lg px-2 py-2 focus:outline-none focus:border-indigo-500"
               title="Date de début"
             />
             <input
               type="date"
               value={dateTo}
               onChange={(e) => setDateTo(e.target.value)}
-              className="flex-1 text-sm bg-slate-50 border border-slate-200 rounded-lg px-2 py-2 focus:outline-none focus:border-indigo-500"
+              className="flex-1 min-w-0 text-sm bg-slate-50 border border-slate-200 rounded-lg px-2 py-2 focus:outline-none focus:border-indigo-500"
               title="Date de fin"
             />
           </div>
