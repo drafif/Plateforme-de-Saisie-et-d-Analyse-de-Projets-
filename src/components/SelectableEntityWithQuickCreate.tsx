@@ -225,7 +225,7 @@ export default function SelectableEntityWithQuickCreate(props: SelectableEntityW
           onChange={(e) => onChange(e.target.value)}
           className={
             selectClassName ??
-            `flex-1 text-sm bg-slate-50 border rounded-lg px-3.5 py-2.5 focus:outline-none focus:ring-2 focus:bg-white transition-all ${
+            `flex-1 min-w-0 text-sm bg-slate-50 border rounded-lg px-3.5 py-2.5 focus:outline-none focus:ring-2 focus:bg-white transition-all ${
               error
                 ? 'border-red-400 focus:ring-red-100'
                 : 'border-slate-200 focus:ring-indigo-100 focus:border-indigo-500'
