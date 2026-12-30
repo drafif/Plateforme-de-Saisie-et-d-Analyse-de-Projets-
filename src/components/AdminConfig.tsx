@@ -3,7 +3,7 @@
  * SPDX-License-Identifier: Apache-2.0
  */
 
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import { addReferentialValue, toCanonicalKey, type ReferentialKey } from '../referentialUtils';
 import { platformApi } from '../services/platformApi';
 import { getCurrencySelectLabel, isValidCurrencyCode, normalizeCurrencyCode } from '../utils/currencyLabels';
@@ -71,6 +71,11 @@ export default function AdminConfig({
   onApprovalDecision = noop,
 }: AdminConfigProps) {
   const [adminTab, setAdminTab] = useState<'settings' | 'dashboard' | 'users' | 'audit' | 'validations'>('settings');
+
+  useEffect(() => {
+    window.scrollTo(0, 0);
+  }, [adminTab]);
+
   // User Management states
   const [showAddUserForm, setShowAddUserForm] = useState(false);
   const [newLastName, setNewLastName] = useState('');

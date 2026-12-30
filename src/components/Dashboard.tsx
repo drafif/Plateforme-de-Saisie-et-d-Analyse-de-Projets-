@@ -3,7 +3,7 @@
  * SPDX-License-Identifier: Apache-2.0
  */
 
-import React, { useState, useMemo, useEffect } from 'react';
+import React, { useState, useMemo, useEffect, useRef } from 'react';
 import { Project, ProjectBilateral, ProjectMultilateral, ActivityBilateral, ActivityMultilateral, AuditLogEntry, User, DashboardVisibility } from '../types';
 import { mergeDashboardVisibility } from '../dashboard/dashboardVisibilityCatalog';
 import { getActivityBeneficiaries } from '../data';
@@ -48,6 +48,8 @@ interface DashboardProps {
   onEditProject: (project: Project) => void;
   preOpenProjectId?: string | null;
   onPreOpenConsumed?: () => void;
+  scrollToList?: boolean;
+  onScrollToListConsumed?: () => void;
   currentUser: User;
   auditLogs: AuditLogEntry[];
   onRecordAudit: (partial: Omit<AuditLogEntry, 'id' | 'timestamp' | 'userId' | 'userDisplayName'>) => void;
@@ -63,6 +65,8 @@ export default function Dashboard({
   onEditProject,
   preOpenProjectId,
   onPreOpenConsumed,
+  scrollToList = false,
+  onScrollToListConsumed,
   currentUser,
   auditLogs,
   onRecordAudit,
@@ -89,6 +93,13 @@ export default function Dashboard({
     }
     onPreOpenConsumed?.();
   }, [preOpenProjectId, projects, onPreOpenConsumed]);
+
+  const listingRef = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (!scrollToList) return;
+    listingRef.current?.scrollIntoView({ block: 'start' });
+    onScrollToListConsumed?.();
+  }, [scrollToList, onScrollToListConsumed]);
 
   useEffect(() => {
     if (selectedProject) {
@@ -1213,7 +1224,12 @@ export default function Dashboard({
 
     <div className="max-w-[1600px] mx-auto px-4 pb-8 space-y-8" id="dashboard-root">
       {/* 3. APP LISTING AND ADVANCED FILTERBAR */}
-      <div className="space-y-4 pt-4 border-t border-slate-100" id="listing-workspace">
+      <div
+        ref={listingRef}
+        className="space-y-4 pt-4 border-t border-slate-100"
+        style={{ scrollMarginTop: 'calc(var(--nav-h, 0px) + 10px)' }} // 10px : décalage de l'animation d'entrée
+        id="listing-workspace"
+      >
         
         {/* Title workspace */}
         <div className="flex flex-col md:flex-row items-stretch md:items-center justify-between gap-4" id="workspace-controls-bar">

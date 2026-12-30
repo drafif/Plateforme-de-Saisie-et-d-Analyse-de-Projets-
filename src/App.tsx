@@ -47,6 +47,9 @@ export default function App() {
 
   // Open project drawer from advanced search
   const [preOpenProjectId, setPreOpenProjectId] = useState<string | null>(null);
+
+  // Au prochain affichage du tableau de bord, se placer sur la liste des projets plutôt qu'en haut
+  const [returnToProjectList, setReturnToProjectList] = useState(false);
   
   // Saisie specific states: 'selection' | 'bilateral' | 'multilateral'
   const [saisieType, setSaisieType] = useState<'selection' | 'bilateral' | 'multilateral'>('selection');
@@ -126,6 +129,12 @@ export default function App() {
   }, [loadWorkspaceData]);
 
   const handlePreOpenConsumed = useCallback(() => setPreOpenProjectId(null), []);
+  const handleReturnToListConsumed = useCallback(() => setReturnToProjectList(false), []);
+
+  // Chaque changement d'onglet ou d'écran de saisie s'ouvre en haut de la page
+  useEffect(() => {
+    window.scrollTo(0, 0);
+  }, [activeTab, saisieType]);
 
   // Show customized temporal toast
   const triggerToast = useCallback((msg: string) => {
@@ -221,7 +230,7 @@ export default function App() {
     const ro = new ResizeObserver(update);
     ro.observe(nav);
     return () => ro.disconnect();
-  }, [currentUser]);
+  }, [currentUser, authReady]);
 
   const handleLoginSuccess = async (user: User) => {
     setCurrentUser(user);
@@ -243,6 +252,7 @@ export default function App() {
       setProjects([]);
       setUsers([]);
       setAuditLogs([]);
+      setReturnToProjectList(false);
       setActiveTab('dashboard');
       setSaisieType('selection');
       setEditingProject(null);
@@ -324,6 +334,7 @@ export default function App() {
         triggerToast(`⏳ Demande soumise — en attente de validation par l'administrateur.`);
         setEditingProject(null);
         setSaisieType('selection');
+        setReturnToProjectList(true);
         setActiveTab('dashboard');
         return;
       }
@@ -345,6 +356,7 @@ export default function App() {
       );
       setEditingProject(null);
       setSaisieType('selection');
+      setReturnToProjectList(true);
       setActiveTab('dashboard');
     } catch (error) {
       alert(error instanceof Error ? error.message : 'Enregistrement du projet impossible.');
@@ -372,6 +384,7 @@ export default function App() {
   const handleEditProject = (project: Project) => {
     setEditingProject(project);
     setSaisieType(project.type);
+    setReturnToProjectList(true);
     setActiveTab('saisie');
   };
 
@@ -393,6 +406,8 @@ export default function App() {
               onEditProject={handleEditProject}
               preOpenProjectId={preOpenProjectId}
               onPreOpenConsumed={handlePreOpenConsumed}
+              scrollToList={returnToProjectList}
+              onScrollToListConsumed={handleReturnToListConsumed}
               currentUser={currentUser}
               auditLogs={auditLogs}
               onRecordAudit={recordAudit}
@@ -419,6 +434,7 @@ export default function App() {
               onSearchParamsChange={setSearchParams}
               onOpenProject={(project) => {
                 setPreOpenProjectId(project.id);
+                setReturnToProjectList(true);
                 setActiveTab('dashboard');
               }}
             />
@@ -582,10 +598,7 @@ export default function App() {
               currentUser={currentUser}
               auditLogs={auditLogs}
               onRefreshAuditLogs={refreshAuditLogs}
-              onNavigateToDashboard={() => {
-                setActiveTab('dashboard');
-                window.scrollTo({ top: 0, behavior: 'smooth' });
-              }}
+              onNavigateToDashboard={() => setActiveTab('dashboard')}
               pendingApprovalCount={pendingApprovalCount}
               onPendingCountChange={setPendingApprovalCount}
               onApprovalDecision={refreshProjectsAndLogs}
