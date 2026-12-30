@@ -99,6 +99,12 @@ function StatusBadge({ status }: { status: ApprovalStatus }) {
 
 // ─── Payload display helpers ─────────────────────────────────────────────────
 
+/** Libellés d'une liste d'activités ou de matériels, un par ligne. */
+function formatEntities(val: unknown, describe: (item: Record<string, unknown>) => string): string {
+  if (!Array.isArray(val) || val.length === 0) return '—';
+  return (val as Array<Record<string, unknown>>).map(describe).join('\n');
+}
+
 function CreatePayloadSummary({ payload }: { payload: Record<string, unknown> }) {
   const rows: Array<{ label: string; value: string }> = [
     { label: 'Type', value: formatValue(payload.type) },
@@ -120,6 +126,8 @@ function CreatePayloadSummary({ payload }: { payload: Record<string, unknown> })
     { label: 'Date début', value: formatValue(payload.startDate) },
     { label: 'Date fin', value: formatValue(payload.endDate) },
     { label: 'Description / Résumé', value: formatValue(payload.description ?? payload.summary) },
+    { label: 'Activités', value: formatEntities(payload.activities, (a) => String(a.label)) },
+    { label: 'Matériels', value: formatEntities(payload.materials, (m) => `${m.label} × ${m.quantity}`) },
   ].filter((r) => r.value !== '—');
 
   return (

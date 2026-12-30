@@ -147,12 +147,13 @@ describe('MaterialService.createMaterial', () => {
     ).rejects.toThrow();
   });
 
-  test('vérifie la propriété du projet avant validation', async () => {
-    tx.project.findUnique.mockResolvedValue({ createdBy: 'autre' });
+  test('signale un projet inexistant', async () => {
+    tx.project.findUnique.mockResolvedValue(null);
 
     await expect(
       service.createMaterial(PROJECT_ID, validMaterial, USER_ID, false)
-    ).rejects.toThrow('Non autorisé');
+    ).rejects.toThrow('Projet non trouvé');
+    expect(tx.material.create).not.toHaveBeenCalled();
   });
 });
 
@@ -244,5 +245,21 @@ describe('MaterialService.deleteMaterial', () => {
     await service.deleteMaterial(PROJECT_ID, 'mat-1', USER_ID, true);
 
     expect(tx.material.delete).toHaveBeenCalled();
+  });
+});
+
+describe('MaterialService — projet créé par un autre utilisateur', () => {
+  beforeEach(() => {
+    tx.project.findUnique.mockResolvedValue({ name: 'Projet A', createdBy: 'autre' });
+    tx.material.findFirst.mockResolvedValue({ id: 'mat-1', ...validMaterial });
+  });
+
+  test.each([
+    ['creation', () => service.createMaterial(PROJECT_ID, validMaterial, USER_ID, false)],
+    ['modification', () => service.updateMaterial(PROJECT_ID, 'mat-1', { quantity: 99 }, USER_ID, false)],
+    ['suppression', () => service.deleteMaterial(PROJECT_ID, 'mat-1', USER_ID, false)],
+  ])('%s autorisée et journalisée', async (action, run) => {
+    await run();
+    expect(logAction.mock.calls[0].slice(0, 3)).toEqual([USER_ID, action, PROJECT_ID]);
   });
 });

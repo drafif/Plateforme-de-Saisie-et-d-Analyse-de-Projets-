@@ -250,6 +250,10 @@ export default function App() {
       const result = await platformApi.saveProject(payload, isEdit);
 
       if (result.type === 'pending') {
+        const refreshed = result.project;
+        if (refreshed) {
+          setProjects((prev) => prev.map((p) => (p.id === refreshed.id ? refreshed : p)));
+        }
         triggerToast(`⏳ Demande soumise — en attente de validation par l'administrateur.`);
         setEditingProject(null);
         setSaisieType('selection');

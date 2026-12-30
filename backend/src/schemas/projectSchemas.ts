@@ -1,4 +1,6 @@
 import { z } from 'zod';
+import { CreateActivitySchema } from './activitySchemas';
+import { CreateMaterialSchema } from './materialSchemas';
 
 const isoDateTime = z.string().datetime({ message: 'Format date invalide (ISO 8601)' });
 
@@ -107,6 +109,12 @@ export const UpdateProjectSchema = z.discriminatedUnion('type', [
   UpdateProjectBilateralSchema,
   UpdateProjectMultilateralSchema,
 ]);
+
+/** Activités et matériels joints à une demande de création (créés à l'approbation). */
+export const ProjectEntitiesPayloadSchema = z.object({
+  activities: z.array(CreateActivitySchema).default([]),
+  materials: z.array(CreateMaterialSchema).default([]),
+});
 
 export type CreateProjectInput = z.infer<typeof CreateProjectSchema>;
 export type UpdateProjectInput = z.infer<typeof UpdateProjectSchema>;

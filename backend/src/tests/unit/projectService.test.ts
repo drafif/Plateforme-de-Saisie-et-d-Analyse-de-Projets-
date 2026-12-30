@@ -33,18 +33,21 @@ jest.mock('../../services/auditService', () => ({
   })),
 }));
 
+const emptyReferentials = {
+  tunisianPartners: [] as string[],
+  foreignPartners: [] as string[],
+  implementationPartners: [] as string[],
+  financialPartners: [] as string[],
+  projectManagers: [] as string[],
+  contactNames: [] as string[],
+  responsibleDepartments: [] as string[],
+  multilateralEmails: [] as string[],
+};
+const getSettings = jest.fn();
+
 jest.mock('../../services/adminSettingsService', () => ({
   AdminSettingsService: jest.fn().mockImplementation(() => ({
-    getSettings: jest.fn().mockResolvedValue({
-      tunisianPartners: [],
-      foreignPartners: [],
-      implementationPartners: [],
-      financialPartners: [],
-      projectManagers: [],
-      contactNames: [],
-      responsibleDepartments: [],
-      multilateralEmails: [],
-    }),
+    getSettings: () => getSettings(),
   })),
 }));
 
@@ -84,6 +87,7 @@ function existingProject(overrides: Record<string, unknown> = {}) {
 }
 
 beforeEach(() => {
+  getSettings.mockResolvedValue(emptyReferentials);
   logAction.mockResolvedValue(undefined);
   tx.project.findMany.mockResolvedValue([]);
   tx.project.create.mockResolvedValue({
@@ -371,5 +375,58 @@ describe('ProjectService.deleteProject', () => {
     await expect(
       service.deleteProject('inconnu', USER_ID, true)
     ).rejects.toThrow('Projet non trouvé');
+  });
+});
+
+describe('ProjectService — valeurs hors référentiel', () => {
+  const bilateral = existingProject({ tunisianPartner: 'Ministère', foreignPartner: 'GIZ' });
+
+  beforeEach(() => {
+    getSettings.mockResolvedValue({
+      ...emptyReferentials,
+      tunisianPartners: ['AAA'],
+      foreignPartners: ['BBB'],
+      multilateralEmails: ['a@site.tn'],
+    });
+    tx.project.findUnique.mockResolvedValue(bilateral);
+  });
+
+  test.each(['user', 'admin'] as const)('accepte des partenaires inchangés (%s)', async (profile) => {
+    await service.updateProject(
+      'project-1',
+      { type: 'bilateral', tunisianPartner: 'Ministère', foreignPartner: 'GIZ' },
+      USER_ID,
+      profile === 'admin',
+      profile
+    );
+    expect(tx.project.update).toHaveBeenCalled();
+  });
+
+  test('refuse une nouvelle valeur hors référentiel', async () => {
+    await expect(
+      service.updateProject(
+        'project-1',
+        { type: 'bilateral', tunisianPartner: 'Inconnu', foreignPartner: 'GIZ' },
+        USER_ID,
+        false,
+        'user'
+      )
+    ).rejects.toThrow('tunisianPartner');
+    expect(tx.project.update).not.toHaveBeenCalled();
+  });
+
+  test("compare l'e-mail à la colonne emailMultilateral", async () => {
+    tx.project.findUnique.mockResolvedValue(
+      existingProject({ type: 'multilateral', emailMultilateral: 'ancien@site.tn' })
+    );
+    const update = (email: string) =>
+      service.updateProject('project-1', { type: 'multilateral', email }, USER_ID, true);
+
+    await expect(update('ancien@site.tn')).resolves.toBeTruthy();
+    await expect(update('nouveau@site.tn')).rejects.toThrow('email');
+  });
+
+  test('refuse à la création une valeur hors référentiel', async () => {
+    await expect(service.createProject(validBilateral, USER_ID)).rejects.toThrow('référentiel');
   });
 });

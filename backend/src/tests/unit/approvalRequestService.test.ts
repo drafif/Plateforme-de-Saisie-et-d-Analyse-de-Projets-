@@ -3,6 +3,8 @@ import { ProjectService } from '../../services/projectService';
 
 const tx = {
   project: { findUnique: jest.fn(), findMany: jest.fn(), create: jest.fn(), update: jest.fn(), delete: jest.fn() },
+  activity: { create: jest.fn() },
+  material: { create: jest.fn() },
   projectApprovalRequest: { findUnique: jest.fn(), findFirst: jest.fn(), create: jest.fn(), update: jest.fn() },
 };
 const logAction = jest.fn();
@@ -158,5 +160,27 @@ describe('ProjectService.updateProject — champs sensibles (profil user)', () =
     tx.project.update.mockResolvedValue(existing({ acronymMultilateral: '' }));
     await update({ acronym: '' });
     expect(tx.projectApprovalRequest.create).not.toHaveBeenCalled();
+  });
+});
+
+describe("ApprovalRequestService — activités et matériels d'une création", () => {
+  const activity = {
+    label: 'Atelier', status: 'planifiee', beneficiaries: [], result: 'OK',
+    startDate: '2025-02-01T00:00:00.000Z', endDate: '2025-03-01T00:00:00.000Z',
+  };
+  const material = { reference: 'R1', label: 'PC', quantity: 4, price: 10, beneficiary: 'Autre' };
+
+  test("les crée à l'approbation, activités numérotées dans l'ordre", async () => {
+    pending('CREATE', { ...createPayload, activities: [activity, activity], materials: [material] }, null);
+    await service.approveRequest('r1', 'admin', {});
+
+    expect(tx.activity.create.mock.calls.map((c) => c[0].data.activityIndex)).toEqual([1, 2]);
+    expect(tx.material.create).toHaveBeenCalledWith({ data: { projectId: 'p1', ...material } });
+  });
+
+  test('refuse un matériel invalide', async () => {
+    pending('CREATE', { ...createPayload, materials: [{ ...material, quantity: 0 }] }, null);
+    await expect(service.approveRequest('r1', 'admin', {})).rejects.toThrow();
+    expect(reviewedStatus()).toBeUndefined();
   });
 });

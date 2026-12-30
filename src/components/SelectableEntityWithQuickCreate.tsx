@@ -22,6 +22,8 @@ interface BaseQuickCreateProps {
 interface SelectModeProps extends BaseQuickCreateProps {
   mode?: 'select';
   value: string;
+  /** Valeur du projet en cours de modification : reste proposée même hors référentiel. */
+  originalValue?: string;
   onChange: (value: string) => void;
   error?: string;
   helperText?: string;
@@ -32,6 +34,8 @@ interface SelectModeProps extends BaseQuickCreateProps {
 interface MultiSelectModeProps extends BaseQuickCreateProps {
   mode: 'multiselect';
   selectedValues: string[];
+  /** Valeurs du projet en cours de modification : restent proposées même hors référentiel. */
+  originalValues?: string[];
   onToggle: (value: string) => void;
   description?: string;
   error?: string;
@@ -143,7 +147,10 @@ export default function SelectableEntityWithQuickCreate(props: SelectableEntityW
   ) : null;
 
   if (props.mode === 'multiselect') {
-    const { selectedValues, onToggle, description, error } = props;
+    const { selectedValues, originalValues = [], onToggle, description, error } = props;
+    const outsideOptions = [...new Set([...originalValues, ...selectedValues])].filter(
+      (v) => !options.includes(v)
+    );
     return (
       <div className="space-y-2" id={id}>
         <div className="flex items-center justify-between gap-2">
@@ -167,7 +174,7 @@ export default function SelectableEntityWithQuickCreate(props: SelectableEntityW
             error ? 'border-red-400' : 'border-slate-100'
           }`}
         >
-          {options.map((option, i) => {
+          {[...outsideOptions, ...options].map((option, i) => {
             const isChecked = selectedValues.includes(option);
             return (
               <div
@@ -186,7 +193,10 @@ export default function SelectableEntityWithQuickCreate(props: SelectableEntityW
                   tabIndex={-1}
                   className="h-3.5 w-3.5 text-indigo-600 rounded border-slate-350 focus:ring-0 pointer-events-none"
                 />
-                <span className="font-normal">{option}</span>
+                <span className="font-normal">
+                  {option}
+                  {i < outsideOptions.length && ' (hors référentiel)'}
+                </span>
               </div>
             );
           })}
@@ -198,7 +208,10 @@ export default function SelectableEntityWithQuickCreate(props: SelectableEntityW
     );
   }
 
-  const { value, onChange, error, helperText, selectClassName } = props;
+  const { value, originalValue, onChange, error, helperText, selectClassName } = props;
+  const outsideOptions = [...new Set([originalValue, value])].filter(
+    (v): v is string => Boolean(v) && !options.includes(v as string)
+  );
 
   return (
     <div className="space-y-1.5" id={id}>
@@ -219,7 +232,12 @@ export default function SelectableEntityWithQuickCreate(props: SelectableEntityW
             }`
           }
         >
-          <option value="">-- Sélectionner un type --</option>
+          <option value="">-- Sélectionner --</option>
+          {outsideOptions.map((option) => (
+            <option key={`${id}-outside-${option}`} value={option}>
+              {option} (hors référentiel)
+            </option>
+          ))}
           {options.map((option, i) => (
             <option key={`${id}-${i}`} value={option}>
               {option}

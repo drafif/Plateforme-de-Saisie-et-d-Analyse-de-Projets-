@@ -178,12 +178,12 @@ describe('ActivityService.createActivity', () => {
     expect(tx.activity.create).not.toHaveBeenCalled();
   });
 
-  test('vérifie la propriété du projet avant toute écriture', async () => {
-    tx.project.findUnique.mockResolvedValue({ createdBy: 'autre' });
+  test('signale un projet inexistant', async () => {
+    tx.project.findUnique.mockResolvedValue(null);
 
     await expect(
       service.createActivity(PROJECT_ID, validActivity, USER_ID, false)
-    ).rejects.toThrow('Non autorisé');
+    ).rejects.toThrow('Projet non trouvé');
     expect(tx.activity.aggregate).not.toHaveBeenCalled();
   });
 });
@@ -276,15 +276,6 @@ describe('ActivityService.updateActivity', () => {
     ).rejects.toThrow('Activité non trouvée');
     expect(tx.activity.update).not.toHaveBeenCalled();
   });
-
-  test('refuse la modification sur le projet d’un autre utilisateur', async () => {
-    tx.project.findUnique.mockResolvedValue({ createdBy: 'autre' });
-
-    await expect(
-      service.updateActivity(PROJECT_ID, 'act-1', {}, USER_ID, false)
-    ).rejects.toThrow('Non autorisé');
-    expect(tx.activity.findFirst).not.toHaveBeenCalled();
-  });
 });
 
 describe('ActivityService.deleteActivity', () => {
@@ -323,5 +314,26 @@ describe('ActivityService.deleteActivity', () => {
     await service.deleteActivity(PROJECT_ID, 'act-1', USER_ID, true);
 
     expect(tx.activity.delete).toHaveBeenCalled();
+  });
+});
+
+describe('ActivityService — projet créé par un autre utilisateur', () => {
+  beforeEach(() => {
+    tx.project.findUnique.mockResolvedValue({ name: 'Projet A', createdBy: 'autre' });
+    tx.activity.findFirst.mockResolvedValue({
+      id: 'act-1',
+      ...validActivity,
+      startDate: new Date(validActivity.startDate),
+      endDate: new Date(validActivity.endDate),
+    });
+  });
+
+  test.each([
+    ['creation', () => service.createActivity(PROJECT_ID, validActivity, USER_ID, false)],
+    ['modification', () => service.updateActivity(PROJECT_ID, 'act-1', { label: 'Nouveau' }, USER_ID, false)],
+    ['suppression', () => service.deleteActivity(PROJECT_ID, 'act-1', USER_ID, false)],
+  ])('%s autorisée et journalisée', async (action, run) => {
+    await run();
+    expect(logAction.mock.calls[0].slice(0, 3)).toEqual([USER_ID, action, PROJECT_ID]);
   });
 });

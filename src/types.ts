@@ -304,7 +304,7 @@ export interface ProjectApprovalRequest {
 
 export type SaveProjectResult =
   | { type: 'saved'; project: Project }
-  | { type: 'pending'; message: string };
+  | { type: 'pending'; message: string; project?: Project };
 
 export type DeleteProjectResult =
   | { type: 'deleted' }

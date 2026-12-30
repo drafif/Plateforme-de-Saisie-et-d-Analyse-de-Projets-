@@ -130,17 +130,24 @@ export const platformApi = {
         `/projects/${project.id}`,
         payload
       );
+      // Seuls les champs sensibles attendent la validation : activités et matériels
+      // sont enregistrés directement, que la réponse soit 200 ou 202.
+      await syncActivities(project.id, project);
+      await syncMaterials(project.id, project);
+      const saved = await this.fetchProject(project.id);
       if (status === 202) {
-        return { type: 'pending', message: (data as { message: string }).message };
+        return { type: 'pending', message: (data as { message: string }).message, project: saved };
       }
-      const projectId = (data as ApiProject).id;
-      await syncActivities(projectId, project);
-      await syncMaterials(projectId, project);
-      return { type: 'saved', project: await this.fetchProject(projectId) };
+      return { type: 'saved', project: saved };
     } else {
       const { status, data } = await apiClient.postFull<ApiProject | { message: string }>(
         '/projects',
-        payload
+        {
+          ...payload,
+          // Conservés dans la demande et créés à l'approbation (ignorés si création directe)
+          activities: project.activities.map(activityToApiPayload),
+          materials: (project.materials ?? []).map(materialToApiPayload),
+        }
       );
       if (status === 202) {
         return { type: 'pending', message: (data as { message: string }).message };

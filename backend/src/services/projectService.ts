@@ -1,6 +1,7 @@
 import { prisma } from '../config/database';
 import {
   CreateProjectSchema,
+  ProjectEntitiesPayloadSchema,
   UpdateProjectSchema,
 } from '../schemas/projectSchemas';
 import { AuditService } from './auditService';
@@ -35,9 +36,13 @@ function toCanonicalKey(s: string): string {
     .replace(/[̀-ͯ]/g, '');
 }
 
-/** Vérifie que les valeurs des 8 champs référentiels existent dans AdminSettings (Option B strict). */
+/**
+ * Vérifie que les valeurs des 8 champs référentiels existent dans AdminSettings (Option B strict).
+ * En modification, une valeur identique à celle déjà en base (`existing`) n'est pas recontrôlée.
+ */
 async function assertPartnerFieldsInReferential(
-  data: ReturnType<typeof CreateProjectSchema.parse> | ReturnType<typeof UpdateProjectSchema.parse>
+  data: ReturnType<typeof CreateProjectSchema.parse> | ReturnType<typeof UpdateProjectSchema.parse>,
+  existing?: object
 ): Promise<void> {
   const settings = await adminSettingsService.getSettings();
 
@@ -70,6 +75,9 @@ async function assertPartnerFieldsInReferential(
     // Les listes vides sont autorisées (référentiel non encore alimenté)
     if (list.length === 0) continue;
     const canonical = toCanonicalKey(value);
+    const column = field === 'email' ? 'emailMultilateral' : field;
+    const current = (existing as Record<string, unknown> | undefined)?.[column];
+    if (typeof current === 'string' && toCanonicalKey(current) === canonical) continue;
     const found = list.some((item) => toCanonicalKey(item) === canonical);
     if (!found) {
       throw new Error(
@@ -182,6 +190,7 @@ export class ProjectService {
     // UC3 — Interception CREATE pour profil user
     if (userProfile === 'user') {
       const validated = CreateProjectSchema.parse(data);
+      ProjectEntitiesPayloadSchema.parse(data);
       await assertPartnerFieldsInReferential(validated);
 
       await prisma.projectApprovalRequest.create({
@@ -267,7 +276,7 @@ export class ProjectService {
       if (!existing) throw new Error('Projet non trouvé');
 
       const validated = UpdateProjectSchema.parse(data);
-      await assertPartnerFieldsInReferential(validated);
+      await assertPartnerFieldsInReferential(validated, existing);
 
       // UC2 — Interception UPDATE pour profil user
       if (userProfile === 'user') {

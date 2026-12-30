@@ -8,6 +8,7 @@ import { ProjectBilateral, ActivityBilateral, AdminSettings, Material, ActivityB
 import { CONTINENTS, COUNTRIES_BY_CONTINENT, calculateDuration, getActivityBeneficiaries, countTotalActivityBeneficiaries, isActivityWithinProjectPeriod, ACTIVITY_OUTSIDE_PROJECT_PERIOD_MESSAGE } from '../data';
 import ActivityBeneficiariesModal from './ActivityBeneficiariesModal';
 import SelectableEntityWithQuickCreate from './SelectableEntityWithQuickCreate';
+import { isReferentialValueAccepted, missingReferentialMessage } from '../referentialUtils';
 import { Calendar, HelpCircle, Plus, Trash2, ClipboardList, CheckCircle, Info } from 'lucide-react';
 import {
   CURRENCY_SELECT_PLACEHOLDER_LABEL,
@@ -264,11 +265,11 @@ export default function ProjectFormBilateral({
     }
 
     if (!tunisianPartner.trim()) newErrors.tunisianPartner = "Le partenaire tunisien est obligatoire.";
-    else if (settings.tunisianPartners.length > 0 && !settings.tunisianPartners.includes(tunisianPartner))
-      newErrors.tunisianPartner = "Valeur absente du référentiel. Ajoutez-la via le bouton + avant d'enregistrer.";
+    else if (!isReferentialValueAccepted(settings.tunisianPartners, tunisianPartner, projectToEdit?.tunisianPartner))
+      newErrors.tunisianPartner = missingReferentialMessage('Partenaire tunisien', canManageReferentials);
     if (!foreignPartner.trim()) newErrors.foreignPartner = "Le partenaire étranger est obligatoire.";
-    else if (settings.foreignPartners.length > 0 && !settings.foreignPartners.includes(foreignPartner))
-      newErrors.foreignPartner = "Valeur absente du référentiel. Ajoutez-la via le bouton + avant d'enregistrer.";
+    else if (!isReferentialValueAccepted(settings.foreignPartners, foreignPartner, projectToEdit?.foreignPartner))
+      newErrors.foreignPartner = missingReferentialMessage('Partenaire étranger', canManageReferentials);
 
     const foreignAmount = parseForeignBudgetInput(budgetDevise);
     if (foreignAmount != null && !isValidCurrencyCode(normalizeCurrencyCode(budgetCurrencySymbol))) {
@@ -448,6 +449,7 @@ export default function ProjectFormBilateral({
             label={<>Type de Projet <span className="text-red-500">*</span></>}
             options={settings.bilateralTypes}
             value={projectType}
+            originalValue={projectToEdit?.projectType}
             onChange={(value) => {
               setProjectType(value);
               clearError('projectType');
@@ -622,6 +624,7 @@ export default function ProjectFormBilateral({
             label={<>Partenaire Tunisien <span className="text-red-500">*</span></>}
             options={settings.tunisianPartners}
             value={tunisianPartner}
+            originalValue={projectToEdit?.tunisianPartner}
             onChange={(v) => { setTunisianPartner(v); clearError('tunisianPartner'); }}
             settingsKey="tunisianPartners"
             settings={settings}
@@ -638,6 +641,7 @@ export default function ProjectFormBilateral({
             label={<>Partenaire Étranger <span className="text-red-500">*</span></>}
             options={settings.foreignPartners}
             value={foreignPartner}
+            originalValue={projectToEdit?.foreignPartner}
             onChange={(v) => { setForeignPartner(v); clearError('foreignPartner'); }}
             settingsKey="foreignPartners"
             settings={settings}
@@ -657,6 +661,7 @@ export default function ProjectFormBilateral({
           description="Sélectionnez tous les domaines concernés par ce projet bilatéral."
           options={settings.bilateralDomains}
           selectedValues={selectedDomains}
+          originalValues={projectToEdit?.domains}
           onToggle={handleToggleDomain}
           settingsKey="bilateralDomains"
           settings={settings}

@@ -10,7 +10,11 @@ import { AuditService } from './auditService';
 import { ProjectService } from './projectService';
 import { generateNextDisplayCode } from '../utils/projectDisplayCode';
 import { mapCreateProjectToDb, mapUpdateProjectToDb, applyProjectDateUpdate } from './projectMapper';
-import { CreateProjectSchema, UpdateProjectSchema } from '../schemas/projectSchemas';
+import {
+  CreateProjectSchema,
+  ProjectEntitiesPayloadSchema,
+  UpdateProjectSchema,
+} from '../schemas/projectSchemas';
 
 const auditService = new AuditService();
 const projectService = new ProjectService();
@@ -69,36 +73,25 @@ export class ApprovalRequestService {
         projectId = project.id;
         projectName = project.name;
 
-        if (Array.isArray(mergedPayload.activities)) {
-          for (const act of mergedPayload.activities as Array<Record<string, unknown>>) {
-            await tx.activity.create({
-              data: {
-                projectId: project.id,
-                activityIndex: act.activityIndex as number,
-                label: act.label as string,
-                status: act.status as 'planifiee' | 'realisee',
-                beneficiaries: act.beneficiaries ?? [],
-                result: (act.result as string) ?? '',
-                startDate: new Date(act.startDate as string),
-                endDate: new Date(act.endDate as string),
-              },
-            });
-          }
+        const { activities, materials } = ProjectEntitiesPayloadSchema.parse(mergedPayload);
+
+        for (const [index, activity] of activities.entries()) {
+          await tx.activity.create({
+            data: {
+              projectId: project.id,
+              activityIndex: index + 1,
+              label: activity.label,
+              status: activity.status,
+              beneficiaries: activity.beneficiaries,
+              result: activity.result,
+              startDate: new Date(activity.startDate),
+              endDate: new Date(activity.endDate),
+            },
+          });
         }
 
-        if (Array.isArray(mergedPayload.materials)) {
-          for (const mat of mergedPayload.materials as Array<Record<string, unknown>>) {
-            await tx.material.create({
-              data: {
-                projectId: project.id,
-                reference: mat.reference as string,
-                label: mat.label as string,
-                quantity: mat.quantity as number,
-                price: mat.price as number,
-                beneficiary: (mat.beneficiary as string) ?? 'Autre',
-              },
-            });
-          }
+        for (const material of materials) {
+          await tx.material.create({ data: { projectId: project.id, ...material } });
         }
       } else if (req.actionType === 'UPDATE') {
         if (!req.projectId) throw new Error('projectId manquant pour UPDATE');

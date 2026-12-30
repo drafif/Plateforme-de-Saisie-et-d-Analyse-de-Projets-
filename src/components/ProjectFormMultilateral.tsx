@@ -8,6 +8,7 @@ import { ProjectMultilateral, ActivityMultilateral, AdminSettings, Material, Act
 import { TUNISIAN_GOVERNORATES, calculateDuration, getActivityBeneficiaries, countTotalActivityBeneficiaries, isActivityWithinProjectPeriod, ACTIVITY_OUTSIDE_PROJECT_PERIOD_MESSAGE, getDelegationsForGovernorate, getAllTunisianMunicipalities } from '../data';
 import ActivityBeneficiariesModal from './ActivityBeneficiariesModal';
 import SelectableEntityWithQuickCreate from './SelectableEntityWithQuickCreate';
+import { isReferentialValueAccepted, missingReferentialMessage } from '../referentialUtils';
 import SearchableSelect from './SearchableSelect';
 import { Calendar, Plus, Trash2, ClipboardCheck, Info, CheckCircle, Percent } from 'lucide-react';
 import {
@@ -297,11 +298,11 @@ export default function ProjectFormMultilateral({
     // Standard string validators
     if (!name.trim()) newErrors.name = "Le nom de projet est un champ obligatoire.";
     if (!implementationPartner.trim()) newErrors.implementationPartner = "La partenaire de mise en œuvre est obligatoire.";
-    else if (settings.implementationPartners.length > 0 && !settings.implementationPartners.includes(implementationPartner))
-      newErrors.implementationPartner = "Valeur absente du référentiel. Ajoutez-la via le bouton + avant d'enregistrer.";
+    else if (!isReferentialValueAccepted(settings.implementationPartners, implementationPartner, projectToEdit?.implementationPartner))
+      newErrors.implementationPartner = missingReferentialMessage('Partenaire de mise en œuvre', canManageReferentials);
     if (!financialPartner.trim()) newErrors.financialPartner = "Le partenaire financier est obligatoire.";
-    else if (settings.financialPartners.length > 0 && !settings.financialPartners.includes(financialPartner))
-      newErrors.financialPartner = "Valeur absente du référentiel. Ajoutez-la via le bouton + avant d'enregistrer.";
+    else if (!isReferentialValueAccepted(settings.financialPartners, financialPartner, projectToEdit?.financialPartner))
+      newErrors.financialPartner = missingReferentialMessage('Partenaire financier', canManageReferentials);
     const budgetTndTrimmed = budgetTND.trim();
     if (budgetTndTrimmed === '') {
       newErrors.budgetTND = 'Le budget de projet en dinar est obligatoire.';
@@ -320,22 +321,22 @@ export default function ProjectFormMultilateral({
         'Veuillez choisir une devise lorsque le budget en devise est renseigné.';
     }
     if (!projectManager.trim()) newErrors.projectManager = "Le nom du chef de projet est obligatoire.";
-    else if (settings.projectManagers.length > 0 && !settings.projectManagers.includes(projectManager))
-      newErrors.projectManager = "Valeur absente du référentiel. Ajoutez-la via le bouton + avant d'enregistrer.";
+    else if (!isReferentialValueAccepted(settings.projectManagers, projectManager, projectToEdit?.projectManager))
+      newErrors.projectManager = missingReferentialMessage('Chef de projet', canManageReferentials);
     if (!contactName.trim()) newErrors.contactName = "Le nom de contact est obligatoire.";
-    else if (settings.contactNames.length > 0 && !settings.contactNames.includes(contactName))
-      newErrors.contactName = "Valeur absente du référentiel. Ajoutez-la via le bouton + avant d'enregistrer.";
+    else if (!isReferentialValueAccepted(settings.contactNames, contactName, projectToEdit?.contactName))
+      newErrors.contactName = missingReferentialMessage('Nom de contact', canManageReferentials);
     if (!responsibleDepartment.trim()) newErrors.responsibleDepartment = "Le département responsable est obligatoire.";
-    else if (settings.responsibleDepartments.length > 0 && !settings.responsibleDepartments.includes(responsibleDepartment))
-      newErrors.responsibleDepartment = "Valeur absente du référentiel. Ajoutez-la via le bouton + avant d'enregistrer.";
+    else if (!isReferentialValueAccepted(settings.responsibleDepartments, responsibleDepartment, projectToEdit?.responsibleDepartment))
+      newErrors.responsibleDepartment = missingReferentialMessage('Département responsable', canManageReferentials);
     
     // Email validator
     if (!email.trim()) {
       newErrors.email = "L'adresse e-mail est obligatoire.";
     } else if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
       newErrors.email = "L'adresse e-mail saisie n'est pas valide.";
-    } else if (settings.multilateralEmails.length > 0 && !settings.multilateralEmails.includes(email.trim().toLowerCase())) {
-      newErrors.email = "Valeur absente du référentiel. Ajoutez-la via le bouton + avant d'enregistrer.";
+    } else if (!isReferentialValueAccepted(settings.multilateralEmails, email, projectToEdit?.email)) {
+      newErrors.email = missingReferentialMessage('E-mail', canManageReferentials);
     }
 
     if (!projectType) newErrors.projectType = "Le type de projet est obligatoire.";
@@ -651,6 +652,7 @@ export default function ProjectFormMultilateral({
             label={<>Partenaire de Mise en Œuvre <span className="text-red-500">*</span></>}
             options={settings.implementationPartners}
             value={implementationPartner}
+            originalValue={projectToEdit?.implementationPartner}
             onChange={(v) => { setImplementationPartner(v); clearError('implementationPartner'); }}
             settingsKey="implementationPartners"
             settings={settings}
@@ -667,6 +669,7 @@ export default function ProjectFormMultilateral({
             label={<>Partenaire Financier / Bailleurs <span className="text-red-500">*</span></>}
             options={settings.financialPartners}
             value={financialPartner}
+            originalValue={projectToEdit?.financialPartner}
             onChange={(v) => { setFinancialPartner(v); clearError('financialPartner'); }}
             settingsKey="financialPartners"
             settings={settings}
@@ -772,6 +775,7 @@ export default function ProjectFormMultilateral({
             label={<>Chef de Projet Titulaire <span className="text-red-500">*</span></>}
             options={settings.projectManagers}
             value={projectManager}
+            originalValue={projectToEdit?.projectManager}
             onChange={(v) => { setProjectManager(v); clearError('projectManager'); }}
             settingsKey="projectManagers"
             settings={settings}
@@ -788,6 +792,7 @@ export default function ProjectFormMultilateral({
             label={<>Nom de Contact du Projet <span className="text-red-500">*</span></>}
             options={settings.contactNames}
             value={contactName}
+            originalValue={projectToEdit?.contactName}
             onChange={(v) => { setContactName(v); clearError('contactName'); }}
             settingsKey="contactNames"
             settings={settings}
@@ -804,6 +809,7 @@ export default function ProjectFormMultilateral({
             label={<>Département Responsable <span className="text-red-500">*</span></>}
             options={settings.responsibleDepartments}
             value={responsibleDepartment}
+            originalValue={projectToEdit?.responsibleDepartment}
             onChange={(v) => { setResponsibleDepartment(v); clearError('responsibleDepartment'); }}
             settingsKey="responsibleDepartments"
             settings={settings}
@@ -820,6 +826,7 @@ export default function ProjectFormMultilateral({
             label={<>Messagerie Électronique du Projet <span className="text-red-500">*</span></>}
             options={settings.multilateralEmails}
             value={email}
+            originalValue={projectToEdit?.email}
             onChange={(v) => { setEmail(v); clearError('email'); }}
             settingsKey="multilateralEmails"
             settings={settings}
@@ -843,6 +850,7 @@ export default function ProjectFormMultilateral({
             label={<>Type de Projet Multilatéral <span className="text-red-500">*</span></>}
             options={settings.multilateralTypes}
             value={projectType}
+            originalValue={projectToEdit?.projectType}
             onChange={(value) => {
               setProjectType(value);
               clearError('projectType');
@@ -893,6 +901,7 @@ export default function ProjectFormMultilateral({
           label={<>Groupes Cibles Visés <span className="text-slate-400 font-normal">(Choix multiples)</span></>}
           options={settings.multilateralTargetGroups}
           selectedValues={selectedTargetGroups}
+          originalValues={projectToEdit?.targetGroups}
           onToggle={handleToggleTargetGroup}
           settingsKey="multilateralTargetGroups"
           settings={settings}

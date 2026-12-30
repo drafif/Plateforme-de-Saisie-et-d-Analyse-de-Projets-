@@ -33,6 +33,28 @@ export function normalizeEmail(s: string): string {
   return s.trim().toLowerCase();
 }
 
+/**
+ * Une valeur est acceptée si son référentiel est vide, si elle y figure,
+ * ou si elle est inchangée par rapport au projet en cours de modification.
+ */
+export function isReferentialValueAccepted(
+  list: string[],
+  value: string,
+  originalValue?: string
+): boolean {
+  if (list.length === 0) return true;
+  const key = toCanonicalKey(value);
+  if (originalValue && toCanonicalKey(originalValue) === key) return true;
+  return list.some((item) => toCanonicalKey(item) === key);
+}
+
+export function missingReferentialMessage(fieldLabel: string, canManage: boolean): string {
+  const action = canManage
+    ? "ajoutez-la via le bouton + avant d'enregistrer."
+    : "choisissez une valeur de la liste ou demandez son ajout à l'administrateur.";
+  return `${fieldLabel} : valeur absente du référentiel, ${action}`;
+}
+
 export type AddReferentialResult =
   | { success: true; settings: AdminSettings; value: string; wasExisting: boolean }
   | { success: false; error: string };

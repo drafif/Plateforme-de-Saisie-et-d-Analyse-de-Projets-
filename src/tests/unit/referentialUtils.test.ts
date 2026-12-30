@@ -4,7 +4,7 @@
  */
 
 import { describe, expect, test } from 'vitest';
-import { addReferentialValue } from '../../referentialUtils';
+import { addReferentialValue, isReferentialValueAccepted } from '../../referentialUtils';
 import type { AdminSettings } from '../../types';
 import { DEFAULT_DASHBOARD_VISIBILITY } from '../../dashboard/dashboardVisibilityCatalog';
 
@@ -147,5 +147,17 @@ describe('addReferentialValue — valeurs refusées', () => {
     if (result.success) {
       expect(result.wasExisting).toBe(true); // canoniquement identique à "Santé Publique"
     }
+  });
+});
+
+describe('isReferentialValueAccepted', () => {
+  test.each([
+    ['référentiel vide', [], 'X', undefined, true],
+    ['valeur présente', ['AAA'], 'AAA', undefined, true],
+    ['valeur inchangée hors liste', ['AAA'], 'GIZ', 'GIZ', true],
+    ['nouvelle valeur hors liste', ['AAA'], 'Autre', 'GIZ', false],
+    ['création hors liste', ['AAA'], 'GIZ', undefined, false],
+  ])('%s', (_label, list, value, original, expected) => {
+    expect(isReferentialValueAccepted(list as string[], value, original)).toBe(expected);
   });
 });
