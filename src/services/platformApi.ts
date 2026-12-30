@@ -246,7 +246,7 @@ export const platformApi = {
   },
 
   async approveApprovalRequest(id: string, overrides?: Record<string, unknown>): Promise<void> {
-    await apiClient.post(`/approval-requests/${id}/approve`, { overrides: overrides ?? null });
+    await apiClient.post(`/approval-requests/${id}/approve`, overrides ? { overrides } : {});
   },
 
   async rejectApprovalRequest(id: string, reviewNotes: ApprovalReviewNotes): Promise<void> {

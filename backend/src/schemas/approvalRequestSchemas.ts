@@ -1,11 +1,11 @@
 import { z } from 'zod';
 
 export const ApproveRequestSchema = z.object({
-  overrides: z.record(z.unknown()).optional(),
+  overrides: z.record(z.unknown()).nullish(),
 });
 
 export const RejectRequestSchema = z.object({
-  globalNote: z.string().min(3, 'Note de rejet obligatoire (min 3 caractères)'),
+  globalNote: z.string().trim().min(3, 'Note de rejet obligatoire (min 3 caractères)'),
   fieldNotes: z.record(z.string()).optional(),
 });
 

@@ -1,0 +1,162 @@
+import { ApprovalRequestService } from '../../services/approvalRequestService';
+import { ProjectService } from '../../services/projectService';
+
+const tx = {
+  project: { findUnique: jest.fn(), findMany: jest.fn(), create: jest.fn(), update: jest.fn(), delete: jest.fn() },
+  projectApprovalRequest: { findUnique: jest.fn(), findFirst: jest.fn(), create: jest.fn(), update: jest.fn() },
+};
+const logAction = jest.fn();
+
+jest.mock('../../config/database', () => ({
+  prisma: { $transaction: (fn: (client: unknown) => unknown) => fn(tx) },
+}));
+jest.mock('../../services/auditService', () => ({
+  AuditService: jest.fn().mockImplementation(() => ({
+    logAction: (...a: unknown[]) => logAction(...a),
+  })),
+}));
+jest.mock('../../services/adminSettingsService', () => ({
+  AdminSettingsService: jest.fn().mockImplementation(() => ({
+    getSettings: jest.fn().mockResolvedValue({
+      tunisianPartners: [],
+      foreignPartners: [],
+      implementationPartners: [],
+      financialPartners: [],
+      projectManagers: [],
+      contactNames: [],
+      responsibleDepartments: [],
+      multilateralEmails: [],
+    }),
+  })),
+}));
+
+const service = new ApprovalRequestService();
+const projectService = new ProjectService();
+
+const createPayload = {
+  type: 'bilateral',
+  name: 'Projet',
+  startDate: '2025-01-01T00:00:00.000Z',
+  endDate: '2025-12-31T00:00:00.000Z',
+  acronym: 'BIL',
+  projectType: 'Coopération',
+  continent: 'Afrique',
+  country: 'Tunisie',
+  tunisianPartner: 'TN',
+  foreignPartner: 'FR',
+  domains: ['Santé'],
+};
+
+function pending(actionType: string, payload: unknown, projectId: string | null = 'p1') {
+  tx.projectApprovalRequest.findUnique.mockResolvedValue({
+    id: 'r1', actionType, status: 'PENDING', projectId, projectName: 'Projet', requestedBy: 'u1', payload,
+  });
+}
+
+const reviewedStatus = () => tx.projectApprovalRequest.update.mock.calls[0]?.[0].data.status;
+
+beforeEach(() => {
+  jest.clearAllMocks();
+  tx.project.findMany.mockResolvedValue([]);
+  tx.project.findUnique.mockResolvedValue({ id: 'p1', name: 'Projet', type: 'bilateral' });
+  tx.project.create.mockResolvedValue({ id: 'p1', name: 'Projet' });
+  tx.project.update.mockResolvedValue({ id: 'p1', name: 'Projet' });
+});
+
+describe('ApprovalRequestService.approveRequest', () => {
+  test.each([
+    ['overrides null', { overrides: null }],
+    ['corps vide', {}],
+  ])('approuve CREATE, UPDATE et DELETE avec %s', async (_label, body) => {
+    for (const [action, payload] of [
+      ['CREATE', createPayload],
+      ['UPDATE', { previousValues: {}, proposedValues: { name: 'Nouveau' } }],
+      ['DELETE', {}],
+    ] as const) {
+      tx.projectApprovalRequest.update.mockClear();
+      pending(action, payload);
+      await service.approveRequest('r1', 'admin', body);
+      expect(reviewedStatus()).toBe('APPROVED');
+    }
+    expect(tx.project.create).toHaveBeenCalledTimes(1);
+    expect(tx.project.update.mock.calls[0][0].data).toEqual({ name: 'Nouveau' });
+    expect(tx.project.delete).toHaveBeenCalledTimes(1);
+  });
+
+  test('applique les corrections admin par-dessus les valeurs proposées', async () => {
+    pending('UPDATE', { previousValues: {}, proposedValues: { name: 'Proposé', budgetTND: 100 } });
+    await service.approveRequest('r1', 'admin', { overrides: { budgetTND: 250 } });
+    expect(tx.project.update.mock.calls[0][0].data).toEqual({ name: 'Proposé', budgetTND: 250 });
+  });
+
+  test('refuse un budget transmis en texte', async () => {
+    pending('UPDATE', { proposedValues: { name: 'Proposé' } });
+    await expect(
+      service.approveRequest('r1', 'admin', { overrides: { budgetTND: '250' } })
+    ).rejects.toThrow();
+    expect(tx.project.update).not.toHaveBeenCalled();
+  });
+
+  test('enregistre l’acronyme multilatéral dans la bonne colonne', async () => {
+    tx.project.findUnique.mockResolvedValue({ id: 'p1', name: 'Projet', type: 'multilateral' });
+    pending('UPDATE', { proposedValues: { acronym: 'NEW' } });
+    await service.approveRequest('r1', 'admin', {});
+    expect(tx.project.update.mock.calls[0][0].data).toEqual({ acronymMultilateral: 'NEW' });
+  });
+});
+
+describe('ApprovalRequestService.rejectRequest', () => {
+  test('rejette avec une note valide', async () => {
+    pending('UPDATE', {});
+    await service.rejectRequest('r1', 'admin', { globalNote: 'Non' });
+    expect(reviewedStatus()).toBe('REJECTED');
+  });
+
+  test.each(['no', '  a  '])('refuse la note trop courte « %s »', async (globalNote) => {
+    await expect(service.rejectRequest('r1', 'admin', { globalNote })).rejects.toThrow('min 3 caractères');
+  });
+});
+
+describe('ProjectService.updateProject — champs sensibles (profil user)', () => {
+  // Reproduit la sérialisation JSON d'un Prisma.Decimal
+  const decimal = (n: number) => ({ valueOf: () => n, toJSON: () => String(n) });
+  const existing = (extra: Record<string, unknown>) => ({
+    id: 'p1', name: 'Projet', displayCode: 'MULT-1', type: 'multilateral',
+    acronymMultilateral: 'OLD', budgetTND: decimal(1000), activities: [], materials: [], ...extra,
+  });
+  const update = (data: Record<string, unknown>) =>
+    projectService.updateProject('p1', { type: 'multilateral', ...data }, 'u1', false, 'user');
+
+  test('un budget inchangé ne crée pas de demande', async () => {
+    tx.project.findUnique.mockResolvedValue(existing({}));
+    tx.project.update.mockResolvedValue(existing({}));
+    await update({ budgetTND: 1000 });
+    expect(tx.projectApprovalRequest.create).not.toHaveBeenCalled();
+  });
+
+  test('un budget modifié crée une demande avec des nombres', async () => {
+    tx.project.findUnique.mockResolvedValue(existing({}));
+    await update({ budgetTND: 2000 });
+    expect(tx.projectApprovalRequest.create.mock.calls[0][0].data.payload).toEqual({
+      previousValues: { budgetTND: 1000 },
+      proposedValues: { budgetTND: 2000 },
+    });
+  });
+
+  test('un acronyme multilatéral modifié attend la validation admin', async () => {
+    tx.project.findUnique.mockResolvedValue(existing({}));
+    await update({ acronym: 'NEW' });
+    expect(tx.project.update).not.toHaveBeenCalled();
+    expect(tx.projectApprovalRequest.create.mock.calls[0][0].data.payload).toEqual({
+      previousValues: { acronym: 'OLD' },
+      proposedValues: { acronym: 'NEW' },
+    });
+  });
+
+  test('un acronyme vide équivaut à un acronyme absent', async () => {
+    tx.project.findUnique.mockResolvedValue(existing({ acronymMultilateral: null }));
+    tx.project.update.mockResolvedValue(existing({ acronymMultilateral: '' }));
+    await update({ acronym: '' });
+    expect(tx.projectApprovalRequest.create).not.toHaveBeenCalled();
+  });
+});

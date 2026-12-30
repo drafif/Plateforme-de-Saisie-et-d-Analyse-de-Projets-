@@ -21,22 +21,17 @@ import {
   XCircle,
 } from 'lucide-react';
 import { platformApi } from '../services/platformApi';
+import {
+  APPROVAL_FIELD_LABELS,
+  formatApprovalError,
+  parseEditedValue,
+  toEditableValue,
+} from '../utils/approvalFields';
 import type { ApprovalActionType, ApprovalStatus, ProjectApprovalRequest } from '../types';
 
 // ─── Label maps ──────────────────────────────────────────────────────────────
 
-const FIELD_LABELS: Record<string, string> = {
-  name: 'Nom du projet',
-  budgetTND: 'Budget (TND)',
-  budgetDevise: 'Budget (devise)',
-  acronym: 'Acronyme',
-  description: 'Description',
-  acronymMultilateral: 'Acronyme',
-  programName: 'Programme',
-  summary: 'Résumé',
-  objective: 'Objectif',
-  results: 'Résultats',
-};
+const FIELD_LABELS = APPROVAL_FIELD_LABELS;
 
 const ACTION_LABELS: Record<ApprovalActionType, string> = {
   CREATE: 'Création',
@@ -110,7 +105,7 @@ function UpdateResubmitForm({
   const [fields, setFields] = useState<Record<string, string>>(() => {
     const init: Record<string, string> = {};
     for (const [k, v] of Object.entries(proposed)) {
-      init[k] = Array.isArray(v) ? (v as string[]).join(', ') : String(v ?? '');
+      init[k] = toEditableValue(v);
     }
     return init;
   });
@@ -122,8 +117,8 @@ function UpdateResubmitForm({
     setError(null);
     try {
       const updatedProposed: Record<string, unknown> = { ...proposed };
-      for (const [k, v] of Object.entries(fields)) {
-        updatedProposed[k] = v;
+      for (const k of Object.keys(fields)) {
+        updatedProposed[k] = parseEditedValue(k, fields[k]);
       }
       const newPayload: Record<string, unknown> = {
         previousValues: previous,
@@ -132,7 +127,7 @@ function UpdateResubmitForm({
       await platformApi.resubmitApprovalRequest(request.id, newPayload);
       onSuccess();
     } catch (e) {
-      setError(e instanceof Error ? e.message : 'Erreur lors de la re-soumission');
+      setError(formatApprovalError(e, 'Erreur lors de la re-soumission'));
     } finally {
       setSubmitting(false);
     }
@@ -156,8 +151,8 @@ function UpdateResubmitForm({
             <div className="text-xs text-slate-400 mb-1">
               Valeur actuelle : <span className="text-slate-600">{String(previous[field] ?? '—')}</span>
             </div>
-            <input
-              type="text"
+            <textarea
+              rows={Array.isArray(proposed[field]) ? 3 : 1}
               value={fields[field] ?? ''}
               onChange={(e) => setFields((f) => ({ ...f, [field]: e.target.value }))}
               className="w-full border border-slate-300 rounded-lg px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500"
@@ -217,15 +212,14 @@ function CreateResubmitForm({
 
   const sensitiveFields = isBilateral
     ? ['name', 'acronym', 'budgetTND', 'budgetDevise', 'description']
-    : ['name', 'acronymMultilateral', 'programName', 'budgetTND', 'budgetDevise', 'summary', 'objective'];
+    : ['name', 'acronym', 'programName', 'budgetTND', 'budgetDevise', 'summary', 'objective'];
 
   const fieldNotes = request.reviewNotes?.fieldNotes ?? {};
 
   const [fields, setFields] = useState<Record<string, string>>(() => {
     const init: Record<string, string> = {};
     for (const f of sensitiveFields) {
-      const v = originalPayload[f];
-      init[f] = Array.isArray(v) ? (v as string[]).join('\n') : String(v ?? '');
+      init[f] = toEditableValue(originalPayload[f]);
     }
     return init;
   });
@@ -237,13 +231,19 @@ function CreateResubmitForm({
     setError(null);
     try {
       const updatedPayload = { ...originalPayload };
-      for (const [k, v] of Object.entries(fields)) {
-        updatedPayload[k] = v;
+      for (const k of Object.keys(fields)) {
+        // Budget facultatif laissé vide : champ omis (le budget TND reste obligatoire en multilatéral)
+        const isOptionalBudget = k === 'budgetDevise' || (k === 'budgetTND' && isBilateral);
+        if (isOptionalBudget && !fields[k].trim()) {
+          delete updatedPayload[k];
+        } else {
+          updatedPayload[k] = parseEditedValue(k, fields[k]);
+        }
       }
       await platformApi.resubmitApprovalRequest(request.id, updatedPayload);
       onSuccess();
     } catch (e) {
-      setError(e instanceof Error ? e.message : 'Erreur lors de la re-soumission');
+      setError(formatApprovalError(e, 'Erreur lors de la re-soumission'));
     } finally {
       setSubmitting(false);
     }

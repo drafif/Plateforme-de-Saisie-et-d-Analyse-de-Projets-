@@ -22,22 +22,18 @@ import {
   X,
 } from 'lucide-react';
 import { platformApi } from '../../services/platformApi';
+import {
+  APPROVAL_FIELD_LABELS,
+  formatApprovalError,
+  MIN_REJECT_NOTE_LENGTH,
+  parseEditedValue,
+  toEditableValue,
+} from '../../utils/approvalFields';
 import type { ApprovalActionType, ApprovalReviewNotes, ApprovalStatus, ProjectApprovalRequest } from '../../types';
 
 // ─── Label maps ─────────────────────────────────────────────────────────────
 
-const FIELD_LABELS: Record<string, string> = {
-  name: 'Nom du projet',
-  budgetTND: 'Budget (TND)',
-  budgetDevise: 'Budget (devise)',
-  acronym: 'Acronyme',
-  description: 'Description',
-  acronymMultilateral: 'Acronyme',
-  programName: 'Programme',
-  summary: 'Résumé',
-  objective: 'Objectif',
-  results: 'Résultats',
-};
+const FIELD_LABELS = APPROVAL_FIELD_LABELS;
 
 const ACTION_LABELS: Record<ApprovalActionType, string> = {
   CREATE: 'Création',
@@ -182,10 +178,10 @@ function UpdateComparisonTable({
               </td>
               <td className="px-3 py-2 text-slate-800">
                 {mode === 'edit' ? (
-                  <input
-                    type="text"
+                  <textarea
+                    rows={Array.isArray(next[field]) ? 3 : 1}
                     className="w-full border border-slate-300 rounded px-2 py-1 text-sm focus:outline-none focus:ring-1 focus:ring-indigo-500"
-                    value={overrides[field] ?? formatValue(next[field])}
+                    value={overrides[field] ?? toEditableValue(next[field])}
                     onChange={(e) => setOverrides({ ...overrides, [field]: e.target.value })}
                   />
                 ) : (
@@ -272,7 +268,7 @@ export default function ProjectApprovalsPanel({ onPendingCountChange }: Props) {
       await loadRequests();
       closeDetail();
     } catch (e) {
-      setActionError(e instanceof Error ? e.message : 'Erreur lors de l\'approbation');
+      setActionError(formatApprovalError(e, 'Erreur lors de l\'approbation'));
     } finally {
       setSubmitting(false);
     }
@@ -288,14 +284,14 @@ export default function ProjectApprovalsPanel({ onPendingCountChange }: Props) {
     setActionError(null);
     try {
       const cleanedOverrides: Record<string, unknown> = {};
-      for (const [k, v] of Object.entries(overrides)) {
-        cleanedOverrides[k] = v;
+      for (const k of Object.keys(overrides)) {
+        cleanedOverrides[k] = parseEditedValue(k, overrides[k]);
       }
       await platformApi.approveApprovalRequest(selected.id, cleanedOverrides);
       await loadRequests();
       closeDetail();
     } catch (e) {
-      setActionError(e instanceof Error ? e.message : 'Erreur lors de l\'approbation modifiée');
+      setActionError(formatApprovalError(e, 'Erreur lors de l\'approbation modifiée'));
     } finally {
       setSubmitting(false);
     }
@@ -303,8 +299,8 @@ export default function ProjectApprovalsPanel({ onPendingCountChange }: Props) {
 
   const handleReject = async () => {
     if (!selected) return;
-    if (!rejectNotes.globalNote.trim()) {
-      setActionError('La note globale est obligatoire pour un rejet.');
+    if (rejectNotes.globalNote.trim().length < MIN_REJECT_NOTE_LENGTH) {
+      setActionError(`La note globale est obligatoire (min ${MIN_REJECT_NOTE_LENGTH} caractères).`);
       return;
     }
     setSubmitting(true);
@@ -320,7 +316,7 @@ export default function ProjectApprovalsPanel({ onPendingCountChange }: Props) {
       await loadRequests();
       closeDetail();
     } catch (e) {
-      setActionError(e instanceof Error ? e.message : 'Erreur lors du rejet');
+      setActionError(formatApprovalError(e, 'Erreur lors du rejet'));
     } finally {
       setSubmitting(false);
     }
@@ -669,7 +665,7 @@ export default function ProjectApprovalsPanel({ onPendingCountChange }: Props) {
                     <button
                       type="button"
                       onClick={handleReject}
-                      disabled={submitting || !rejectNotes.globalNote.trim()}
+                      disabled={submitting || rejectNotes.globalNote.trim().length < MIN_REJECT_NOTE_LENGTH}
                       className="flex items-center gap-1.5 px-4 py-2 bg-red-600 hover:bg-red-700 text-white text-sm font-semibold rounded-lg transition-colors cursor-pointer disabled:opacity-50"
                     >
                       {submitting ? <Loader2 className="h-4 w-4 animate-spin" /> : <ThumbsDown className="h-4 w-4" />}
@@ -683,7 +679,7 @@ export default function ProjectApprovalsPanel({ onPendingCountChange }: Props) {
                       <ChevronRight className="h-4 w-4" />
                       Annuler
                     </button>
-                    <span className="text-xs text-red-500 ml-auto">La note globale est obligatoire.</span>
+                    <span className="text-xs text-red-500 ml-auto">Note globale obligatoire (min {MIN_REJECT_NOTE_LENGTH} caractères).</span>
                   </div>
                 )}
               </div>

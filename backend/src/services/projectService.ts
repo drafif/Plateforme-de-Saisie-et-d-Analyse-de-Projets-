@@ -81,7 +81,7 @@ async function assertPartnerFieldsInReferential(
 
 // 10 champs sensibles nécessitant validation admin
 const SENSITIVE_BILATERAL = ['name', 'budgetTND', 'budgetDevise', 'acronym', 'description'] as const;
-const SENSITIVE_MULTILATERAL = ['name', 'budgetTND', 'budgetDevise', 'acronymMultilateral', 'programName', 'summary', 'objective', 'results'] as const;
+const SENSITIVE_MULTILATERAL = ['name', 'budgetTND', 'budgetDevise', 'acronym', 'programName', 'summary', 'objective', 'results'] as const;
 
 type ProjectRow = {
   name: string;
@@ -97,15 +97,25 @@ type ProjectRow = {
   results?: unknown;
 };
 
+/** Valeur en base d'un champ sensible, désigné par son nom API (Decimal → number). */
+function getExistingSensitiveValue(existing: ProjectRow, field: string): unknown {
+  const column = field === 'acronym' && existing.type === 'multilateral' ? 'acronymMultilateral' : field;
+  const value = (existing as Record<string, unknown>)[column] ?? null;
+  const isBudget = field === 'budgetTND' || field === 'budgetDevise';
+  return isBudget && value !== null ? Number(value) : value;
+}
+
+/** Une chaîne vide équivaut à une valeur absente. */
+function toComparable(value: unknown): string {
+  return JSON.stringify(value === '' ? null : (value ?? null));
+}
+
 function hasSensitiveChanges(existing: ProjectRow, incoming: Record<string, unknown>): boolean {
   const fields = existing.type === 'bilateral' ? SENSITIVE_BILATERAL : SENSITIVE_MULTILATERAL;
 
   for (const field of fields) {
     if (!(field in incoming)) continue;
-    const incomingVal = incoming[field];
-    const existingVal = (existing as Record<string, unknown>)[field];
-    // Compare as JSON strings to handle objects/arrays/numbers/null uniformly
-    if (JSON.stringify(incomingVal ?? null) !== JSON.stringify(existingVal ?? null)) {
+    if (toComparable(incoming[field]) !== toComparable(getExistingSensitiveValue(existing, field))) {
       return true;
     }
   }
@@ -119,7 +129,7 @@ function extractSensitiveValues(existing: ProjectRow, incoming: Record<string, u
   const proposedValues: Record<string, unknown> = {};
   for (const field of fields) {
     if (field in incoming) {
-      previousValues[field] = (existing as Record<string, unknown>)[field] ?? null;
+      previousValues[field] = getExistingSensitiveValue(existing, field);
       proposedValues[field] = incoming[field] ?? null;
     }
   }

@@ -105,7 +105,11 @@ export class ApprovalRequestService {
         const existing = await tx.project.findUnique({ where: { id: req.projectId } });
         if (!existing) throw new Error('Projet non trouvé');
 
-        const proposedValues = (mergedPayload.proposedValues ?? mergedPayload) as Record<string, unknown>;
+        // Les corrections admin portent sur proposedValues, pas sur la racine du payload
+        const proposedValues = {
+          ...((payload.proposedValues ?? payload) as Record<string, unknown>),
+          ...(overrides ?? {}),
+        };
         const validated = UpdateProjectSchema.parse({ ...proposedValues, type: existing.type });
         let updateData = mapUpdateProjectToDb(validated, existing.type);
 
