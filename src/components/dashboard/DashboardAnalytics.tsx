@@ -26,7 +26,6 @@ interface DashboardAnalyticsProps {
   onPeriodEndChange: (value: string) => void;
   onPresetAll: () => void;
   onPresetYear: (year: number) => void;
-  isPresetActive: (startYear: number | '', endYear: number | '') => boolean;
   onGenerateMaterialsReportPdf: (scope?: MaterialsReportScope) => void;
 }
 
@@ -44,7 +43,6 @@ export default function DashboardAnalytics({
   onPeriodEndChange,
   onPresetAll,
   onPresetYear,
-  isPresetActive,
   onGenerateMaterialsReportPdf
 }: DashboardAnalyticsProps) {
   const showCommonMaterialsPdf = hasAnyVisibleKpiInBlock(visibility, 'common.materials');
@@ -64,7 +62,6 @@ export default function DashboardAnalytics({
         onPeriodEndChange={onPeriodEndChange}
         onPresetAll={onPresetAll}
         onPresetYear={onPresetYear}
-        isPresetActive={isPresetActive}
       />
 
       <div className="max-w-[1600px] mx-auto px-4 py-6 space-y-2" id="dashboard-analytics-root">

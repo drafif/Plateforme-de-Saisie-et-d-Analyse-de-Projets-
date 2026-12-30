@@ -3,8 +3,9 @@
  * SPDX-License-Identifier: Apache-2.0
  */
 
-import React from 'react';
-import { Calendar, Filter } from 'lucide-react';
+import React, { useLayoutEffect, useRef, useState } from 'react';
+import { Filter } from 'lucide-react';
+import PeriodHelpTooltip from './PeriodHelpTooltip';
 
 export type DashboardTypeFilter = 'all' | 'bilateral' | 'multilateral';
 
@@ -19,8 +20,10 @@ interface StickyFiltersProps {
   onPeriodEndChange: (value: string) => void;
   onPresetAll: () => void;
   onPresetYear: (year: number) => void;
-  isPresetActive: (startYear: number | '', endYear: number | '') => boolean;
 }
+
+const SELECT_CLASS =
+  'text-xs bg-slate-50 border border-slate-200 rounded-lg px-2 py-1.5 focus:outline-none focus:ring-2 focus:ring-indigo-100 focus:border-indigo-500 cursor-pointer';
 
 export default function StickyFilters({
   periodStartYear,
@@ -32,59 +35,67 @@ export default function StickyFilters({
   onPeriodStartChange,
   onPeriodEndChange,
   onPresetAll,
-  onPresetYear,
-  isPresetActive
+  onPresetYear
 }: StickyFiltersProps) {
+  const rootRef = useRef<HTMLDivElement>(null);
+  const [customSelected, setCustomSelected] = useState(false);
+  const isCustom = customSelected || periodStartYear !== periodEndYear;
+  const periodValue = isCustom ? 'custom' : periodStartYear === '' ? 'all' : String(periodStartYear);
+
+  const handlePeriodChange = (value: string) => {
+    setCustomSelected(value === 'custom');
+    if (value === 'all') onPresetAll();
+    else if (value !== 'custom') onPresetYear(Number(value));
+  };
+
+  // Expose la hauteur réelle du bandeau pour que le défilement vers la liste ne passe pas dessous
+  useLayoutEffect(() => {
+    const root = rootRef.current;
+    if (!root) return;
+    const docStyle = document.documentElement.style;
+    const update = () => docStyle.setProperty('--filters-h', `${root.offsetHeight}px`);
+    update();
+    const ro = new ResizeObserver(update);
+    ro.observe(root);
+    return () => {
+      ro.disconnect();
+      docStyle.removeProperty('--filters-h');
+    };
+  }, []);
+
   return (
     <div
+      ref={rootRef}
       id="dashboard-sticky-filters"
-      className="md:sticky z-30 bg-white/85 backdrop-blur-md border-b border-slate-200 shadow-lg"
-      style={{ top: 'var(--nav-h, 0px)' }}
+      className="relative md:sticky md:top-[var(--nav-h,0px)] z-30 bg-white/85 backdrop-blur-md border-b border-slate-200 shadow-lg"
     >
-      <div className="max-w-[1600px] mx-auto px-4 py-3 space-y-3">
-        <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-3">
-          <div className="flex items-center gap-2 text-sm font-bold text-slate-900">
-            <Filter className="h-4 w-4 text-indigo-600" />
-            <span className="font-display">Filtres globaux du tableau de bord</span>
-          </div>
-          <div className="flex flex-wrap items-center gap-1.5">
-            <span className="text-[10px] text-slate-400 font-bold uppercase tracking-wider mr-1">Préréglages :</span>
-            <button
-              type="button"
-              onClick={onPresetAll}
-              className={`px-3 py-1 text-[10px] font-bold rounded-md border cursor-pointer transition-all ${
-                isPresetActive('', '')
-                  ? 'bg-indigo-600 text-white border-indigo-600'
-                  : 'bg-slate-50 hover:bg-slate-100 text-slate-600 border-slate-200'
-              }`}
-            >
-              Tout le catalogue
-            </button>
+      <div className="max-w-[1600px] mx-auto px-4 py-2 flex flex-wrap items-center gap-x-4 gap-y-2">
+        <label className="shrink-0 flex items-center gap-2 text-sm font-bold text-slate-900">
+          <Filter className="h-4 w-4 text-indigo-600" />
+          <span className="font-display">Période</span>
+          <select
+            value={periodValue}
+            onChange={(e) => handlePeriodChange(e.target.value)}
+            className={`${SELECT_CLASS} font-semibold`}
+          >
+            <option value="all">Tout le catalogue</option>
             {availableYears.map((year) => (
-              <button
-                key={`sticky-preset-${year}`}
-                type="button"
-                onClick={() => onPresetYear(year)}
-                className={`px-3 py-1 text-[10px] font-bold rounded-md border cursor-pointer transition-all ${
-                  isPresetActive(year, year)
-                    ? 'bg-indigo-600 text-white border-indigo-600'
-                    : 'bg-slate-50 hover:bg-slate-100 text-slate-600 border-slate-200'
-                }`}
-              >
+              <option key={`sticky-period-${year}`} value={year}>
                 {year}
-              </button>
+              </option>
             ))}
-          </div>
-        </div>
+            <option value="custom">Période personnalisée…</option>
+          </select>
+        </label>
 
-        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-12 gap-3 items-end">
-          <div className="lg:col-span-3 space-y-1">
-            <span className="block text-xs font-semibold text-slate-700">Année de début</span>
-            <div className="relative">
+        {isCustom && (
+          <div className="w-full md:w-auto shrink-0 flex items-center gap-3">
+            <label className="flex-1 md:flex-none flex items-center gap-1.5 text-xs font-semibold text-slate-700">
+              Début
               <select
                 value={periodStartYear === '' ? '' : String(periodStartYear)}
                 onChange={(e) => onPeriodStartChange(e.target.value)}
-                className="w-full text-xs bg-slate-50 border border-slate-200 rounded-lg pl-3 pr-9 py-2 focus:outline-none focus:ring-2 focus:ring-indigo-100 focus:border-indigo-500 appearance-none cursor-pointer"
+                className={`${SELECT_CLASS} w-full md:w-24`}
               >
                 <option value="">Toutes</option>
                 {availableYears.map((year) => (
@@ -93,17 +104,13 @@ export default function StickyFilters({
                   </option>
                 ))}
               </select>
-              <Calendar className="absolute right-2.5 top-2.5 h-4 w-4 text-slate-400 pointer-events-none" />
-            </div>
-          </div>
-
-          <div className="lg:col-span-3 space-y-1">
-            <span className="block text-xs font-semibold text-slate-700">Année de fin</span>
-            <div className="relative">
+            </label>
+            <label className="flex-1 md:flex-none flex items-center gap-1.5 text-xs font-semibold text-slate-700">
+              Fin
               <select
                 value={periodEndYear === '' ? '' : String(periodEndYear)}
                 onChange={(e) => onPeriodEndChange(e.target.value)}
-                className="w-full text-xs bg-slate-50 border border-slate-200 rounded-lg pl-3 pr-9 py-2 focus:outline-none focus:ring-2 focus:ring-indigo-100 focus:border-indigo-500 appearance-none cursor-pointer"
+                className={`${SELECT_CLASS} w-full md:w-24`}
               >
                 <option value="">Toutes</option>
                 {endYearOptions.map((year) => (
@@ -112,21 +119,20 @@ export default function StickyFilters({
                   </option>
                 ))}
               </select>
-              <Calendar className="absolute right-2.5 top-2.5 h-4 w-4 text-slate-400 pointer-events-none" />
-            </div>
+            </label>
           </div>
+        )}
 
-          <div className="lg:col-span-6 bg-indigo-50/60 p-2.5 rounded-lg border border-indigo-100 text-center">
-            <span className="text-[10px] text-indigo-950 font-bold uppercase tracking-wider block">Période KPI</span>
-            <span className="text-xs font-mono font-bold text-indigo-700">
-              {activeProjectsCount === totalProjectsCount
-                ? `${totalProjectsCount} projets`
-                : `${activeProjectsCount} / ${totalProjectsCount}`}
-            </span>
-            <span className="text-[10px] text-indigo-800/80 block mt-0.5">
-              Filtre par dates uniquement (sections commune, bilatérale et multilatérale)
-            </span>
+        <div className="relative w-full lg:w-auto lg:flex-1 min-w-0 flex items-center gap-3">
+          <div className="flex-1 min-w-0 text-[11px] leading-tight text-slate-500">
+            Projets ayant au moins un jour, entre leur date de début et leur date de fin, dans la période choisie ; budget total compté.
+            <PeriodHelpTooltip />
           </div>
+          <span className="shrink-0 whitespace-nowrap bg-indigo-50/60 px-2.5 py-1 rounded-lg border border-indigo-100 text-xs font-mono font-bold text-indigo-700">
+            {activeProjectsCount === totalProjectsCount
+              ? `${totalProjectsCount} projets`
+              : `${activeProjectsCount} / ${totalProjectsCount} projets`}
+          </span>
         </div>
       </div>
     </div>

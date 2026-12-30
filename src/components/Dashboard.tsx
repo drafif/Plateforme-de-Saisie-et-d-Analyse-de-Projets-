@@ -136,9 +136,6 @@ export default function Dashboard({
     setPeriodEndYear(year);
   };
 
-  const isPresetActive = (startYear: number | '', endYear: number | '') =>
-    periodStartYear === startYear && periodEndYear === endYear;
-
   const listingSearchParams = useMemo(
     () => ({ ...searchParams, text: '' }),
     [searchParams]
@@ -1212,7 +1209,6 @@ export default function Dashboard({
           setPeriodStartYear(year);
           setPeriodEndYear(year);
         }}
-        isPresetActive={isPresetActive}
         onGenerateMaterialsReportPdf={generateMaterialsReportPDF}
       />
 
@@ -1220,8 +1216,8 @@ export default function Dashboard({
       {/* 3. APP LISTING AND ADVANCED FILTERBAR */}
       <div
         ref={listingRef}
-        className="space-y-4 pt-4 border-t border-slate-100"
-        style={{ scrollMarginTop: 'calc(var(--nav-h, 0px) + 10px)' }} // 10px : décalage de l'animation d'entrée
+        // Marge = en-tête + bandeau de filtres (fixe dès md) + 10px de décalage de l'animation d'entrée
+        className="space-y-4 pt-4 border-t border-slate-100 scroll-mt-[calc(var(--nav-h,0px)+10px)] md:scroll-mt-[calc(var(--nav-h,0px)+var(--filters-h,0px)+10px)]"
         id="listing-workspace"
       >
         
