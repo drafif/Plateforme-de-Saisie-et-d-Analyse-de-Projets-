@@ -43,7 +43,7 @@ const ProjectBaseSchema = z.object({
 
 const ProjectBilateralObjectSchema = ProjectBaseSchema.extend({
   type: z.literal('bilateral'),
-  acronym: z.string().min(1, 'Acronyme obligatoire pour bilateral'),
+  acronym: z.string().optional(),
   description: z.string().optional(),
   projectType: z.string().min(1),
   continent: z.string().min(1),
@@ -106,6 +106,7 @@ export const UpdateProjectBilateralSchema = ProjectBilateralObjectSchema.partial
     type: z.literal('bilateral'),
     ...clearableBudget,
     budgetTND: ProjectBaseSchema.shape.budgetTND.nullable(),
+    acronym: clearableText,
     description: clearableText,
   }
 );

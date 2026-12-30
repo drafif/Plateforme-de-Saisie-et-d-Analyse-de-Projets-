@@ -35,7 +35,7 @@ export interface ProjectBilateral {
   displayCode?: string;
   type: 'bilateral';
   name: string; // Mandatory project name
-  acronym: string;
+  acronym?: string;
   description?: string;
   projectType: string; // admin selectable
   continent: string;

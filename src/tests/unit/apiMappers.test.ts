@@ -105,12 +105,12 @@ describe('mapApiProject — bilatéral', () => {
     expect(project.endDate).toBe('2025-12-31');
   });
 
-  test('remplace les chaînes nulles par des chaînes vides', () => {
+  test('remplace les chaînes nulles par des chaînes vides, sauf l’acronyme facultatif', () => {
     const project = mapApiProject(
       apiBilateral({ acronym: null, country: null, projectTypeBilateral: null })
     ) as ProjectBilateral;
 
-    expect(project.acronym).toBe('');
+    expect(project.acronym).toBeUndefined();
     expect(project.country).toBe('');
     expect(project.projectType).toBe('');
   });

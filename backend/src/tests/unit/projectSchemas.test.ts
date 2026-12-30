@@ -203,17 +203,14 @@ describe('CreateProjectSchema — bornes sur le nom et les budgets', () => {
 });
 
 describe('CreateProjectSchema — règles bilatérales', () => {
-  test('rejette un acronyme absent', () => {
-    const { acronym: _acronym, ...withoutAcronym } = validBilateral;
-    const error = expectInvalid(withoutAcronym);
-
-    expect(issuePaths(error)).toContain('acronym');
+  test.each([undefined, ''])('accepte un acronyme absent ou vide (%p)', (acronym) => {
+    expect(CreateProjectSchema.safeParse({ ...validBilateral, acronym }).success).toBe(true);
   });
 
-  test('rejette un acronyme vide', () => {
-    const error = expectInvalid({ ...validBilateral, acronym: '' });
+  test('accepte `null` en modification pour vider l’acronyme', () => {
+    const validated = UpdateProjectSchema.parse({ type: 'bilateral', acronym: null });
 
-    expect(error.issues[0]?.message).toBe('Acronyme obligatoire pour bilateral');
+    expect(mapUpdateProjectToDb(validated, 'bilateral')).toEqual({ acronym: null });
   });
 
   test('rejette une liste de domaines vide', () => {

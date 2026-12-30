@@ -164,7 +164,7 @@ export function mapApiProject(raw: ApiProject): Project {
       displayCode: raw.displayCode ?? undefined,
       type: 'bilateral',
       name: raw.name,
-      acronym: raw.acronym ?? '',
+      acronym: raw.acronym ?? undefined,
       description: raw.description ?? undefined,
       projectType: raw.projectTypeBilateral ?? '',
       continent: raw.continent ?? '',
@@ -330,7 +330,7 @@ export function projectToApiPayload(project: Project): Record<string, unknown> {
 }
 
 const CLEARABLE_FIELDS = {
-  bilateral: ['budgetTND', 'budgetDevise', 'budgetCurrencySymbol', 'description'],
+  bilateral: ['budgetTND', 'budgetDevise', 'budgetCurrencySymbol', 'acronym', 'description'],
   multilateral: [
     'budgetDevise', 'budgetCurrencySymbol', 'acronym', 'programName',
     'governorate', 'delegation', 'municipality',

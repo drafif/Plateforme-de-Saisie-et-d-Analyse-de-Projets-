@@ -43,9 +43,9 @@ function main() {
   expectOk(CreateProjectBilateralSchema, bilateral, 'projet bilateral valide');
   expectOk(CreateProjectSchema, bilateral, 'union create bilateral');
 
-  expectFail(
+  expectOk(
     CreateProjectBilateralSchema,
-    { ...bilateral, acronym: '' },
+    { ...bilateral, acronym: undefined },
     'bilateral sans acronyme'
   );
 

@@ -118,7 +118,7 @@ export default function ProjectFormBilateral({
   useEffect(() => {
     if (projectToEdit) {
       setName(projectToEdit.name);
-      setAcronym(projectToEdit.acronym);
+      setAcronym(projectToEdit.acronym || '');
       setDescription(projectToEdit.description || '');
       setProjectType(projectToEdit.projectType);
       setContinent(projectToEdit.continent);
@@ -270,7 +270,6 @@ export default function ProjectFormBilateral({
     const newErrors: Record<string, string> = {};
 
     if (!name.trim()) newErrors.name = "Le nom du projet est obligatoire.";
-    if (!acronym.trim()) newErrors.acronym = "L'acronyme de projet est obligatoire.";
     if (!projectType) newErrors.projectType = "Veuillez choisir un type de projet.";
     if (!continent) newErrors.continent = "Le choix du continent est obligatoire.";
     if (!country) newErrors.country = "Le choix du pays est obligatoire.";
@@ -355,7 +354,7 @@ export default function ProjectFormBilateral({
       displayCode: projectToEdit?.displayCode,
       type: 'bilateral',
       name: name.trim(),
-      acronym: acronym.trim(),
+      acronym: acronym.trim() || undefined,
       description: description.trim() || undefined,
       projectType,
       continent,
@@ -388,7 +387,7 @@ export default function ProjectFormBilateral({
         </div>
         <div>
           <h2 className="text-xl font-bold text-slate-900">
-            {projectToEdit ? `Modification : ${projectToEdit.acronym}` : "Nouvelle Saisie : Projet Bilatéral"}
+            {projectToEdit ? `Modification : ${projectToEdit.acronym || projectToEdit.name}` : "Nouvelle Saisie : Projet Bilatéral"}
           </h2>
           <p className="text-sm text-slate-500 mt-1">Saisissez l'ensemble des caractéristiques obligatoires et facultatives ci-dessous.</p>
         </div>
@@ -440,7 +439,7 @@ export default function ProjectFormBilateral({
           {/* Acronyme */}
           <div className="space-y-1.5">
             <label htmlFor="acronym" className="block text-sm font-medium text-slate-700">
-              Acronyme du Projet <span className="text-red-500">*</span>
+              Acronyme du Projet <span className="text-slate-400 font-normal">(Facultatif)</span>
               {sensitiveBadge('acronym')}
             </label>
             <input
@@ -448,15 +447,9 @@ export default function ProjectFormBilateral({
               type="text"
               placeholder="Ex: TRANS-AGRI"
               value={acronym}
-              onChange={(e) => {
-                setAcronym(e.target.value);
-                clearError('acronym');
-              }}
-              className={`w-full text-sm bg-slate-50 border rounded-lg px-3.5 py-2 focus:outline-none focus:ring-2 focus:bg-white transition-all ${
-                errors.acronym ? 'border-red-400 focus:ring-red-100' : 'border-slate-200 focus:ring-indigo-100 focus:border-indigo-500'
-              }`}
+              onChange={(e) => setAcronym(e.target.value)}
+              className="w-full text-sm bg-slate-50 border border-slate-200 rounded-lg px-3.5 py-2 focus:outline-none focus:ring-2 focus:ring-indigo-100 focus:border-indigo-500 focus:bg-white transition-all"
             />
-            {errors.acronym && <p className="text-xs text-red-600">{errors.acronym}</p>}
           </div>
 
           {/* Type de projet (administrateur) */}

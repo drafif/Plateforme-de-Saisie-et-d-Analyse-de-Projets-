@@ -104,6 +104,24 @@ describe('ApprovalRequestService.approveRequest', () => {
     expect(tx.project.update).not.toHaveBeenCalled();
   });
 
+  test('approuve la création d’un bilatéral sans acronyme', async () => {
+    const { acronym: _acronym, ...withoutAcronym } = createPayload;
+    tx.project.findMany.mockResolvedValue([]);
+    tx.project.create.mockResolvedValue({ id: 'p1', name: 'Projet' });
+    pending('CREATE', withoutAcronym, null);
+    await service.approveRequest('r1', 'admin', {});
+    expect(tx.project.create.mock.calls[0][0].data.acronym).toBeUndefined();
+    expect(tx.projectApprovalRequest.update.mock.calls[0][0].data.status).toBe('APPROVED');
+  });
+
+  test('approuve le vidage de l’acronyme bilatéral', async () => {
+    tx.project.findUnique.mockResolvedValue({ id: 'p1', type: 'bilateral' });
+    tx.project.update.mockResolvedValue({ name: 'Projet' });
+    pending('UPDATE', { previousValues: { acronym: 'BIL' }, proposedValues: { acronym: null } });
+    await service.approveRequest('r1', 'admin', {});
+    expect(tx.project.update.mock.calls[0][0].data).toEqual({ acronym: null });
+  });
+
   test('enregistre l’acronyme multilatéral dans la bonne colonne', async () => {
     tx.project.findUnique.mockResolvedValue({ id: 'p1', name: 'Projet', type: 'multilateral' });
     pending('UPDATE', { proposedValues: { acronym: 'NEW' } });
@@ -285,6 +303,15 @@ describe('ProjectService.updateProject — contenu de la demande', () => {
     expect(tx.projectApprovalRequest.create.mock.calls[0][0].data.payload).toEqual({
       previousValues: { budgetDevise: 100, budgetCurrencySymbol: 'EUR' },
       proposedValues: { budgetDevise: null, budgetCurrencySymbol: null },
+    });
+  });
+
+  test('vider l’acronyme bilatéral attend la validation admin', async () => {
+    await update({ acronym: null });
+    expect(tx.project.update).not.toHaveBeenCalled();
+    expect(tx.projectApprovalRequest.create.mock.calls[0][0].data.payload).toEqual({
+      previousValues: { acronym: 'BIL' },
+      proposedValues: { acronym: null },
     });
   });
 

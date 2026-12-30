@@ -77,16 +77,6 @@ async function main() {
     })
   );
 
-  await expectConstraintFailure('bilateral sans acronym', () =>
-    prisma.project.create({
-      data: {
-        ...baseProject,
-        type: 'bilateral',
-        acronym: null,
-      },
-    })
-  );
-
   await expectConstraintFailure('completion_percentage > 100', () =>
     prisma.project.create({
       data: {

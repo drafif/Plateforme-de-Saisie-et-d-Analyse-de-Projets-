@@ -390,7 +390,7 @@ export default function Dashboard({
     }
 
     const isBilateral = project.type === 'bilateral';
-    const projName = isBilateral ? (project as ProjectBilateral).acronym : (project as ProjectMultilateral).name;
+    const projName = getProjectLabel(project);
     const projectCode = getProjectDisplayCode(project);
 
     // Prepare Materials HTML
@@ -1565,7 +1565,7 @@ export default function Dashboard({
                   </div>
                   <h3 className="text-base font-bold text-slate-950 pt-1 leading-normal">
                     {selectedProject.type === 'bilateral' 
-                      ? `PROJET : ${(selectedProject as ProjectBilateral).acronym}`
+                      ? `PROJET : ${getProjectLabel(selectedProject)}`
                       : `${(selectedProject as ProjectMultilateral).name}`}
                   </h3>
                   <p className="text-xs text-slate-450 italic leading-snug">

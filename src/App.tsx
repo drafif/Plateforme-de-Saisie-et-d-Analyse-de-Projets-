@@ -321,10 +321,7 @@ export default function App() {
         const without = prev.filter((p) => p.id !== persisted.id);
         return [persisted, ...without];
       });
-      const label =
-        savedProject.type === 'bilateral'
-          ? (savedProject as ProjectBilateral).acronym
-          : (savedProject as ProjectMultilateral).name;
+      const label = getProjectLabel(savedProject);
       triggerToast(
         isEdit
           ? `💾 Projet mis à jour : ${label} a été enregistré !`
