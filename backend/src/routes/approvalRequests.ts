@@ -1,8 +1,8 @@
 import { Router } from 'express';
-import type { ApprovalStatus } from '@prisma/client';
 import { authenticateToken } from '../middleware/auth';
 import { requireAdmin } from '../middleware/authorization';
 import { withCrudLimiter } from '../middleware/rateLimiting';
+import { ListRequestsQuerySchema } from '../schemas/approvalRequestSchemas';
 import { ApprovalRequestService } from '../services/approvalRequestService';
 
 const router = Router();
@@ -12,7 +12,7 @@ const service = new ApprovalRequestService();
 router.get('/', authenticateToken, async (req, res, next) => {
   try {
     const isAdmin = req.user!.profile === 'admin';
-    const status = req.query.status as ApprovalStatus | undefined;
+    const { status } = ListRequestsQuerySchema.parse(req.query);
     const requests = await service.listRequests(req.user!.userId, isAdmin, status);
     res.json({ data: requests, total: requests.length });
   } catch (error) {

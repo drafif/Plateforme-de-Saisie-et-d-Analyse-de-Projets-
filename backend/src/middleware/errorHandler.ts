@@ -1,9 +1,22 @@
+import { Prisma } from '@prisma/client';
 import type { NextFunction, Request, Response } from 'express';
 import { ZodError } from 'zod';
 
+const PRISMA_ERRORS = [
+  Prisma.PrismaClientKnownRequestError,
+  Prisma.PrismaClientUnknownRequestError,
+  Prisma.PrismaClientValidationError,
+  Prisma.PrismaClientInitializationError,
+  Prisma.PrismaClientRustPanicError,
+];
+
+function isPrismaError(err: unknown): boolean {
+  return PRISMA_ERRORS.some((ErrorClass) => err instanceof ErrorClass);
+}
+
 export function errorHandler(
   err: unknown,
-  _req: Request,
+  req: Request,
   res: Response,
   _next: NextFunction
 ): void {
@@ -15,12 +28,15 @@ export function errorHandler(
     return;
   }
 
+  // Le message Prisma expose chemins, code et requête : journal serveur uniquement.
+  if (isPrismaError(err)) {
+    console.error(`Erreur Prisma sur ${req.method} ${req.path}:`, err);
+    res.status(500).json({ error: 'Erreur interne du serveur' });
+    return;
+  }
+
   if (err instanceof Error) {
-    let message = err.message;
-    if (message.includes('adminSettings.update') || message.includes('adminSettings.create')) {
-      message =
-        'Enregistrement des paramètres admin impossible. Redémarrez le serveur API après avoir exécuté dans le dossier backend : npx prisma migrate deploy && npx prisma generate';
-    }
+    const message = err.message;
     if (message.includes('CORS policy')) {
       res.status(403).json({ error: message });
       return;

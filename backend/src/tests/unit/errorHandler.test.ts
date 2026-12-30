@@ -1,3 +1,4 @@
+import { Prisma } from '@prisma/client';
 import { z } from 'zod';
 import { errorHandler } from '../../middleware/errorHandler';
 import {
@@ -76,6 +77,35 @@ describe('errorHandler — erreurs d’authentification (401)', () => {
 
     expect(spy.status).toHaveBeenCalledWith(401);
     expect(spy.json).toHaveBeenCalledWith({ error: message });
+  });
+});
+
+describe('errorHandler — erreurs Prisma (500 sans détail technique)', () => {
+  const clientVersion = '5.22.0';
+  const leak = 'Invalid `prisma.user.findMany()` in C:\\app\\userService.ts: Token introuvable';
+  let consoleError: jest.SpyInstance;
+
+  beforeEach(() => {
+    consoleError = jest.spyOn(console, 'error').mockImplementation(() => undefined);
+  });
+
+  afterEach(() => {
+    consoleError.mockRestore();
+  });
+
+  test.each<[string, Error]>([
+    ['KnownRequest', new Prisma.PrismaClientKnownRequestError(leak, { code: 'P2002', clientVersion })],
+    ['UnknownRequest', new Prisma.PrismaClientUnknownRequestError(leak, { clientVersion })],
+    ['Validation', new Prisma.PrismaClientValidationError(leak, { clientVersion })],
+    ['Initialization', new Prisma.PrismaClientInitializationError(leak, clientVersion)],
+    ['RustPanic', new Prisma.PrismaClientRustPanicError(leak, clientVersion)],
+  ])('%s : réponse générique et détail journalisé', (_name, err) => {
+    const spy = handle(err);
+
+    expect(spy.status).toHaveBeenCalledWith(500);
+    expect(spy.json).toHaveBeenCalledTimes(1);
+    expect(spy.json).toHaveBeenCalledWith({ error: 'Erreur interne du serveur' });
+    expect(consoleError).toHaveBeenCalledWith(expect.any(String), err);
   });
 });
 

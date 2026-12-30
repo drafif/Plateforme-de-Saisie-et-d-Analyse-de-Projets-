@@ -1,4 +1,13 @@
+import { ApprovalStatus } from '@prisma/client';
 import { z } from 'zod';
+
+/** `?status=` vide équivaut à l'absence de filtre. */
+export const ListRequestsQuerySchema = z.object({
+  status: z.preprocess(
+    (value) => (value === '' ? undefined : value),
+    z.nativeEnum(ApprovalStatus).optional()
+  ),
+});
 
 export const ApproveRequestSchema = z.object({
   overrides: z.record(z.unknown()).nullish(),
