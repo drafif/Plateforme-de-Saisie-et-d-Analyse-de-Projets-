@@ -7,6 +7,7 @@ import type {
   AdminSettings,
   ApprovalReviewNotes,
   ApprovalStatus,
+  AuditActionType,
   AuditLogEntry,
   DeleteProjectResult,
   Project,
@@ -34,6 +35,27 @@ import {
   projectToApiPayload,
   projectToUpdatePayload,
 } from './apiMappers';
+
+export const AUDIT_PAGE_SIZE = 25;
+
+export type AuditSortField =
+  | 'timestamp'
+  | 'userDisplayName'
+  | 'actionType'
+  | 'projectLabel'
+  | 'description';
+
+export interface AuditLogQuery {
+  page: number;
+  search?: string;
+  actionType?: AuditActionType;
+  projectId?: string;
+  /** Bornes ISO 8601 incluses. */
+  from?: string;
+  to?: string;
+  sortBy?: AuditSortField;
+  sortOrder?: 'asc' | 'desc';
+}
 
 async function syncActivities(projectId: string, project: Project): Promise<void> {
   const list = await apiClient.get<{ data: ApiActivity[] }>(
@@ -223,9 +245,15 @@ export const platformApi = {
     return this.fetchUsers();
   },
 
-  async fetchAuditLogs(): Promise<AuditLogEntry[]> {
-    const res = await apiClient.get<{ data: ApiAuditLog[] }>('/audit-logs');
-    return (res.data ?? []).map(mapApiAuditLog);
+  async fetchAuditLogs(query: AuditLogQuery): Promise<{ entries: AuditLogEntry[]; total: number }> {
+    const params = new URLSearchParams({ pageSize: String(AUDIT_PAGE_SIZE) });
+    for (const [key, value] of Object.entries(query)) {
+      if (value !== undefined && value !== '') params.set(key, String(value));
+    }
+    const res = await apiClient.get<{ data: ApiAuditLog[]; total: number }>(
+      `/audit-logs?${params}`
+    );
+    return { entries: (res.data ?? []).map(mapApiAuditLog), total: res.total ?? 0 };
   },
 
   async logExportAudit(entry: {

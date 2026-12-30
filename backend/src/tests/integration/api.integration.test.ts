@@ -321,5 +321,23 @@ describe('API Integration', () => {
       expect(res.body.total).toBeGreaterThan(0);
       expect(Array.isArray(res.body.data)).toBe(true);
     });
+
+    test('GET /api/audit-logs pagine et borne le nombre de lignes', async () => {
+      const res = await request(app)
+        .get('/api/audit-logs')
+        .query({ page: 1, pageSize: 1 })
+        .set(authHeader());
+      expect(res.status).toBe(200);
+      expect(res.body.data).toHaveLength(1);
+      expect(res.body).toMatchObject({ page: 1, pageSize: 1 });
+    });
+
+    test('GET /api/audit-logs — pagination invalide retourne 400', async () => {
+      const res = await request(app)
+        .get('/api/audit-logs')
+        .query({ pageSize: 1000 })
+        .set(authHeader());
+      expect(res.status).toBe(400);
+    });
   });
 });

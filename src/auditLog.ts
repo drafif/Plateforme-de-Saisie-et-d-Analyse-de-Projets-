@@ -59,12 +59,6 @@ export function createAuditEntry(
   };
 }
 
-export function getProjectAuditLogs(logs: AuditLogEntry[], projectId: string): AuditLogEntry[] {
-  return logs
-    .filter((log) => log.projectId === projectId)
-    .sort((a, b) => new Date(b.timestamp).getTime() - new Date(a.timestamp).getTime());
-}
-
 export function getAllAuditLogs(logs: AuditLogEntry[]): AuditLogEntry[] {
   return [...logs].sort(
     (a, b) => new Date(b.timestamp).getTime() - new Date(a.timestamp).getTime()

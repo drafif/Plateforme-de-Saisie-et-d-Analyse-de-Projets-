@@ -7,7 +7,7 @@ import React, { useState, useEffect } from 'react';
 import { addReferentialValue, toCanonicalKey, type ReferentialKey } from '../referentialUtils';
 import { platformApi } from '../services/platformApi';
 import { getCurrencySelectLabel, isValidCurrencyCode, normalizeCurrencyCode } from '../utils/currencyLabels';
-import { AdminSettings, User, AuditLogEntry } from '../types';
+import { AdminSettings, User } from '../types';
 import { Plus, Edit2, Trash2, Check, X, ShieldAlert, Settings, Users, Key, Power, ScrollText, LayoutDashboard, Coins, Handshake, ClipboardCheck } from 'lucide-react';
 import { motion, AnimatePresence } from 'motion/react';
 import SystemAuditLog from './SystemAuditLog';
@@ -43,8 +43,6 @@ interface AdminConfigProps {
   ) => Promise<void>;
   onToggleUserActive: (userId: string, active: boolean) => Promise<void>;
   currentUser: User | null;
-  auditLogs: AuditLogEntry[];
-  onRefreshAuditLogs: () => void | Promise<void>;
   onNavigateToDashboard?: () => void;
   pendingApprovalCount?: number;
   onPendingCountChange?: (count: number) => void;
@@ -63,14 +61,13 @@ export default function AdminConfig({
   onSaveEditedUser,
   onToggleUserActive,
   currentUser,
-  auditLogs,
-  onRefreshAuditLogs,
   onNavigateToDashboard,
   pendingApprovalCount = 0,
   onPendingCountChange = noop,
   onApprovalDecision = noop,
 }: AdminConfigProps) {
   const [adminTab, setAdminTab] = useState<'settings' | 'dashboard' | 'users' | 'audit' | 'validations'>('settings');
+  const [auditRefreshKey, setAuditRefreshKey] = useState(0);
 
   useEffect(() => {
     window.scrollTo(0, 0);
@@ -428,7 +425,7 @@ export default function AdminConfig({
           id="admin-tab-audit"
           onClick={() => {
             setAdminTab('audit');
-            onRefreshAuditLogs();
+            setAuditRefreshKey((key) => key + 1);
           }}
           className={`shrink-0 whitespace-nowrap flex items-center gap-2 pb-3 px-5 text-sm font-bold border-b-2 tracking-tight transition-all cursor-pointer ${
             adminTab === 'audit'
@@ -1547,7 +1544,7 @@ export default function AdminConfig({
       )}
 
       {adminTab === 'audit' && (
-        <SystemAuditLog auditLogs={auditLogs} onRefreshAuditLogs={onRefreshAuditLogs} />
+        <SystemAuditLog refreshKey={auditRefreshKey} />
       )}
 
       {adminTab === 'validations' && (

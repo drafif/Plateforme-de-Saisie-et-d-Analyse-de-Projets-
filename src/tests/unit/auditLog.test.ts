@@ -19,7 +19,6 @@ import {
   formatUserDisplayName,
   getAllAuditLogs,
   getAuditActionLabel,
-  getProjectAuditLogs,
   getProjectLabel,
   loadAuditLogs,
   saveAuditLogs,
@@ -218,43 +217,6 @@ describe('createAuditEntry', () => {
     const second = createAuditEntry(partial, makeUser());
 
     expect(first.id).not.toBe(second.id);
-  });
-});
-
-describe('getProjectAuditLogs', () => {
-  test('filtre sur le projet demandé', () => {
-    const logs = [
-      makeLog({ id: 'a', projectId: 'bil-1' }),
-      makeLog({ id: 'b', projectId: 'bil-2' }),
-    ];
-
-    expect(getProjectAuditLogs(logs, 'bil-1').map((log) => log.id)).toEqual(['a']);
-  });
-
-  test('trie du plus récent au plus ancien', () => {
-    const logs = [
-      makeLog({ id: 'vieux', timestamp: '2025-01-01T00:00:00.000Z' }),
-      makeLog({ id: 'recent', timestamp: '2025-06-01T00:00:00.000Z' }),
-    ];
-
-    expect(getProjectAuditLogs(logs, 'bil-1').map((log) => log.id)).toEqual([
-      'recent',
-      'vieux',
-    ]);
-  });
-
-  test('retourne une liste vide si aucun journal ne correspond', () => {
-    expect(getProjectAuditLogs([makeLog()], 'inconnu')).toEqual([]);
-  });
-
-  test('exclut les journaux sans projet', () => {
-    expect(getProjectAuditLogs([makeLog({ projectId: null })], 'bil-1')).toEqual(
-      []
-    );
-  });
-
-  test('accepte une liste vide', () => {
-    expect(getProjectAuditLogs([], 'bil-1')).toEqual([]);
   });
 });
 

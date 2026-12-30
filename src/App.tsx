@@ -34,7 +34,8 @@ export default function App() {
   const [settings, setSettings] = useState<AdminSettings>(DEFAULT_ADMIN_SETTINGS);
   const [users, setUsers] = useState<User[]>([]);
   const [currentUser, setCurrentUser] = useState<User | null>(null);
-  const [auditLogs, setAuditLogs] = useState<AuditLogEntry[]>([]);
+  // Incrémenté après un export pour actualiser l'historique du projet ouvert
+  const [auditRefreshKey, setAuditRefreshKey] = useState(0);
   const [pendingApprovalCount, setPendingApprovalCount] = useState(0);
   const [unseenDecisionCount, setUnseenDecisionCount] = useState(0);
   const knownDecisionIds = useRef(new Set<string>());
@@ -68,14 +69,12 @@ export default function App() {
     setDataLoading(true);
     setLoadError(null);
     try {
-      const [fetchedProjects, fetchedSettings, fetchedLogs] = await Promise.all([
+      const [fetchedProjects, fetchedSettings] = await Promise.all([
         platformApi.fetchProjects(),
         platformApi.fetchAdminSettings(),
-        platformApi.fetchAuditLogs(),
       ]);
       setProjects(fetchedProjects);
       setSettings(fetchedSettings);
-      setAuditLogs(fetchedLogs);
       if (user.profile === 'admin') {
         const [fetchedUsers, pendingCount] = await Promise.all([
           platformApi.fetchUsers(),
@@ -106,7 +105,6 @@ export default function App() {
       setCurrentUser(null);
       setProjects([]);
       setUsers([]);
-      setAuditLogs([]);
     });
 
     (async () => {
@@ -144,22 +142,9 @@ export default function App() {
     }, 4500);
   }, []);
 
-  const refreshAuditLogs = useCallback(async () => {
+  const refreshProjects = useCallback(async () => {
     try {
-      setAuditLogs(await platformApi.fetchAuditLogs());
-    } catch (error) {
-      console.error(error);
-    }
-  }, []);
-
-  const refreshProjectsAndLogs = useCallback(async () => {
-    try {
-      const [fetchedProjects, fetchedLogs] = await Promise.all([
-        platformApi.fetchProjects(),
-        platformApi.fetchAuditLogs(),
-      ]);
-      setProjects(fetchedProjects);
-      setAuditLogs(fetchedLogs);
+      setProjects(await platformApi.fetchProjects());
     } catch (error) {
       console.error(error);
     }
@@ -189,11 +174,11 @@ export default function App() {
           ? `🔔 Votre demande sur « ${first.projectName} » a été ${outcome}. Détails dans « Mes demandes ».`
           : `🔔 ${fresh.length} de vos demandes ont reçu une décision. Détails dans « Mes demandes ».`
       );
-      await refreshProjectsAndLogs();
+      await refreshProjects();
     } catch (error) {
       console.error(error);
     }
-  }, [refreshProjectsAndLogs, triggerToast]);
+  }, [refreshProjects, triggerToast]);
 
   const approvalProfile = currentUser?.profile;
   useEffect(() => {
@@ -213,13 +198,6 @@ export default function App() {
     knownDecisionIds.current = new Set();
     setUnseenDecisionCount(0);
   }, []);
-
-  // Recharger les logs à la connexion et à l'ouverture du panneau admin (même principe que les projets)
-  useEffect(() => {
-    if (activeTab === 'admin' && currentUser?.profile === 'admin') {
-      refreshAuditLogs();
-    }
-  }, [activeTab, currentUser?.profile, refreshAuditLogs]);
 
   // Synchronise --nav-h avec la hauteur réelle du header sticky pour que les panneaux sticky enfants s'y collent correctement
   useEffect(() => {
@@ -251,7 +229,6 @@ export default function App() {
       setCurrentUser(null);
       setProjects([]);
       setUsers([]);
-      setAuditLogs([]);
       setReturnToProjectList(false);
       setActiveTab('dashboard');
       setSaisieType('selection');
@@ -308,7 +285,7 @@ export default function App() {
           projectLabel: partial.projectLabel,
           description: partial.description,
         });
-        setAuditLogs(await platformApi.fetchAuditLogs());
+        setAuditRefreshKey((key) => key + 1);
       } catch (error) {
         console.error(error);
       }
@@ -344,7 +321,6 @@ export default function App() {
         const without = prev.filter((p) => p.id !== persisted.id);
         return [persisted, ...without];
       });
-      setAuditLogs(await platformApi.fetchAuditLogs());
       const label =
         savedProject.type === 'bilateral'
           ? (savedProject as ProjectBilateral).acronym
@@ -373,7 +349,6 @@ export default function App() {
         return;
       }
       setProjects((prev) => prev.filter((p) => p.id !== id));
-      setAuditLogs(await platformApi.fetchAuditLogs());
       triggerToast(`🗑️ Projet retiré définitivement.`);
     } catch (error) {
       alert(error instanceof Error ? error.message : 'Suppression impossible.');
@@ -409,7 +384,7 @@ export default function App() {
               scrollToList={returnToProjectList}
               onScrollToListConsumed={handleReturnToListConsumed}
               currentUser={currentUser}
-              auditLogs={auditLogs}
+              auditRefreshKey={auditRefreshKey}
               onRecordAudit={recordAudit}
               dashboardVisibility={settings.dashboardVisibility}
               searchParams={searchParams}
@@ -596,12 +571,10 @@ export default function App() {
                 await syncUsersState(() => platformApi.updateUser(userId, { active }));
               }}
               currentUser={currentUser}
-              auditLogs={auditLogs}
-              onRefreshAuditLogs={refreshAuditLogs}
               onNavigateToDashboard={() => setActiveTab('dashboard')}
               pendingApprovalCount={pendingApprovalCount}
               onPendingCountChange={setPendingApprovalCount}
-              onApprovalDecision={refreshProjectsAndLogs}
+              onApprovalDecision={refreshProjects}
             />
           </motion.div>
         );

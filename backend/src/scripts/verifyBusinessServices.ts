@@ -1,6 +1,7 @@
 import { connectDatabase, disconnectDatabase, prisma } from '../config/database';
 import { ActivityService } from '../services/activityService';
 import { AdminSettingsService } from '../services/adminSettingsService';
+import { ListAuditLogsQuerySchema } from '../schemas/auditLogSchemas';
 import { AuditService } from '../services/auditService';
 import { MaterialService } from '../services/materialService';
 import { ProjectService } from '../services/projectService';
@@ -105,11 +106,15 @@ async function main() {
   );
   console.log('OK: ProjectService.updateProject');
 
-  const logs = await auditService.listAuditLogs(true, user.id);
-  if (logs.length < 4) {
+  const logs = await auditService.listAuditLogs(
+    true,
+    user.id,
+    ListAuditLogsQuerySchema.parse({})
+  );
+  if (logs.total < 4) {
     throw new Error('Audit logs insuffisants après opérations CRUD');
   }
-  console.log('OK: AuditService.listAuditLogs (', logs.length, 'entrées)');
+  console.log('OK: AuditService.listAuditLogs (', logs.total, 'entrées)');
 
   await materialService.deleteMaterial(project.id, material.id, user.id, true);
   await activityService.deleteActivity(project.id, activity.id, user.id, true);

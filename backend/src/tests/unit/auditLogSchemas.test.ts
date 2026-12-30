@@ -1,4 +1,4 @@
-import { ClientExportAuditSchema } from '../../schemas/auditLogSchemas';
+import { ClientExportAuditSchema, ListAuditLogsQuerySchema } from '../../schemas/auditLogSchemas';
 
 describe('ClientExportAuditSchema', () => {
   test('accepte un export global sans projet', () => {
@@ -27,5 +27,31 @@ describe('ClientExportAuditSchema', () => {
         description: '',
       })
     ).toThrow();
+  });
+});
+
+describe('ListAuditLogsQuerySchema', () => {
+  test('applique les valeurs par défaut et ignore les paramètres vides', () => {
+    expect(ListAuditLogsQuerySchema.parse({ search: '', actionType: '', from: '' })).toEqual({
+      page: 1,
+      pageSize: 25,
+      sortBy: 'timestamp',
+      sortOrder: 'desc',
+    });
+  });
+
+  test.each([
+    { page: '0' },
+    { page: 'abc' },
+    { pageSize: '101' },
+    { actionType: 'inconnu' },
+    { projectId: 'pas-un-uuid' },
+    { from: '01/02/2026' },
+    { sortBy: 'userId' },
+    { sortOrder: 'random' },
+    { search: ['a', 'b'] },
+    { search: 'x'.repeat(201) },
+  ])('rejette %p', (params) => {
+    expect(ListAuditLogsQuerySchema.safeParse(params).success).toBe(false);
   });
 });

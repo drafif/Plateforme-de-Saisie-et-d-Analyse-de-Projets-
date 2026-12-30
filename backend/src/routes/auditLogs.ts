@@ -1,7 +1,7 @@
 import { Router } from 'express';
 import { prisma } from '../config/database';
 import { authenticateToken } from '../middleware/auth';
-import { ClientExportAuditSchema } from '../schemas/auditLogSchemas';
+import { ClientExportAuditSchema, ListAuditLogsQuerySchema } from '../schemas/auditLogSchemas';
 import { AuditService } from '../services/auditService';
 
 const router = Router();
@@ -10,8 +10,8 @@ const auditService = new AuditService();
 router.get('/', authenticateToken, async (req, res, next) => {
   try {
     const isAdmin = req.user!.profile === 'admin';
-    const logs = await auditService.listAuditLogs(isAdmin, req.user!.userId);
-    res.json({ data: logs, total: logs.length });
+    const query = ListAuditLogsQuerySchema.parse(req.query);
+    res.json(await auditService.listAuditLogs(isAdmin, req.user!.userId, query));
   } catch (error) {
     next(error);
   }

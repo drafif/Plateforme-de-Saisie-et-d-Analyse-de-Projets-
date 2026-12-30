@@ -13,7 +13,6 @@ import type { MaterialsReportScope } from './dashboard/MaterialsReportPdfButton'
 import type { DashboardTypeFilter } from './dashboard/StickyFilters';
 import { generateAvailableYears, yearToPeriodStart, yearToPeriodEnd } from '../generateAvailableYears';
 import {
-  getProjectAuditLogs,
   getProjectLabel,
   buildProjectPdfExportDescription,
   buildCsvExportDescription,
@@ -51,7 +50,7 @@ interface DashboardProps {
   scrollToList?: boolean;
   onScrollToListConsumed?: () => void;
   currentUser: User;
-  auditLogs: AuditLogEntry[];
+  auditRefreshKey?: number;
   onRecordAudit: (partial: Omit<AuditLogEntry, 'id' | 'timestamp' | 'userId' | 'userDisplayName'>) => void;
   dashboardVisibility: DashboardVisibility;
   searchParams: SearchParams;
@@ -68,7 +67,7 @@ export default function Dashboard({
   scrollToList = false,
   onScrollToListConsumed,
   currentUser,
-  auditLogs,
+  auditRefreshKey,
   onRecordAudit,
   dashboardVisibility,
   searchParams,
@@ -107,11 +106,6 @@ export default function Dashboard({
     }
   }, [selectedProject?.id]);
 
-  const selectedProjectAuditLogs = useMemo(() => {
-    if (!selectedProject) return [];
-    return getProjectAuditLogs(auditLogs, selectedProject.id);
-  }, [auditLogs, selectedProject?.id, drawerTab]);
-  
   // New Period/Date Filters (pour les KPI et la liste globale)
   const [periodStartYear, setPeriodStartYear] = useState<number | ''>('');
   const [periodEndYear, setPeriodEndYear] = useState<number | ''>('');
@@ -1616,7 +1610,8 @@ export default function Dashboard({
               {drawerTab === 'historique' && currentUser.profile === 'admin' ? (
                 <div className="p-6 flex-1">
                   <ProjectActivityLog
-                    logs={selectedProjectAuditLogs}
+                    projectId={selectedProject.id}
+                    refreshKey={auditRefreshKey}
                   />
                 </div>
               ) : (

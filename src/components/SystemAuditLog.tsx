@@ -3,72 +3,30 @@
  * SPDX-License-Identifier: Apache-2.0
  */
 
-import React, { useMemo, useState } from 'react';
-import { AuditActionType, AuditLogEntry } from '../types';
+import React, { useEffect, useState } from 'react';
+import { AuditActionType } from '../types';
 import { formatAuditTimestamp, getAuditActionLabel } from '../auditLog';
-import { Search, ChevronLeft, ChevronRight, ArrowUpDown } from 'lucide-react';
+import { useAuditLogs } from '../hooks/useAuditLogs';
+import { AUDIT_PAGE_SIZE, type AuditSortField } from '../services/platformApi';
+import AuditPagination from './AuditPagination';
+import { Search, ArrowUpDown } from 'lucide-react';
 
-type AuditSortField = 'timestamp' | 'userDisplayName' | 'actionType' | 'projectLabel' | 'description';
 type SortOrder = 'asc' | 'desc';
 
-const LOCALE_COMPARE = { sensitivity: 'base' as const };
-
-function compareProjectLabelForSort(a: string | null, b: string | null, order: SortOrder): number {
-  const la = a?.trim() || '';
-  const lb = b?.trim() || '';
-  if (!la && !lb) return 0;
-  if (!la) return 1;
-  if (!lb) return -1;
-  const cmp = la.localeCompare(lb, 'fr', LOCALE_COMPARE);
-  return order === 'asc' ? cmp : -cmp;
-}
-
-function compareAuditLogs(
-  a: AuditLogEntry,
-  b: AuditLogEntry,
-  field: AuditSortField,
-  order: SortOrder
-): number {
-  let cmp = 0;
-  switch (field) {
-    case 'timestamp':
-      cmp = new Date(a.timestamp).getTime() - new Date(b.timestamp).getTime();
-      break;
-    case 'userDisplayName':
-      cmp = a.userDisplayName.localeCompare(b.userDisplayName, 'fr', LOCALE_COMPARE);
-      break;
-    case 'actionType':
-      cmp = getAuditActionLabel(a.actionType).localeCompare(
-        getAuditActionLabel(b.actionType),
-        'fr',
-        LOCALE_COMPARE
-      );
-      break;
-    case 'projectLabel':
-      cmp = compareProjectLabelForSort(a.projectLabel, b.projectLabel, order);
-      break;
-    case 'description':
-      cmp = a.description.localeCompare(b.description, 'fr', LOCALE_COMPARE);
-      break;
-    default:
-      break;
-  }
-
-  if (field !== 'projectLabel' && order === 'desc') {
-    cmp = -cmp;
-  }
-
-  if (cmp !== 0) return cmp;
-  return new Date(b.timestamp).getTime() - new Date(a.timestamp).getTime();
-}
-
 interface SystemAuditLogProps {
-  auditLogs: AuditLogEntry[];
-  onRefreshAuditLogs: () => void;
+  /** Incrémenté pour forcer un rechargement (clic sur l'onglet déjà ouvert). */
+  refreshKey?: number;
 }
 
-const PAGE_SIZE = 25;
 const AUDIT_REFRESH_MS = 60_000;
+const SEARCH_DEBOUNCE_MS = 300;
+
+/** Borne de journée en heure locale, convertie en ISO pour l'API. */
+function dayBoundary(day: string, time: string): string | undefined {
+  if (!day) return undefined;
+  const date = new Date(`${day}T${time}`);
+  return Number.isNaN(date.getTime()) ? undefined : date.toISOString();
+}
 
 const ACTION_OPTIONS: { value: 'all' | AuditActionType; label: string }[] = [
   { value: 'all', label: 'Tous les types' },
@@ -93,8 +51,9 @@ function getActionBadgeClasses(actionType: AuditActionType): string {
   }
 }
 
-export default function SystemAuditLog({ auditLogs, onRefreshAuditLogs }: SystemAuditLogProps) {
+export default function SystemAuditLog({ refreshKey }: SystemAuditLogProps) {
   const [searchTerm, setSearchTerm] = useState('');
+  const [appliedSearch, setAppliedSearch] = useState('');
   const [actionFilter, setActionFilter] = useState<'all' | AuditActionType>('all');
   const [dateFrom, setDateFrom] = useState('');
   const [dateTo, setDateTo] = useState('');
@@ -102,10 +61,35 @@ export default function SystemAuditLog({ auditLogs, onRefreshAuditLogs }: System
   const [sortBy, setSortBy] = useState<AuditSortField>('timestamp');
   const [sortOrder, setSortOrder] = useState<SortOrder>('desc');
 
+  const { entries, total, loading, error, reload } = useAuditLogs(
+    {
+      page: currentPage,
+      search: appliedSearch,
+      actionType: actionFilter === 'all' ? undefined : actionFilter,
+      from: dayBoundary(dateFrom, '00:00:00.000'),
+      to: dayBoundary(dateTo, '23:59:59.999'),
+      sortBy,
+      sortOrder,
+    },
+    refreshKey
+  );
+  const totalPages = Math.max(1, Math.ceil(total / AUDIT_PAGE_SIZE));
+
+  // La recherche part après une courte pause de frappe
+  useEffect(() => {
+    const timer = window.setTimeout(() => {
+      const next = searchTerm.trim();
+      if (next === appliedSearch) return;
+      setAppliedSearch(next);
+      setCurrentPage(1);
+    }, SEARCH_DEBOUNCE_MS);
+    return () => window.clearTimeout(timer);
+  }, [searchTerm, appliedSearch]);
+
   // Journal ouvert et page visible : rechargement périodique et au retour sur la fenêtre
-  React.useEffect(() => {
+  useEffect(() => {
     const refresh = () => {
-      if (document.visibilityState === 'visible') onRefreshAuditLogs();
+      if (document.visibilityState === 'visible') void reload();
     };
     const timer = window.setInterval(refresh, AUDIT_REFRESH_MS);
     document.addEventListener('visibilitychange', refresh);
@@ -113,50 +97,10 @@ export default function SystemAuditLog({ auditLogs, onRefreshAuditLogs }: System
       window.clearInterval(timer);
       document.removeEventListener('visibilitychange', refresh);
     };
-  }, [onRefreshAuditLogs]);
-
-  const filteredLogs = useMemo(() => {
-    const query = searchTerm.trim().toLowerCase();
-
-    return auditLogs.filter((log) => {
-      if (actionFilter !== 'all' && log.actionType !== actionFilter) return false;
-
-      if (dateFrom) {
-        const from = new Date(dateFrom);
-        from.setHours(0, 0, 0, 0);
-        if (new Date(log.timestamp) < from) return false;
-      }
-
-      if (dateTo) {
-        const to = new Date(dateTo);
-        to.setHours(23, 59, 59, 999);
-        if (new Date(log.timestamp) > to) return false;
-      }
-
-      if (!query) return true;
-
-      const haystack = [
-        log.description,
-        log.userDisplayName,
-        log.projectLabel,
-        log.projectId,
-        getAuditActionLabel(log.actionType)
-      ]
-        .filter(Boolean)
-        .join(' ')
-        .toLowerCase();
-
-      return haystack.includes(query);
-    });
-  }, [auditLogs, searchTerm, actionFilter, dateFrom, dateTo]);
-
-  const sortedLogs = useMemo(
-    () =>
-      [...filteredLogs].sort((a, b) => compareAuditLogs(a, b, sortBy, sortOrder)),
-    [filteredLogs, sortBy, sortOrder]
-  );
+  }, [reload]);
 
   const requestSort = (field: AuditSortField) => {
+    setCurrentPage(1);
     if (sortBy === field) {
       setSortOrder(sortOrder === 'asc' ? 'desc' : 'asc');
     } else {
@@ -177,17 +121,6 @@ export default function SystemAuditLog({ auditLogs, onRefreshAuditLogs }: System
     </th>
   );
 
-  const totalPages = Math.max(1, Math.ceil(sortedLogs.length / PAGE_SIZE));
-  const safePage = Math.min(currentPage, totalPages);
-  const paginatedLogs = sortedLogs.slice(
-    (safePage - 1) * PAGE_SIZE,
-    safePage * PAGE_SIZE
-  );
-
-  React.useEffect(() => {
-    setCurrentPage(1);
-  }, [searchTerm, actionFilter, dateFrom, dateTo, sortBy, sortOrder]);
-
   return (
     <div className="space-y-6" id="system-audit-log">
       <div className="bg-white rounded-xl border border-slate-200 p-4 shadow-xs">
@@ -199,16 +132,20 @@ export default function SystemAuditLog({ auditLogs, onRefreshAuditLogs }: System
               placeholder="Rechercher (utilisateur, projet, description...)"
               value={searchTerm}
               onChange={(e) => setSearchTerm(e.target.value)}
+              maxLength={200}
               className="w-full pl-9 pr-28 py-2 text-sm bg-slate-50 border border-slate-200 rounded-lg focus:outline-none focus:border-indigo-500 focus:ring-1 focus:ring-indigo-500"
             />
             <span className="absolute right-3 top-1/2 -translate-y-1/2 text-xs text-slate-500 pointer-events-none">
-              {filteredLogs.length} entrée{filteredLogs.length !== 1 ? 's' : ''}
+              {total} entrée{total !== 1 ? 's' : ''}
             </span>
           </div>
 
           <select
             value={actionFilter}
-            onChange={(e) => setActionFilter(e.target.value as 'all' | AuditActionType)}
+            onChange={(e) => {
+              setActionFilter(e.target.value as 'all' | AuditActionType);
+              setCurrentPage(1);
+            }}
             className="text-sm bg-slate-50 border border-slate-200 rounded-lg px-3 py-2 focus:outline-none focus:border-indigo-500"
           >
             {ACTION_OPTIONS.map((opt) => (
@@ -222,14 +159,22 @@ export default function SystemAuditLog({ auditLogs, onRefreshAuditLogs }: System
             <input
               type="date"
               value={dateFrom}
-              onChange={(e) => setDateFrom(e.target.value)}
+              max="9999-12-31"
+              onChange={(e) => {
+                setDateFrom(e.target.value);
+                setCurrentPage(1);
+              }}
               className="flex-1 min-w-0 text-sm bg-slate-50 border border-slate-200 rounded-lg px-2 py-2 focus:outline-none focus:border-indigo-500"
               title="Date de début"
             />
             <input
               type="date"
               value={dateTo}
-              onChange={(e) => setDateTo(e.target.value)}
+              max="9999-12-31"
+              onChange={(e) => {
+                setDateTo(e.target.value);
+                setCurrentPage(1);
+              }}
               className="flex-1 min-w-0 text-sm bg-slate-50 border border-slate-200 rounded-lg px-2 py-2 focus:outline-none focus:border-indigo-500"
               title="Date de fin"
             />
@@ -237,10 +182,26 @@ export default function SystemAuditLog({ auditLogs, onRefreshAuditLogs }: System
         </div>
       </div>
 
-      <div className="bg-white rounded-xl border border-slate-200 shadow-xs overflow-hidden">
-        {paginatedLogs.length === 0 ? (
+      {error && (
+        <div role="alert" className="px-4 py-3 bg-red-50 border border-red-100 rounded-lg text-sm text-red-700">
+          Chargement du journal impossible : {error}
+          {entries.length > 0 && ' Les données affichées peuvent ne pas être à jour.'}
+        </div>
+      )}
+
+      <div
+        className={`bg-white rounded-xl border border-slate-200 shadow-xs overflow-hidden transition-opacity ${
+          loading && entries.length > 0 ? 'opacity-60' : ''
+        }`}
+        aria-busy={loading}
+      >
+        {entries.length === 0 ? (
           <div className="py-16 text-center text-sm text-slate-500">
-            Aucune entrée d&apos;audit ne correspond aux filtres sélectionnés.
+            {loading
+              ? 'Chargement du journal…'
+              : error
+                ? 'Journal indisponible.'
+                : <>Aucune entrée d&apos;audit ne correspond aux filtres sélectionnés.</>}
           </div>
         ) : (
           <div className="overflow-x-auto">
@@ -255,7 +216,7 @@ export default function SystemAuditLog({ auditLogs, onRefreshAuditLogs }: System
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-100">
-                {paginatedLogs.map((log) => (
+                {entries.map((log) => (
                   <tr key={log.id} className="hover:bg-slate-50/80">
                     <td className="py-3 px-4 font-mono text-slate-600 whitespace-nowrap">
                       {formatAuditTimestamp(log.timestamp)}
@@ -287,31 +248,7 @@ export default function SystemAuditLog({ auditLogs, onRefreshAuditLogs }: System
           </div>
         )}
 
-        {sortedLogs.length > PAGE_SIZE && (
-          <div className="flex items-center justify-between px-4 py-3 border-t border-slate-200 bg-slate-50">
-            <span className="text-[11px] text-slate-500">
-              Page {safePage} sur {totalPages}
-            </span>
-            <div className="flex items-center gap-2">
-              <button
-                type="button"
-                onClick={() => setCurrentPage((p) => Math.max(1, p - 1))}
-                disabled={safePage <= 1}
-                className="p-1.5 rounded-lg border border-slate-200 disabled:opacity-40 hover:bg-white transition-colors"
-              >
-                <ChevronLeft className="h-4 w-4" />
-              </button>
-              <button
-                type="button"
-                onClick={() => setCurrentPage((p) => Math.min(totalPages, p + 1))}
-                disabled={safePage >= totalPages}
-                className="p-1.5 rounded-lg border border-slate-200 disabled:opacity-40 hover:bg-white transition-colors"
-              >
-                <ChevronRight className="h-4 w-4" />
-              </button>
-            </div>
-          </div>
-        )}
+        <AuditPagination page={currentPage} totalPages={totalPages} onPageChange={setCurrentPage} />
       </div>
     </div>
   );

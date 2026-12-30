@@ -3,13 +3,17 @@
  * SPDX-License-Identifier: Apache-2.0
  */
 
-import React from 'react';
+import React, { useState } from 'react';
 import { AuditLogEntry } from '../types';
 import { formatAuditTimestamp, getAuditActionLabel } from '../auditLog';
+import { useAuditLogs } from '../hooks/useAuditLogs';
+import { AUDIT_PAGE_SIZE } from '../services/platformApi';
+import AuditPagination from './AuditPagination';
 import { History, User as UserIcon } from 'lucide-react';
 
 interface ProjectActivityLogProps {
-  logs: AuditLogEntry[];
+  projectId: string;
+  refreshKey?: number;
 }
 
 function getActionBadgeClasses(actionType: AuditLogEntry['actionType']): string {
@@ -27,7 +31,22 @@ function getActionBadgeClasses(actionType: AuditLogEntry['actionType']): string 
   }
 }
 
-export default function ProjectActivityLog({ logs }: ProjectActivityLogProps) {
+export default function ProjectActivityLog({ projectId, refreshKey }: ProjectActivityLogProps) {
+  const [page, setPage] = useState(1);
+  const { entries: logs, total, loading, error } = useAuditLogs({ page, projectId }, refreshKey);
+
+  if (error) {
+    return (
+      <div role="alert" className="px-4 py-3 bg-red-50 border border-red-100 rounded-lg text-sm text-red-700">
+        Chargement de l&apos;historique impossible : {error}
+      </div>
+    );
+  }
+
+  if (loading && logs.length === 0) {
+    return <p className="py-16 text-center text-sm text-slate-500">Chargement de l&apos;historique…</p>;
+  }
+
   if (logs.length === 0) {
     return (
       <div className="flex flex-col items-center justify-center py-16 text-center space-y-3">
@@ -66,11 +85,16 @@ export default function ProjectActivityLog({ logs }: ProjectActivityLogProps) {
             <p className="text-xs text-slate-700 leading-relaxed">{log.description}</p>
           </div>
 
-          {index === 0 && (
+          {page === 1 && index === 0 && (
             <span className="absolute -left-[5px] top-0 h-2.5 w-2.5 rounded-full bg-indigo-600 ring-2 ring-white animate-pulse" />
           )}
         </div>
       ))}
+      <AuditPagination
+        page={page}
+        totalPages={Math.ceil(total / AUDIT_PAGE_SIZE)}
+        onPageChange={setPage}
+      />
     </div>
   );
 }
