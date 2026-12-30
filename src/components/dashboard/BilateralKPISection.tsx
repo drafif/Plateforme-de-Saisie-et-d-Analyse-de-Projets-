@@ -29,6 +29,7 @@ interface BilateralKPISectionProps {
   periodStart: string | null;
   periodEnd: string | null;
   materialsPdfAction?: React.ReactNode;
+  beneficiariesPdfAction?: React.ReactNode;
 }
 
 export default function BilateralKPISection({
@@ -36,7 +37,8 @@ export default function BilateralKPISection({
   projects,
   periodStart,
   periodEnd,
-  materialsPdfAction
+  materialsPdfAction,
+  beneficiariesPdfAction
 }: BilateralKPISectionProps) {
   const { count, geographic, partnership, domainChartData, materialsStats, beneficiariesStats } =
     useBilateralKPIs(projects, periodStart, periodEnd);
@@ -233,6 +235,7 @@ export default function BilateralKPISection({
           title="Bénéficiaires d'activités — bilatéraux"
           description="Répartition des bénéficiaires d'activités pour les projets bilatéraux uniquement."
           stats={beneficiariesStats}
+          headerAction={beneficiariesPdfAction}
           visibility={visibility}
           beneficiariesBlockId="bilateral.beneficiaries"
         />

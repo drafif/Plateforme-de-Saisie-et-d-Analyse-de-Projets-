@@ -44,6 +44,7 @@ interface CommonKPISectionProps {
   periodStart: string | null;
   periodEnd: string | null;
   materialsPdfAction?: React.ReactNode;
+  beneficiariesPdfAction?: React.ReactNode;
 }
 
 export default function CommonKPISection({
@@ -51,7 +52,8 @@ export default function CommonKPISection({
   projects,
   periodStart,
   periodEnd,
-  materialsPdfAction
+  materialsPdfAction,
+  beneficiariesPdfAction
 }: CommonKPISectionProps) {
   const { financial, temporal, activities, materialsStats, beneficiariesStats } = useCommonKPIs(
     projects,
@@ -401,6 +403,7 @@ export default function CommonKPISection({
       {showBeneficiaries && (
         <BeneficiariesAnalysisBlock
           stats={beneficiariesStats}
+          headerAction={beneficiariesPdfAction}
           visibility={visibility}
           beneficiariesBlockId="common.beneficiaries"
         />

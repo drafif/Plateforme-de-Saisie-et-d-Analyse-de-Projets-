@@ -22,6 +22,7 @@ interface BeneficiariesAnalysisBlockProps {
   title?: string;
   description?: string;
   stats: BeneficiariesStats;
+  headerAction?: React.ReactNode;
   compact?: boolean;
   visibility?: DashboardVisibility;
   beneficiariesBlockId?: BeneficiariesKpiBlockId;
@@ -35,6 +36,7 @@ export default function BeneficiariesAnalysisBlock({
   title = "Répartition des bénéficiaires d'activités par projet",
   description = 'Effectifs par projet et par catégorie, filtrés selon la période.',
   stats,
+  headerAction,
   compact = false,
   visibility,
   beneficiariesBlockId = 'common.beneficiaries'
@@ -57,12 +59,15 @@ export default function BeneficiariesAnalysisBlock({
 
   return (
     <div className="bg-white p-5 md:p-6 rounded-xl border border-slate-200 shadow-sm space-y-5">
-      <div className="space-y-1 border-b border-slate-100 pb-3">
-        <h3 className="text-base font-bold text-slate-900 flex items-center gap-2 font-display">
-          <span className="inline-flex items-center justify-center rounded-md p-1 bg-indigo-50"><Users className="h-5 w-5 text-indigo-600" /></span>
-          <span>{title}</span>
-        </h3>
-        <p className="text-xs text-slate-500">{description}</p>
+      <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3 border-b border-slate-100 pb-3">
+        <div className="space-y-1">
+          <h3 className="text-base font-bold text-slate-900 flex items-center gap-2 font-display">
+            <span className="inline-flex items-center justify-center rounded-md p-1 bg-indigo-50"><Users className="h-5 w-5 text-indigo-600" /></span>
+            <span>{title}</span>
+          </h3>
+          <p className="text-xs text-slate-500">{description}</p>
+        </div>
+        {headerAction}
       </div>
 
       <div className="grid grid-cols-1 md:grid-cols-3 gap-4">

@@ -39,6 +39,7 @@ interface MultilateralKPISectionProps {
   periodStart: string | null;
   periodEnd: string | null;
   materialsPdfAction?: React.ReactNode;
+  beneficiariesPdfAction?: React.ReactNode;
 }
 
 export default function MultilateralKPISection({
@@ -46,7 +47,8 @@ export default function MultilateralKPISection({
   projects,
   periodStart,
   periodEnd,
-  materialsPdfAction
+  materialsPdfAction,
+  beneficiariesPdfAction
 }: MultilateralKPISectionProps) {
   const { count, localization, governance, programmatic, projectTypeChartData, materialsStats, beneficiariesStats } =
     useMultilateralKPIs(projects, periodStart, periodEnd);
@@ -254,6 +256,7 @@ export default function MultilateralKPISection({
           title="Bénéficiaires d'activités PTF"
           description="Répartition des bénéficiaires d'activités pour les projets multilatéraux uniquement."
           stats={beneficiariesStats}
+          headerAction={beneficiariesPdfAction}
           visibility={visibility}
           beneficiariesBlockId="multilateral.beneficiaries"
         />

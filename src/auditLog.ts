@@ -234,6 +234,10 @@ export function buildMaterialsPdfExportDescription(periodDisplay: string): strin
   return `Export PDF du rapport matériels (période : ${periodDisplay}).`;
 }
 
+export function buildBeneficiariesPdfExportDescription(scopeLabel: string, periodDisplay: string): string {
+  return `Export PDF du rapport des bénéficiaires d'activités (${scopeLabel.toLowerCase()}, période : ${periodDisplay}).`;
+}
+
 export function buildListingPdfExportDescription(periodDisplay: string, projectCount: number): string {
   return `Export PDF rapide de la base interactive (${projectCount} projet(s), période : ${periodDisplay}).`;
 }

@@ -8,6 +8,7 @@ import { Project, ProjectBilateral, ProjectMultilateral, ActivityBilateral, Acti
 import { mergeDashboardVisibility } from '../dashboard/dashboardVisibilityCatalog';
 import { getActivityBeneficiaries } from '../data';
 import { computeMaterialsStats } from '../hooks/dashboard/computeMaterialsStats';
+import { computeBeneficiariesReport } from '../hooks/dashboard/computeBeneficiariesReport';
 import DashboardAnalytics from './dashboard/DashboardAnalytics';
 import type { MaterialsReportScope } from './dashboard/MaterialsReportPdfButton';
 import type { DashboardTypeFilter } from './dashboard/StickyFilters';
@@ -17,8 +18,14 @@ import {
   buildProjectPdfExportDescription,
   buildCsvExportDescription,
   buildMaterialsPdfExportDescription,
+  buildBeneficiariesPdfExportDescription,
   buildListingPdfExportDescription
 } from '../auditLog';
+import {
+  BENEFICIARIES_REPORT_SCOPE_LABELS,
+  buildBeneficiariesReportHtml,
+  type BeneficiariesReportScope
+} from '../utils/beneficiariesReportTemplate';
 import { PDF_PRINT_PAGE_STYLES, pdfPrintBannerHtml } from '../utils/pdfPrintTemplate';
 import {
   matchProject,
@@ -857,6 +864,37 @@ export default function Dashboard({
     });
   };
 
+  const getReportPeriodDisplay = () => (!periodStartYear && !periodEndYear)
+    ? 'Toutes les données cataloguées'
+    : periodStartYear === periodEndYear && periodStartYear !== ''
+      ? `Année ${periodStartYear}`
+      : `Période de ${periodStartYear || '…'} à ${periodEndYear || '…'}`;
+
+  // Rapport PDF des bénéficiaires d'activités (distincts des bénéficiaires de matériel)
+  const generateBeneficiariesReportPDF = (scope: BeneficiariesReportScope) => {
+    const printWindow = window.open('', '_blank', 'width=1000,height=900');
+    if (!printWindow) {
+      alert("Impossible d'ouvrir la fenêtre d'impression. Veuillez désactiver votre bloqueur de fenêtres surgissantes.");
+      return;
+    }
+
+    const periodDisplay = getReportPeriodDisplay();
+    const projectsForReport = scope === 'all'
+      ? filteredByPeriodProjects
+      : filteredByPeriodProjects.filter((p) => p.type === scope);
+    const report = computeBeneficiariesReport(projectsForReport, periodStart, periodEnd);
+
+    printWindow.document.write(buildBeneficiariesReportHtml(report, { scope, periodDisplay }));
+    printWindow.document.close();
+
+    onRecordAudit({
+      actionType: 'exportation',
+      projectId: null,
+      projectLabel: null,
+      description: buildBeneficiariesPdfExportDescription(BENEFICIARIES_REPORT_SCOPE_LABELS[scope], periodDisplay)
+    });
+  };
+
   // Export annual/periodic materials report to PDF
   const generateMaterialsReportPDF = (scope: MaterialsReportScope = 'all') => {
     const printWindow = window.open('', '_blank', 'width=1000,height=900');
@@ -865,11 +903,7 @@ export default function Dashboard({
       return;
     }
 
-    const periodDisplay = (!periodStartYear && !periodEndYear)
-      ? 'Toutes les données cataloguées'
-      : periodStartYear === periodEndYear && periodStartYear !== ''
-        ? `Année ${periodStartYear}`
-        : `Période de ${periodStartYear || '…'} à ${periodEndYear || '…'}`;
+    const periodDisplay = getReportPeriodDisplay();
 
     const projectsForReport =
       scope === 'bilateral'
@@ -1210,6 +1244,7 @@ export default function Dashboard({
           setPeriodEndYear(year);
         }}
         onGenerateMaterialsReportPdf={generateMaterialsReportPDF}
+        onGenerateBeneficiariesReportPdf={generateBeneficiariesReportPDF}
       />
 
     <div className="max-w-[1600px] mx-auto px-4 pb-8 space-y-8" id="dashboard-root">

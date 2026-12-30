@@ -10,7 +10,9 @@ import StickyFilters from './StickyFilters';
 import CommonKPISection from './CommonKPISection';
 import BilateralKPISection from './BilateralKPISection';
 import MultilateralKPISection from './MultilateralKPISection';
+import BeneficiariesReportPdfButton from './BeneficiariesReportPdfButton';
 import MaterialsReportPdfButton, { MaterialsReportScope } from './MaterialsReportPdfButton';
+import type { BeneficiariesReportScope } from '../../utils/beneficiariesReportTemplate';
 
 interface DashboardAnalyticsProps {
   visibility: DashboardVisibility;
@@ -27,6 +29,7 @@ interface DashboardAnalyticsProps {
   onPresetAll: () => void;
   onPresetYear: (year: number) => void;
   onGenerateMaterialsReportPdf: (scope?: MaterialsReportScope) => void;
+  onGenerateBeneficiariesReportPdf: (scope: BeneficiariesReportScope) => void;
 }
 
 export default function DashboardAnalytics({
@@ -43,11 +46,19 @@ export default function DashboardAnalytics({
   onPeriodEndChange,
   onPresetAll,
   onPresetYear,
-  onGenerateMaterialsReportPdf
+  onGenerateMaterialsReportPdf,
+  onGenerateBeneficiariesReportPdf
 }: DashboardAnalyticsProps) {
   const showCommonMaterialsPdf = hasAnyVisibleKpiInBlock(visibility, 'common.materials');
   const showBilateralMaterialsPdf = hasAnyVisibleKpiInBlock(visibility, 'bilateral.materials');
   const showMultilateralMaterialsPdf = hasAnyVisibleKpiInBlock(visibility, 'multilateral.materials');
+
+  const beneficiariesPdfAction = (scope: BeneficiariesReportScope) => (
+    <BeneficiariesReportPdfButton
+      buttonId={scope === 'all' ? 'btn-report-beneficiaries-pdf' : `btn-report-beneficiaries-pdf-${scope}`}
+      onClick={() => onGenerateBeneficiariesReportPdf(scope)}
+    />
+  );
 
   return (
     <>
@@ -79,6 +90,7 @@ export default function DashboardAnalytics({
                 />
               ) : undefined
             }
+            beneficiariesPdfAction={beneficiariesPdfAction('all')}
           />
         )}
 
@@ -96,6 +108,7 @@ export default function DashboardAnalytics({
                 />
               ) : undefined
             }
+            beneficiariesPdfAction={beneficiariesPdfAction('bilateral')}
           />
         )}
 
@@ -113,6 +126,7 @@ export default function DashboardAnalytics({
                 />
               ) : undefined
             }
+            beneficiariesPdfAction={beneficiariesPdfAction('multilateral')}
           />
         )}
       </div>

@@ -11,6 +11,7 @@ import {
   buildCsvExportDescription,
   buildDeletionDescription,
   buildMaterialsPdfExportDescription,
+  buildBeneficiariesPdfExportDescription,
   buildModificationDescription,
   buildProjectPdfExportDescription,
   createAuditEntry,
@@ -481,6 +482,12 @@ describe('descriptions d’audit', () => {
   test('décrit un export PDF de rapport matériels', () => {
     expect(buildMaterialsPdfExportDescription('2025')).toBe(
       'Export PDF du rapport matériels (période : 2025).'
+    );
+  });
+
+  test("décrit un export PDF de rapport des bénéficiaires d'activités", () => {
+    expect(buildBeneficiariesPdfExportDescription('Projets bilatéraux', 'Année 2025')).toBe(
+      "Export PDF du rapport des bénéficiaires d'activités (projets bilatéraux, période : Année 2025)."
     );
   });
 });
