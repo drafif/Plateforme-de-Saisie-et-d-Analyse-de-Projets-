@@ -4,7 +4,7 @@
  */
 
 import React, { useMemo } from 'react';
-import { Project, ProjectBilateral } from '../types';
+import { Project, ProjectBilateral, ProjectMultilateral } from '../types';
 import { getActivityBeneficiaries } from '../data';
 import { getProjectDisplayCode } from '../projectDisplayCode';
 import { getProjectCompletionRate } from '../hooks/dashboard/projectMetrics';

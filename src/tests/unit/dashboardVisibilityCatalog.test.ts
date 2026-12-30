@@ -33,7 +33,7 @@ describe('dashboardVisibilityCatalog', () => {
 
   test('KPI masqué individuellement', () => {
     const v = mergeDashboardVisibility({
-      kpis: { 'common.financial.budgetMultilateral': false },
+      kpis: { 'common.financial.budgetMultilateral': false } as Record<string, boolean>,
     });
     expect(isDashboardKpiVisible(v, 'common.financial.budgetTotal')).toBe(true);
     expect(isDashboardKpiVisible(v, 'common.financial.budgetMultilateral')).toBe(false);
@@ -41,8 +41,8 @@ describe('dashboardVisibilityCatalog', () => {
 
   test('bloc masqué masque les KPI enfants', () => {
     const v = mergeDashboardVisibility({
-      blocks: { 'common.financial': false },
-      kpis: { 'common.financial.budgetTotal': true },
+      blocks: { 'common.financial': false } as Record<string, boolean>,
+      kpis: { 'common.financial.budgetTotal': true } as Record<string, boolean>,
     });
     expect(isDashboardKpiVisible(v, 'common.financial.budgetTotal')).toBe(false);
   });

@@ -26,6 +26,7 @@ const baseSettings: AdminSettings = {
   contactNames: [],
   responsibleDepartments: [],
   multilateralEmails: [],
+  materialBeneficiaries: [],
   dashboardVisibility: DEFAULT_DASHBOARD_VISIBILITY,
 };
 

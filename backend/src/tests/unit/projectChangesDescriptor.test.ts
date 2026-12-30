@@ -80,6 +80,7 @@ function makeMaterial(id: string, quantity = 1): Material {
     label: 'Matériel',
     quantity,
     price: new Decimal(10),
+    beneficiary: 'Autre',
     createdAt: START,
     updatedAt: START,
   };

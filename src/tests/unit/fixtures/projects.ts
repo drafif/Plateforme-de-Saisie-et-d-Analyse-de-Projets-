@@ -19,6 +19,7 @@ export function makeMaterial(overrides: Partial<Material> = {}): Material {
     label: 'Ordinateur portable',
     quantity: 10,
     price: 2500,
+    beneficiary: 'Autre',
     ...overrides,
   };
 }

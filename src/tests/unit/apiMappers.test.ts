@@ -400,6 +400,7 @@ describe('materialToApiPayload', () => {
       label: 'Ordinateur portable',
       quantity: 10,
       price: 2500,
+      beneficiary: 'Autre',
     });
   });
 
