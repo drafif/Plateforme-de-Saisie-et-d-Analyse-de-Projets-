@@ -8,6 +8,8 @@ import { ProjectBilateral, ActivityBilateral, AdminSettings, Material, ActivityB
 import { CONTINENTS, COUNTRIES_BY_CONTINENT, calculateDuration, getActivityBeneficiaries, countTotalActivityBeneficiaries, isActivityWithinProjectPeriod, ACTIVITY_OUTSIDE_PROJECT_PERIOD_MESSAGE } from '../data';
 import ActivityBeneficiariesModal from './ActivityBeneficiariesModal';
 import SelectableEntityWithQuickCreate from './SelectableEntityWithQuickCreate';
+import { ApprovalNotice, PendingFieldsSummary, SensitiveFieldBadge } from './approvals/SensitiveFields';
+import { getFieldsPendingApproval } from '../utils/approvalFields';
 import { isReferentialValueAccepted, missingReferentialMessage } from '../referentialUtils';
 import { Calendar, HelpCircle, Plus, Trash2, ClipboardList, CheckCircle, Info } from 'lucide-react';
 import {
@@ -27,6 +29,8 @@ interface ProjectFormBilateralProps {
   onCancel: () => void;
   onUpdateSettings: (settings: AdminSettings, options?: { silent?: boolean }) => void;
   canManageReferentials?: boolean;
+  /** Profil dont les champs sensibles passent par une validation admin. */
+  requiresApproval?: boolean;
 }
 
 export default function ProjectFormBilateral({
@@ -35,7 +39,8 @@ export default function ProjectFormBilateral({
   onSave,
   onCancel,
   onUpdateSettings,
-  canManageReferentials = false
+  canManageReferentials = false,
+  requiresApproval = false
 }: ProjectFormBilateralProps) {
   // Main form fields
   const [name, setName] = useState('');
@@ -96,6 +101,18 @@ export default function ProjectFormBilateral({
 
   const foreignBudgetAmount = parseForeignBudgetInput(budgetDevise);
   const currencySelectRequired = foreignBudgetAmount != null;
+  const foreignBudget = normalizeProjectForeignBudget(foreignBudgetAmount, budgetCurrencySymbol || undefined);
+  const pendingFields = requiresApproval && projectToEdit
+    ? getFieldsPendingApproval(projectToEdit, {
+        name: name.trim(),
+        acronym: acronym.trim(),
+        description: description.trim(),
+        budgetTND: budgetTND ? parseFloat(budgetTND) : undefined,
+        ...foreignBudget,
+      })
+    : [];
+  const sensitiveBadge = (field: string) =>
+    requiresApproval && projectToEdit ? <SensitiveFieldBadge changed={pendingFields.includes(field)} /> : null;
 
   // Load initial values if editing
   useEffect(() => {
@@ -333,11 +350,6 @@ export default function ProjectFormBilateral({
       };
     });
 
-    const foreignBudget = normalizeProjectForeignBudget(
-      foreignAmount,
-      budgetCurrencySymbol || undefined
-    );
-
     const project: ProjectBilateral = {
       id: projectToEdit ? projectToEdit.id : `bil-${Date.now()}`,
       displayCode: projectToEdit?.displayCode,
@@ -382,6 +394,8 @@ export default function ProjectFormBilateral({
         </div>
       </div>
 
+      {requiresApproval && <ApprovalNotice isEdit={Boolean(projectToEdit)} />}
+
       {Object.keys(errors).length > 0 && (
         <div className="p-3.5 bg-red-50 border border-red-200 text-red-800 text-sm rounded-lg space-y-1">
           <p className="font-semibold flex items-center gap-2">
@@ -404,6 +418,7 @@ export default function ProjectFormBilateral({
         <div className="space-y-1.5">
           <label htmlFor="name" className="block text-sm font-medium text-slate-700">
             Nom du Projet <span className="text-red-500">*</span>
+            {sensitiveBadge('name')}
           </label>
           <input
             id="name"
@@ -426,6 +441,7 @@ export default function ProjectFormBilateral({
           <div className="space-y-1.5">
             <label htmlFor="acronym" className="block text-sm font-medium text-slate-700">
               Acronyme du Projet <span className="text-red-500">*</span>
+              {sensitiveBadge('acronym')}
             </label>
             <input
               id="acronym"
@@ -467,6 +483,7 @@ export default function ProjectFormBilateral({
         <div className="space-y-1.5">
           <label htmlFor="description" className="block text-sm font-medium text-slate-700">
             Description / Notes Additionnelles <span className="text-slate-400 font-normal">(Facultatif)</span>
+            {sensitiveBadge('description')}
           </label>
           <textarea
             id="description"
@@ -679,6 +696,7 @@ export default function ProjectFormBilateral({
           <div className="space-y-1.5">
             <label htmlFor="budgetTND" className="block text-sm font-medium text-slate-700">
               Budget en Dinar <span className="text-slate-400 font-normal">(TND - Facultatif)</span>
+              {sensitiveBadge('budgetTND')}
             </label>
             <div className="relative">
               <input
@@ -699,6 +717,7 @@ export default function ProjectFormBilateral({
           <div className="space-y-1.5">
             <label htmlFor="budgetDevise" className="block text-sm font-medium text-slate-700">
               Budget en Devise Étrangère <span className="text-slate-400 font-normal">(Facultatif)</span>
+              {sensitiveBadge('budgetDevise')}
             </label>
             <input
               id="budgetDevise"
@@ -728,6 +747,7 @@ export default function ProjectFormBilateral({
               ) : (
                 <span className="text-slate-400 font-normal">(si budget devise)</span>
               )}
+              {pendingFields.includes('budgetCurrencySymbol') && sensitiveBadge('budgetCurrencySymbol')}
             </label>
             <select
               id="budgetCurrencySymbol"
@@ -1031,6 +1051,8 @@ export default function ProjectFormBilateral({
         )}
       </div>
 
+      <PendingFieldsSummary fields={pendingFields} />
+
       {/* Buttons submit */}
       <div className="flex items-center justify-end gap-3 pt-6 border-t border-slate-100">
         <button
@@ -1047,7 +1069,7 @@ export default function ProjectFormBilateral({
           className="text-sm font-semibold px-5 py-2.5 bg-indigo-600 hover:bg-indigo-700 text-white rounded-lg shadow-sm hover:shadow transition-all flex items-center gap-1.5 cursor-pointer"
         >
           <CheckCircle className="h-4 w-4" />
-          <span>{projectToEdit ? "Mettre à jour le Projet" : "Enregistrer le Projet Bilatéral"}</span>
+          <span>{pendingFields.length > 0 ? "Enregistrer et soumettre à validation" : projectToEdit ? "Mettre à jour le Projet" : "Enregistrer le Projet Bilatéral"}</span>
         </button>
       </div>
 

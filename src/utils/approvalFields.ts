@@ -4,7 +4,7 @@
  */
 
 import { ApiClientError } from '../services/apiClient';
-import type { ApprovalStatus, ProjectApprovalRequest } from '../types';
+import type { ApprovalStatus, Project, ProjectApprovalRequest } from '../types';
 
 /** Longueur minimale de la note de rejet (alignée sur `RejectRequestSchema` côté API). */
 export const MIN_REJECT_NOTE_LENGTH = 3;
@@ -48,6 +48,22 @@ export function getChangedFields(
   return Object.keys(proposed)
     .filter((field) => comparable(previous[field]) !== comparable(proposed[field]))
     .map((field) => ({ field, before: previous[field], after: proposed[field] }));
+}
+
+/** Champs soumis à validation admin (alignés sur `SENSITIVE_FIELDS` côté API). */
+const SENSITIVE_FIELDS: Record<Project['type'], string[]> = {
+  bilateral: ['name', 'acronym', 'budgetTND', 'budgetDevise', 'description'],
+  multilateral: ['name', 'acronym', 'programName', 'budgetTND', 'budgetDevise', 'summary', 'objective', 'results'],
+};
+
+/** Champs d'un projet en cours de modification qui partiront en validation à l'enregistrement. */
+export function getFieldsPendingApproval(original: Project, current: Record<string, unknown>): string[] {
+  const isChanged = (field: string) =>
+    comparable((original as unknown as Record<string, unknown>)[field]) !== comparable(current[field]);
+  const fields = SENSITIVE_FIELDS[original.type].filter(isChanged);
+  // La devise n'attend la validation que si son montant change aussi
+  if (fields.includes('budgetDevise') && isChanged('budgetCurrencySymbol')) fields.push('budgetCurrencySymbol');
+  return fields;
 }
 
 export function formatApprovalValue(value: unknown): string {

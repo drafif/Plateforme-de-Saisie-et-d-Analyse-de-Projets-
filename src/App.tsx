@@ -441,6 +441,7 @@ export default function App() {
                 onSave={handleSaveProject} 
                 onUpdateSettings={handleUpdateSettings}
                 canManageReferentials={currentUser.profile === 'admin'}
+                requiresApproval={currentUser.profile === 'user'}
                 onCancel={() => {
                   setSaisieType('selection');
                   setEditingProject(null);
@@ -463,6 +464,7 @@ export default function App() {
                 onSave={handleSaveProject} 
                 onUpdateSettings={handleUpdateSettings}
                 canManageReferentials={currentUser.profile === 'admin'}
+                requiresApproval={currentUser.profile === 'user'}
                 onCancel={() => {
                   setSaisieType('selection');
                   setEditingProject(null);
