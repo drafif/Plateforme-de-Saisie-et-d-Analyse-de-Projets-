@@ -3,7 +3,7 @@
  * SPDX-License-Identifier: Apache-2.0
  */
 
-import React, { useCallback, useEffect, useState } from 'react';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
 import {
   AlertTriangle,
   CheckCircle,
@@ -23,10 +23,18 @@ import {
 import { platformApi } from '../services/platformApi';
 import {
   APPROVAL_FIELD_LABELS,
+  formatApprovalDate as formatDate,
   formatApprovalError,
+  formatApprovalValue,
+  getChangedFields,
+  getEditableCreateFields,
+  getInitialRequestTab,
+  getUnseenDecisions,
+  parseEditedFields,
   parseEditedValue,
   toEditableValue,
 } from '../utils/approvalFields';
+import { DecisionDetails, RequestedChanges } from './approvals/ApprovalDetails';
 import type { ApprovalActionType, ApprovalStatus, ProjectApprovalRequest } from '../types';
 
 // ─── Label maps ──────────────────────────────────────────────────────────────
@@ -50,17 +58,6 @@ const ACTION_COLORS: Record<ApprovalActionType, string> = {
   UPDATE: 'text-blue-600 bg-blue-50 border-blue-200',
   DELETE: 'text-red-600 bg-red-50 border-red-200',
 };
-
-function formatDate(iso: string): string {
-  try {
-    return new Intl.DateTimeFormat('fr-FR', {
-      day: '2-digit', month: '2-digit', year: 'numeric',
-      hour: '2-digit', minute: '2-digit',
-    }).format(new Date(iso));
-  } catch {
-    return iso;
-  }
-}
 
 function StatusChip({ status }: { status: ApprovalStatus }) {
   if (status === 'PENDING') {
@@ -104,8 +101,8 @@ function UpdateResubmitForm({
 
   const [fields, setFields] = useState<Record<string, string>>(() => {
     const init: Record<string, string> = {};
-    for (const [k, v] of Object.entries(proposed)) {
-      init[k] = toEditableValue(v);
+    for (const { field, after } of getChangedFields(request.payload)) {
+      init[field] = toEditableValue(after);
     }
     return init;
   });
@@ -116,10 +113,7 @@ function UpdateResubmitForm({
     setSubmitting(true);
     setError(null);
     try {
-      const updatedProposed: Record<string, unknown> = { ...proposed };
-      for (const k of Object.keys(fields)) {
-        updatedProposed[k] = parseEditedValue(k, fields[k]);
-      }
+      const updatedProposed = { ...proposed, ...parseEditedFields(fields, proposed) };
       const newPayload: Record<string, unknown> = {
         previousValues: previous,
         proposedValues: updatedProposed,
@@ -133,7 +127,7 @@ function UpdateResubmitForm({
     }
   };
 
-  const fieldKeys = Object.keys(proposed);
+  const fieldKeys = Object.keys(fields);
 
   return (
     <div className="space-y-4">
@@ -149,7 +143,7 @@ function UpdateResubmitForm({
               {FIELD_LABELS[field] ?? field}
             </label>
             <div className="text-xs text-slate-400 mb-1">
-              Valeur actuelle : <span className="text-slate-600">{String(previous[field] ?? '—')}</span>
+              Valeur actuelle : <span className="text-slate-600">{formatApprovalValue(previous[field])}</span>
             </div>
             <textarea
               rows={Array.isArray(proposed[field]) ? 3 : 1}
@@ -210,9 +204,7 @@ function CreateResubmitForm({
   const originalPayload = request.payload;
   const isBilateral = originalPayload.type === 'bilateral';
 
-  const sensitiveFields = isBilateral
-    ? ['name', 'acronym', 'budgetTND', 'budgetDevise', 'description']
-    : ['name', 'acronym', 'programName', 'budgetTND', 'budgetDevise', 'summary', 'objective'];
+  const sensitiveFields = getEditableCreateFields(originalPayload.type);
 
   const fieldNotes = request.reviewNotes?.fieldNotes ?? {};
 
@@ -320,13 +312,15 @@ function CreateResubmitForm({
 
 interface Props {
   onClose: () => void;
-  onCountChange: (pending: number, rejected: number) => void;
+  /** Appelé quand les décisions affichées ont été marquées comme vues. */
+  onDecisionsSeen: () => void;
 }
 
-export default function UserApprovalRequestsModal({ onClose, onCountChange }: Props) {
+export default function UserApprovalRequestsModal({ onClose, onDecisionsSeen }: Props) {
   const [requests, setRequests] = useState<ProjectApprovalRequest[]>([]);
   const [loading, setLoading] = useState(true);
-  const [filterStatus, setFilterStatus] = useState<ApprovalStatus | 'ALL'>('ALL');
+  const [filterStatus, setFilterStatus] = useState<ApprovalStatus | 'ALL'>('PENDING');
+  const initialTabChosen = useRef(false);
   const [resubmittingId, setResubmittingId] = useState<string | null>(null);
   const [cancellingId, setCancellingId] = useState<string | null>(null);
   const [actionError, setActionError] = useState<string | null>(null);
@@ -336,16 +330,21 @@ export default function UserApprovalRequestsModal({ onClose, onCountChange }: Pr
     try {
       const all = await platformApi.getApprovalRequests();
       setRequests(all);
-      onCountChange(
-        all.filter((r) => r.status === 'PENDING').length,
-        all.filter((r) => r.status === 'REJECTED').length
-      );
-    } catch {
-      // silently ignore
+      // L'onglet n'est choisi qu'à l'ouverture, pas aux rechargements suivants
+      if (!initialTabChosen.current) {
+        initialTabChosen.current = true;
+        setFilterStatus(getInitialRequestTab(all));
+      }
+      if (getUnseenDecisions(all).length > 0) {
+        await platformApi.markApprovalDecisionsSeen();
+      }
+      onDecisionsSeen();
+    } catch (e) {
+      setActionError(formatApprovalError(e, 'Chargement des demandes impossible'));
     } finally {
       setLoading(false);
     }
-  }, [onCountChange]);
+  }, [onDecisionsSeen]);
 
   useEffect(() => {
     void loadRequests();
@@ -366,8 +365,7 @@ export default function UserApprovalRequestsModal({ onClose, onCountChange }: Pr
 
   const filtered = requests.filter((r) => filterStatus === 'ALL' || r.status === filterStatus);
 
-  const pendingCount = requests.filter((r) => r.status === 'PENDING').length;
-  const rejectedCount = requests.filter((r) => r.status === 'REJECTED').length;
+  const unseenDecisions = getUnseenDecisions(requests);
 
   return (
     <div className="fixed inset-0 z-[100] flex items-center justify-center p-4">
@@ -377,18 +375,7 @@ export default function UserApprovalRequestsModal({ onClose, onCountChange }: Pr
         {/* Header */}
         <div className="flex items-center justify-between px-5 py-4 border-b border-slate-100 bg-slate-50 rounded-t-xl shrink-0">
           <div>
-            <h3 className="text-sm font-bold text-slate-900">Mes demandes en cours</h3>
-            <div className="flex items-center gap-2 mt-0.5">
-              {pendingCount > 0 && (
-                <span className="text-xs font-semibold text-amber-600">{pendingCount} en attente</span>
-              )}
-              {rejectedCount > 0 && (
-                <span className="text-xs font-semibold text-red-600">{rejectedCount} rejetée{rejectedCount > 1 ? 's' : ''}</span>
-              )}
-              {pendingCount === 0 && rejectedCount === 0 && (
-                <span className="text-xs text-slate-400">Aucune demande active</span>
-              )}
-            </div>
+            <h3 className="text-sm font-bold text-slate-900">Mes demandes</h3>
           </div>
           <div className="flex items-center gap-2">
             <button
@@ -412,7 +399,9 @@ export default function UserApprovalRequestsModal({ onClose, onCountChange }: Pr
 
         {/* Filter tabs */}
         <div className="flex border-b border-slate-100 bg-slate-50 px-5 shrink-0">
-          {(['ALL', 'PENDING', 'APPROVED', 'REJECTED'] as const).map((s) => (
+          {(['ALL', 'PENDING', 'APPROVED', 'REJECTED'] as const).map((s) => {
+            const newCount = unseenDecisions.filter((r) => r.status === s).length;
+            return (
             <button
               key={s}
               type="button"
@@ -424,14 +413,17 @@ export default function UserApprovalRequestsModal({ onClose, onCountChange }: Pr
               }`}
             >
               {s === 'ALL' ? 'Toutes' : s === 'PENDING' ? 'En attente' : s === 'APPROVED' ? 'Approuvées' : 'Rejetées'}
-              {s === 'PENDING' && pendingCount > 0 && (
-                <span className="ml-1 bg-amber-500 text-white rounded-full px-1 text-[9px]">{pendingCount}</span>
-              )}
-              {s === 'REJECTED' && rejectedCount > 0 && (
-                <span className="ml-1 bg-red-500 text-white rounded-full px-1 text-[9px]">{rejectedCount}</span>
+              {newCount > 0 && (
+                <span
+                  className="ml-1 bg-indigo-600 text-white rounded-full px-1 text-[9px]"
+                  title={`${newCount} nouveauté${newCount > 1 ? 's' : ''}`}
+                >
+                  {newCount}
+                </span>
               )}
             </button>
-          ))}
+            );
+          })}
         </div>
 
         {/* Content */}
@@ -462,6 +454,9 @@ export default function UserApprovalRequestsModal({ onClose, onCountChange }: Pr
                 const Icon = ACTION_ICONS[req.actionType];
                 const isResubmitting = resubmittingId === req.id;
                 const isCancelling = cancellingId === req.id;
+                const projectDeleted = req.actionType === 'UPDATE' && !req.projectId;
+                const canResubmit =
+                  req.status === 'REJECTED' && req.actionType !== 'DELETE' && !projectDeleted;
 
                 return (
                   <div
@@ -482,30 +477,22 @@ export default function UserApprovalRequestsModal({ onClose, onCountChange }: Pr
                           {ACTION_LABELS[req.actionType]}
                         </span>
                         <StatusChip status={req.status} />
+                        {req.status !== 'PENDING' && !req.requesterSeenAt && (
+                          <span className="px-2 py-0.5 rounded-full bg-indigo-600 text-white text-[10px] font-bold">
+                            Nouveau
+                          </span>
+                        )}
                       </div>
                       <span className="text-xs text-slate-400 shrink-0">{formatDate(req.createdAt)}</span>
                     </div>
 
                     <p className="text-sm font-semibold text-slate-800 mb-1">{req.projectName}</p>
 
-                    {/* Rejection notes */}
-                    {req.status === 'REJECTED' && req.reviewNotes && !isResubmitting && (
-                      <div className="mt-2 p-3 bg-white border border-red-200 rounded-lg space-y-1.5">
-                        <p className="text-xs font-semibold text-red-700 flex items-center gap-1">
-                          <XCircle className="h-3.5 w-3.5" />
-                          Motif du rejet :
-                        </p>
-                        <p className="text-xs text-slate-700">{req.reviewNotes.globalNote}</p>
-                        {req.reviewNotes.fieldNotes && Object.keys(req.reviewNotes.fieldNotes).length > 0 && (
-                          <div className="pt-1 space-y-0.5">
-                            {Object.entries(req.reviewNotes.fieldNotes).map(([f, note]) => (
-                              <div key={f} className="text-xs text-slate-600">
-                                <span className="font-medium text-slate-500">{FIELD_LABELS[f] ?? f} : </span>
-                                {note}
-                              </div>
-                            ))}
-                          </div>
-                        )}
+                    {/* Contenu de la demande et décision */}
+                    {!isResubmitting && (
+                      <div className="mt-2 space-y-2">
+                        {req.actionType === 'UPDATE' && <RequestedChanges payload={req.payload} />}
+                        <DecisionDetails request={req} />
                       </div>
                     )}
 
@@ -548,7 +535,7 @@ export default function UserApprovalRequestsModal({ onClose, onCountChange }: Pr
                             Annuler la demande
                           </button>
                         )}
-                        {req.status === 'REJECTED' && req.actionType !== 'DELETE' && (
+                        {canResubmit && (
                           <button
                             type="button"
                             onClick={() => setResubmittingId(req.id)}

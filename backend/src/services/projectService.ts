@@ -13,6 +13,7 @@ import {
   buildModificationAuditDescription,
   getProjectLabel,
 } from '../utils/projectAuditLabels';
+import { closePendingRequests, extractSensitiveChanges } from '../utils/approvalValues';
 import { generateNextDisplayCode } from '../utils/projectDisplayCode';
 import { assertCanModifyProject } from './projectAccess';
 import {
@@ -85,63 +86,6 @@ async function assertPartnerFieldsInReferential(
       );
     }
   }
-}
-
-// 10 champs sensibles nécessitant validation admin
-const SENSITIVE_BILATERAL = ['name', 'budgetTND', 'budgetDevise', 'acronym', 'description'] as const;
-const SENSITIVE_MULTILATERAL = ['name', 'budgetTND', 'budgetDevise', 'acronym', 'programName', 'summary', 'objective', 'results'] as const;
-
-type ProjectRow = {
-  name: string;
-  budgetTND: unknown;
-  budgetDevise: unknown;
-  type: string;
-  acronym?: string | null;
-  description?: string | null;
-  acronymMultilateral?: string | null;
-  programName?: string | null;
-  summary?: string | null;
-  objective?: string | null;
-  results?: unknown;
-};
-
-/** Valeur en base d'un champ sensible, désigné par son nom API (Decimal → number). */
-function getExistingSensitiveValue(existing: ProjectRow, field: string): unknown {
-  const column = field === 'acronym' && existing.type === 'multilateral' ? 'acronymMultilateral' : field;
-  const value = (existing as Record<string, unknown>)[column] ?? null;
-  const isBudget = field === 'budgetTND' || field === 'budgetDevise';
-  return isBudget && value !== null ? Number(value) : value;
-}
-
-/** Une chaîne vide équivaut à une valeur absente. */
-function toComparable(value: unknown): string {
-  return JSON.stringify(value === '' ? null : (value ?? null));
-}
-
-function hasSensitiveChanges(existing: ProjectRow, incoming: Record<string, unknown>): boolean {
-  const fields = existing.type === 'bilateral' ? SENSITIVE_BILATERAL : SENSITIVE_MULTILATERAL;
-
-  for (const field of fields) {
-    if (!(field in incoming)) continue;
-    if (toComparable(incoming[field]) !== toComparable(getExistingSensitiveValue(existing, field))) {
-      return true;
-    }
-  }
-  return false;
-}
-
-/** Extrait les valeurs actuelles et proposées pour les 10 champs sensibles. */
-function extractSensitiveValues(existing: ProjectRow, incoming: Record<string, unknown>) {
-  const fields = existing.type === 'bilateral' ? SENSITIVE_BILATERAL : SENSITIVE_MULTILATERAL;
-  const previousValues: Record<string, unknown> = {};
-  const proposedValues: Record<string, unknown> = {};
-  for (const field of fields) {
-    if (field in incoming) {
-      previousValues[field] = getExistingSensitiveValue(existing, field);
-      proposedValues[field] = incoming[field] ?? null;
-    }
-  }
-  return { previousValues, proposedValues };
 }
 
 /** Construit l'objet updateData contenant uniquement les 23 champs directs */
@@ -281,9 +225,9 @@ export class ProjectService {
       // UC2 — Interception UPDATE pour profil user
       if (userProfile === 'user') {
         const rawData = data as Record<string, unknown>;
-        const sensChanged = hasSensitiveChanges(existing, rawData);
+        const { previousValues, proposedValues } = extractSensitiveChanges(existing, rawData);
 
-        if (!sensChanged) {
+        if (Object.keys(proposedValues).length === 0) {
           // Aucun champ sensible modifié : appliquer normalement
           let updateData = mapUpdateProjectToDb(validated, existing.type);
           if (validated.startDate && validated.endDate) {
@@ -312,23 +256,34 @@ export class ProjectService {
 
         // Champs sensibles modifiés : appliquer les 23 directs + créer demande PENDING
         let directData = buildDirectFieldsUpdate(validated, existing.type);
+        if ('budgetCurrencySymbol' in proposedValues) delete directData.budgetCurrencySymbol;
         if (validated.startDate && validated.endDate) {
           directData = applyProjectDateUpdate(directData, validated.startDate, validated.endDate);
         }
 
         // Appliquer les champs directs si non vides
         if (Object.keys(directData).length > 0) {
-          await tx.project.update({
+          const updated = await tx.project.update({
             where: { id: projectId },
             data: directData,
+            include: projectInclude,
           });
+          const changeDetail = describeProjectChanges(existing, updated);
+          if (changeDetail !== NO_PROJECT_FIELD_CHANGES_MESSAGE) {
+            await auditService.logAction(
+              userId,
+              'modification',
+              projectId,
+              getProjectLabel(updated),
+              buildModificationAuditDescription(existing, updated, changeDetail),
+              tx
+            );
+          }
         }
-
-        const { previousValues, proposedValues } = extractSensitiveValues(existing, rawData);
 
         // Fusion avec demande PENDING existante si elle existe
         const existingPending = await tx.projectApprovalRequest.findFirst({
-          where: { projectId, actionType: 'UPDATE', status: 'PENDING' },
+          where: { projectId, requestedBy: userId, actionType: 'UPDATE', status: 'PENDING' },
         });
 
         if (existingPending) {
@@ -337,7 +292,10 @@ export class ProjectService {
             where: { id: existingPending.id },
             data: {
               payload: {
-                previousValues: existingPayload.previousValues,
+                previousValues: {
+                  ...previousValues,
+                  ...(existingPayload.previousValues as Record<string, unknown>),
+                },
                 proposedValues: { ...(existingPayload.proposedValues as Record<string, unknown>), ...proposedValues },
               } as Prisma.InputJsonValue,
               projectName: existing.name,
@@ -441,6 +399,7 @@ export class ProjectService {
       const existing = await tx.project.findUnique({ where: { id: projectId } });
       assertCanModifyProject(existing, userId, isAdmin);
 
+      await closePendingRequests(tx, projectId, userId);
       await tx.project.delete({ where: { id: projectId } });
 
       await auditService.logAction(

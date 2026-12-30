@@ -69,4 +69,14 @@ describe('platformApi.saveProject', () => {
     );
     expect(apiClient.post).not.toHaveBeenCalled();
   });
+
+  test('modification : un champ facultatif vidé est envoyé à null', async () => {
+    const putFull = vi
+      .spyOn(apiClient, 'putFull')
+      .mockResolvedValue({ status: 200, data: { id: PROJECT_ID } } as never);
+
+    await platformApi.saveProject({ ...project, budgetTND: 5 }, true);
+
+    expect(putFull.mock.calls[0][1]).toMatchObject({ budgetTND: 5, budgetDevise: null, description: null });
+  });
 });

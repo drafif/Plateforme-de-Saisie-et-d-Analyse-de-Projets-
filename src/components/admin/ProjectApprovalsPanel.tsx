@@ -24,11 +24,15 @@ import {
 import { platformApi } from '../../services/platformApi';
 import {
   APPROVAL_FIELD_LABELS,
+  formatApprovalDate as formatDate,
   formatApprovalError,
+  getChangedFields,
+  getEditableCreateFields,
   MIN_REJECT_NOTE_LENGTH,
-  parseEditedValue,
+  parseEditedFields,
   toEditableValue,
 } from '../../utils/approvalFields';
+import { DecisionDetails, RequestedChanges, SummaryTable } from '../approvals/ApprovalDetails';
 import type { ApprovalActionType, ApprovalReviewNotes, ApprovalStatus, ProjectApprovalRequest } from '../../types';
 
 // ─── Label maps ─────────────────────────────────────────────────────────────
@@ -59,24 +63,6 @@ const STATUS_LABELS: Record<ApprovalStatus, string> = {
   REJECTED: 'Rejetée',
 };
 
-function formatValue(val: unknown): string {
-  if (val === null || val === undefined) return '—';
-  if (Array.isArray(val)) return val.join(', ') || '—';
-  if (typeof val === 'number') return val.toLocaleString('fr-FR');
-  return String(val) || '—';
-}
-
-function formatDate(iso: string): string {
-  try {
-    return new Intl.DateTimeFormat('fr-FR', {
-      day: '2-digit', month: '2-digit', year: 'numeric',
-      hour: '2-digit', minute: '2-digit',
-    }).format(new Date(iso));
-  } catch {
-    return iso;
-  }
-}
-
 // ─── Sub-components ──────────────────────────────────────────────────────────
 
 function ActionBadge({ type }: { type: ApprovalActionType }) {
@@ -100,121 +86,100 @@ function StatusBadge({ status }: { status: ApprovalStatus }) {
 // ─── Payload display helpers ─────────────────────────────────────────────────
 
 /** Libellés d'une liste d'activités ou de matériels, un par ligne. */
-function formatEntities(val: unknown, describe: (item: Record<string, unknown>) => string): string {
-  if (!Array.isArray(val) || val.length === 0) return '—';
-  return (val as Array<Record<string, unknown>>).map(describe).join('\n');
+function describeEntities(val: unknown, describe: (item: Record<string, unknown>) => string): string {
+  return Array.isArray(val) ? (val as Array<Record<string, unknown>>).map(describe).join('\n') : '';
 }
 
-function CreatePayloadSummary({ payload }: { payload: Record<string, unknown> }) {
-  const rows: Array<{ label: string; value: string }> = [
-    { label: 'Type', value: formatValue(payload.type) },
-    { label: 'Nom', value: formatValue(payload.name) },
-    { label: 'Acronyme', value: formatValue(payload.acronym ?? payload.acronymMultilateral) },
-    ...(payload.type === 'bilateral'
-      ? [
-          { label: 'Pays', value: formatValue(payload.country) },
-          { label: 'Partenaire tunisien', value: formatValue(payload.tunisianPartner) },
-          { label: 'Partenaire étranger', value: formatValue(payload.foreignPartner) },
-        ]
-      : [
-          { label: 'Programme', value: formatValue(payload.programName) },
-          { label: 'Partenaire opérationnel', value: formatValue(payload.implementationPartner) },
-          { label: 'Bailleur financier', value: formatValue(payload.financialPartner) },
-        ]),
-    { label: 'Budget TND', value: formatValue(payload.budgetTND) },
-    { label: 'Budget devise', value: formatValue(payload.budgetDevise) },
-    { label: 'Date début', value: formatValue(payload.startDate) },
-    { label: 'Date fin', value: formatValue(payload.endDate) },
-    { label: 'Description / Résumé', value: formatValue(payload.description ?? payload.summary) },
-    { label: 'Activités', value: formatEntities(payload.activities, (a) => String(a.label)) },
-    { label: 'Matériels', value: formatEntities(payload.materials, (m) => `${m.label} × ${m.quantity}`) },
-  ].filter((r) => r.value !== '—');
+function formatDay(val: unknown): string {
+  return typeof val === 'string' ? val.slice(0, 10).split('-').reverse().join('/') : '';
+}
 
+const PROJECT_TYPE_LABELS: Record<string, string> = { bilateral: 'Bilatéral', multilateral: 'Multilatéral' };
+
+function CreatePayloadSummary({ payload }: { payload: Record<string, unknown> }) {
   return (
-    <div className="rounded-lg border border-slate-200 overflow-hidden">
-      <table className="w-full text-sm">
-        <tbody>
-          {rows.map((r) => (
-            <tr key={r.label} className="border-b border-slate-100 last:border-0">
-              <td className="px-3 py-2 text-slate-500 font-medium w-40 bg-slate-50">{r.label}</td>
-              <td className="px-3 py-2 text-slate-800 whitespace-pre-wrap">{r.value}</td>
-            </tr>
-          ))}
-        </tbody>
-      </table>
-    </div>
+    <SummaryTable
+      rows={[
+        { label: 'Type', value: PROJECT_TYPE_LABELS[String(payload.type)] ?? payload.type },
+        { label: 'Nom', value: payload.name },
+        { label: 'Acronyme', value: payload.acronym },
+        { label: 'Pays', value: payload.country },
+        { label: 'Partenaire tunisien', value: payload.tunisianPartner },
+        { label: 'Partenaire étranger', value: payload.foreignPartner },
+        { label: 'Programme', value: payload.programName },
+        { label: 'Partenaire opérationnel', value: payload.implementationPartner },
+        { label: 'Bailleur financier', value: payload.financialPartner },
+        { label: 'Budget TND', value: payload.budgetTND },
+        { label: 'Budget devise', value: payload.budgetDevise },
+        { label: 'Devise', value: payload.budgetCurrencySymbol },
+        { label: 'Date début', value: formatDay(payload.startDate) },
+        { label: 'Date fin', value: formatDay(payload.endDate) },
+        { label: 'Description', value: payload.description },
+        { label: 'Résumé', value: payload.summary },
+        { label: 'Objectif', value: payload.objective },
+        { label: 'Résultats', value: payload.results },
+        { label: 'Activités', value: describeEntities(payload.activities, (a) => String(a.label)) },
+        { label: 'Matériels', value: describeEntities(payload.materials, (m) => `${m.label} × ${m.quantity}`) },
+      ]}
+    />
   );
 }
 
-function UpdateComparisonTable({
-  payload,
-  overrides,
-  setOverrides,
-  mode,
-}: {
-  payload: Record<string, unknown>;
-  overrides: Record<string, string>;
-  setOverrides: (o: Record<string, string>) => void;
-  mode: 'view' | 'edit';
-}) {
-  const prev = (payload.previousValues ?? {}) as Record<string, unknown>;
-  const next = (payload.proposedValues ?? {}) as Record<string, unknown>;
-  const fields = Object.keys(next);
-
-  if (fields.length === 0) {
-    return <p className="text-sm text-slate-500 italic">Aucun champ sensible modifié.</p>;
-  }
-
+function DeletePayloadSummary({ payload }: { payload: Record<string, unknown> }) {
   return (
-    <div className="rounded-lg border border-slate-200 overflow-hidden">
-      <table className="w-full text-sm">
-        <thead>
-          <tr className="bg-slate-50 border-b border-slate-200">
-            <th className="px-3 py-2 text-left text-xs font-semibold text-slate-500 w-32">Champ</th>
-            <th className="px-3 py-2 text-left text-xs font-semibold text-slate-500">Valeur actuelle</th>
-            <th className="px-3 py-2 text-left text-xs font-semibold text-slate-500">Valeur proposée</th>
-          </tr>
-        </thead>
-        <tbody>
-          {fields.map((field) => (
-            <tr key={field} className="border-b border-slate-100 last:border-0">
-              <td className="px-3 py-2 text-slate-500 font-medium bg-slate-50">
-                {FIELD_LABELS[field] ?? field}
-              </td>
-              <td className="px-3 py-2 text-slate-500 whitespace-pre-wrap line-through decoration-slate-300">
-                {formatValue(prev[field])}
-              </td>
-              <td className="px-3 py-2 text-slate-800">
-                {mode === 'edit' ? (
-                  <textarea
-                    rows={Array.isArray(next[field]) ? 3 : 1}
-                    className="w-full border border-slate-300 rounded px-2 py-1 text-sm focus:outline-none focus:ring-1 focus:ring-indigo-500"
-                    value={overrides[field] ?? toEditableValue(next[field])}
-                    onChange={(e) => setOverrides({ ...overrides, [field]: e.target.value })}
-                  />
-                ) : (
-                  <span className="text-emerald-700 font-medium whitespace-pre-wrap">
-                    {formatValue(next[field])}
-                  </span>
-                )}
-              </td>
-            </tr>
-          ))}
-        </tbody>
-      </table>
-    </div>
+    <SummaryTable
+      rows={[
+        { label: 'Code', value: payload.projectDisplayCode },
+        { label: 'Nom', value: payload.projectName },
+        { label: 'Type', value: PROJECT_TYPE_LABELS[String(payload.projectType)] ?? payload.projectType },
+        { label: 'Activités supprimées', value: payload.activitiesCount },
+        { label: 'Matériels supprimés', value: payload.materialsCount },
+      ]}
+    />
+  );
+}
+
+/** Valeurs que l'admin peut corriger avant d'approuver. */
+function getEditableValues(req: ProjectApprovalRequest): Record<string, unknown> {
+  if (req.actionType === 'UPDATE') {
+    return Object.fromEntries(getChangedFields(req.payload).map((c) => [c.field, c.after]));
+  }
+  return Object.fromEntries(getEditableCreateFields(req.payload.type).map((f) => [f, req.payload[f]]));
+}
+
+function EditField({
+  field,
+  value,
+  onChange,
+}: {
+  field: string;
+  value: string;
+  onChange: (value: string) => void;
+}) {
+  return (
+    <textarea
+      aria-label={FIELD_LABELS[field] ?? field}
+      rows={Math.min(8, Math.max(1, value.split('\n').length, Math.ceil(value.length / 50)))}
+      className="w-full border border-slate-300 rounded px-2 py-1 text-sm focus:outline-none focus:ring-1 focus:ring-indigo-500"
+      value={value}
+      onChange={(e) => onChange(e.target.value)}
+    />
   );
 }
 
 // ─── Main Panel ───────────────────────────────────────────────────────────────
 
 interface Props {
+  /** Nombre de demandes en attente connu de l'application (actualisé périodiquement). */
+  pendingApprovalCount: number;
+  /** Appelé après chaque décision, pour rafraîchir projets et journal. */
+  onDecision: () => void;
   onPendingCountChange: (count: number) => void;
 }
 
 type AdminAction = 'approve' | 'modify' | 'reject' | null;
 
-export default function ProjectApprovalsPanel({ onPendingCountChange }: Props) {
+export default function ProjectApprovalsPanel({ pendingApprovalCount, onDecision, onPendingCountChange }: Props) {
   const [requests, setRequests] = useState<ProjectApprovalRequest[]>([]);
   const [loading, setLoading] = useState(true);
   const [filterStatus, setFilterStatus] = useState<ApprovalStatus | 'ALL'>('PENDING');
@@ -222,6 +187,8 @@ export default function ProjectApprovalsPanel({ onPendingCountChange }: Props) {
   const [selected, setSelected] = useState<ProjectApprovalRequest | null>(null);
   const [adminAction, setAdminAction] = useState<AdminAction>(null);
   const [overrides, setOverrides] = useState<Record<string, string>>({});
+  const [approvalNote, setApprovalNote] = useState('');
+  const [loadError, setLoadError] = useState<string | null>(null);
   const [rejectNotes, setRejectNotes] = useState<{ globalNote: string; fieldNotes: Record<string, string> }>({
     globalNote: '',
     fieldNotes: {},
@@ -231,21 +198,23 @@ export default function ProjectApprovalsPanel({ onPendingCountChange }: Props) {
 
   const loadRequests = useCallback(async () => {
     setLoading(true);
+    setLoadError(null);
     try {
       const all = await platformApi.getApprovalRequests();
       setRequests(all);
       const pendingCount = all.filter((r) => r.status === 'PENDING').length;
       onPendingCountChange(pendingCount);
-    } catch {
-      // silently ignore
+    } catch (e) {
+      setLoadError(formatApprovalError(e, 'Chargement des demandes impossible'));
     } finally {
       setLoading(false);
     }
   }, [onPendingCountChange]);
 
+  // Recharge aussi quand le nombre de demandes en attente change (nouvelle demande reçue)
   useEffect(() => {
     void loadRequests();
-  }, [loadRequests]);
+  }, [loadRequests, pendingApprovalCount]);
 
   const filtered = requests.filter((r) => {
     if (filterStatus !== 'ALL' && r.status !== filterStatus) return false;
@@ -257,6 +226,7 @@ export default function ProjectApprovalsPanel({ onPendingCountChange }: Props) {
     setSelected(req);
     setAdminAction(null);
     setOverrides({});
+    setApprovalNote('');
     setRejectNotes({ globalNote: '', fieldNotes: {} });
     setActionError(null);
   };
@@ -267,14 +237,19 @@ export default function ProjectApprovalsPanel({ onPendingCountChange }: Props) {
     setActionError(null);
   };
 
+  const finishDecision = async () => {
+    closeDetail();
+    onDecision();
+    await loadRequests();
+  };
+
   const handleApprove = async () => {
     if (!selected) return;
     setSubmitting(true);
     setActionError(null);
     try {
       await platformApi.approveApprovalRequest(selected.id);
-      await loadRequests();
-      closeDetail();
+      await finishDecision();
     } catch (e) {
       setActionError(formatApprovalError(e, 'Erreur lors de l\'approbation'));
     } finally {
@@ -284,20 +259,16 @@ export default function ProjectApprovalsPanel({ onPendingCountChange }: Props) {
 
   const handleModifyApprove = async () => {
     if (!selected) return;
-    if (Object.keys(overrides).length === 0) {
-      await handleApprove();
-      return;
-    }
     setSubmitting(true);
     setActionError(null);
     try {
-      const cleanedOverrides: Record<string, unknown> = {};
-      for (const k of Object.keys(overrides)) {
-        cleanedOverrides[k] = parseEditedValue(k, overrides[k]);
-      }
-      await platformApi.approveApprovalRequest(selected.id, cleanedOverrides);
-      await loadRequests();
-      closeDetail();
+      const corrections = parseEditedFields(overrides, getEditableValues(selected));
+      await platformApi.approveApprovalRequest(
+        selected.id,
+        Object.keys(corrections).length > 0 ? corrections : undefined,
+        approvalNote.trim() || undefined
+      );
+      await finishDecision();
     } catch (e) {
       setActionError(formatApprovalError(e, 'Erreur lors de l\'approbation modifiée'));
     } finally {
@@ -321,8 +292,7 @@ export default function ProjectApprovalsPanel({ onPendingCountChange }: Props) {
           : undefined,
       };
       await platformApi.rejectApprovalRequest(selected.id, notes);
-      await loadRequests();
-      closeDetail();
+      await finishDecision();
     } catch (e) {
       setActionError(formatApprovalError(e, 'Erreur lors du rejet'));
     } finally {
@@ -399,6 +369,13 @@ export default function ProjectApprovalsPanel({ onPendingCountChange }: Props) {
         ))}
       </div>
 
+      {loadError && (
+        <div className="flex items-center gap-2 p-3 bg-red-50 border border-red-200 rounded-lg text-sm text-red-700">
+          <AlertTriangle className="h-4 w-4 shrink-0" />
+          {loadError}
+        </div>
+      )}
+
       {/* Table */}
       {loading ? (
         <div className="flex items-center justify-center py-12 text-slate-400">
@@ -420,7 +397,7 @@ export default function ProjectApprovalsPanel({ onPendingCountChange }: Props) {
                 <th className="px-4 py-2.5 text-left">Projet</th>
                 <th className="px-4 py-2.5 text-left">Action</th>
                 <th className="px-4 py-2.5 text-left">Statut</th>
-                <th className="px-4 py-2.5 text-right">Examiner</th>
+                <th className="px-4 py-2.5 text-right">Détail</th>
               </tr>
             </thead>
             <tbody>
@@ -452,10 +429,14 @@ export default function ProjectApprovalsPanel({ onPendingCountChange }: Props) {
                     <button
                       type="button"
                       onClick={() => openDetail(req)}
-                      className="inline-flex items-center gap-1 px-2.5 py-1 text-xs font-semibold text-indigo-600 bg-indigo-50 hover:bg-indigo-100 rounded-lg border border-indigo-200 transition-colors cursor-pointer"
+                      className={`inline-flex items-center gap-1 px-2.5 py-1 text-xs font-semibold rounded-lg border transition-colors cursor-pointer ${
+                        req.status === 'PENDING'
+                          ? 'text-indigo-600 bg-indigo-50 hover:bg-indigo-100 border-indigo-200'
+                          : 'text-slate-600 bg-white hover:bg-slate-100 border-slate-200'
+                      }`}
                     >
                       <Eye className="h-3.5 w-3.5" />
-                      Examiner
+                      {req.status === 'PENDING' ? 'Examiner' : 'Consulter'}
                     </button>
                   </td>
                 </tr>
@@ -498,7 +479,7 @@ export default function ProjectApprovalsPanel({ onPendingCountChange }: Props) {
             <div className="overflow-y-auto flex-1 px-5 py-4 space-y-5">
 
               {/* DELETE alert */}
-              {selected.actionType === 'DELETE' && (
+              {selected.actionType === 'DELETE' && selected.status === 'PENDING' && (
                 <div className="flex items-start gap-3 p-3 bg-red-50 border border-red-200 rounded-lg">
                   <AlertTriangle className="h-5 w-5 text-red-500 shrink-0 mt-0.5" />
                   <div>
@@ -516,11 +497,19 @@ export default function ProjectApprovalsPanel({ onPendingCountChange }: Props) {
                   <h5 className="text-xs font-bold text-slate-500 uppercase tracking-wide mb-2">
                     Champs sensibles modifiés
                   </h5>
-                  <UpdateComparisonTable
+                  <RequestedChanges
                     payload={selected.payload}
-                    overrides={overrides}
-                    setOverrides={setOverrides}
-                    mode={adminAction === 'modify' ? 'edit' : 'view'}
+                    renderAfter={
+                      adminAction === 'modify'
+                        ? ({ field, after }) => (
+                            <EditField
+                              field={field}
+                              value={overrides[field] ?? toEditableValue(after)}
+                              onChange={(value) => setOverrides((o) => ({ ...o, [field]: value }))}
+                            />
+                          )
+                        : undefined
+                    }
                   />
                 </div>
               )}
@@ -530,7 +519,46 @@ export default function ProjectApprovalsPanel({ onPendingCountChange }: Props) {
                   <h5 className="text-xs font-bold text-slate-500 uppercase tracking-wide mb-2">
                     {selected.actionType === 'CREATE' ? 'Données du nouveau projet' : 'Données du projet à supprimer'}
                   </h5>
-                  <CreatePayloadSummary payload={selected.payload} />
+                  {selected.actionType === 'CREATE' ? (
+                    <CreatePayloadSummary payload={selected.payload} />
+                  ) : (
+                    <DeletePayloadSummary payload={selected.payload} />
+                  )}
+                </div>
+              )}
+
+              {/* Corrections admin avant approbation */}
+              {adminAction === 'modify' && (
+                <div className="space-y-3 p-4 bg-indigo-50/50 border border-indigo-200 rounded-lg">
+                  {selected.actionType === 'CREATE' && (
+                    <>
+                      <h5 className="text-xs font-bold text-indigo-700 uppercase tracking-wide">Valeurs à corriger</h5>
+                      {Object.entries(getEditableValues(selected)).map(([field, original]) => (
+                        <div key={field}>
+                          <p className="text-xs font-medium text-slate-600 mb-0.5">{FIELD_LABELS[field] ?? field}</p>
+                          <EditField
+                            field={field}
+                            value={overrides[field] ?? toEditableValue(original)}
+                            onChange={(value) => setOverrides((o) => ({ ...o, [field]: value }))}
+                          />
+                        </div>
+                      ))}
+                    </>
+                  )}
+                  <div>
+                    <label htmlFor="approval-note" className="text-xs font-medium text-slate-700 mb-1 block">
+                      Note pour l'utilisateur (facultative)
+                    </label>
+                    <textarea
+                      id="approval-note"
+                      rows={2}
+                      maxLength={2000}
+                      placeholder="Expliquez vos corrections…"
+                      value={approvalNote}
+                      onChange={(e) => setApprovalNote(e.target.value)}
+                      className="w-full text-sm border border-slate-300 rounded-lg px-3 py-2 bg-white focus:outline-none focus:ring-1 focus:ring-indigo-500"
+                    />
+                  </div>
                 </div>
               )}
 
@@ -553,7 +581,7 @@ export default function ProjectApprovalsPanel({ onPendingCountChange }: Props) {
                   {selected.actionType === 'UPDATE' && (
                     <>
                       <p className="text-xs text-slate-500">Notes par champ (optionnelles) :</p>
-                      {Object.keys((selected.payload.proposedValues ?? {}) as Record<string, unknown>).map((field) => (
+                      {getChangedFields(selected.payload).map(({ field }) => (
                         <div key={field}>
                           <label className="text-xs font-medium text-slate-600 mb-0.5 block">
                             {FIELD_LABELS[field] ?? field}
@@ -577,23 +605,7 @@ export default function ProjectApprovalsPanel({ onPendingCountChange }: Props) {
                 </div>
               )}
 
-              {/* Previous review notes (non-PENDING) */}
-              {selected.status !== 'PENDING' && selected.reviewNotes && (
-                <div className="p-3 bg-slate-50 border border-slate-200 rounded-lg">
-                  <h5 className="text-xs font-bold text-slate-500 uppercase tracking-wide mb-2">Note de révision</h5>
-                  <p className="text-sm text-slate-700">{selected.reviewNotes.globalNote}</p>
-                  {selected.reviewNotes.fieldNotes && Object.keys(selected.reviewNotes.fieldNotes).length > 0 && (
-                    <div className="mt-2 space-y-1">
-                      {Object.entries(selected.reviewNotes.fieldNotes).map(([f, note]) => (
-                        <div key={f} className="text-xs">
-                          <span className="font-semibold text-slate-500">{FIELD_LABELS[f] ?? f} : </span>
-                          <span className="text-slate-600">{note}</span>
-                        </div>
-                      ))}
-                    </div>
-                  )}
-                </div>
-              )}
+              <DecisionDetails request={selected} />
 
               {actionError && (
                 <div className="flex items-center gap-2 p-3 bg-red-50 border border-red-200 rounded-lg text-sm text-red-700">
@@ -617,14 +629,16 @@ export default function ProjectApprovalsPanel({ onPendingCountChange }: Props) {
                       {submitting ? <Loader2 className="h-4 w-4 animate-spin" /> : <ThumbsUp className="h-4 w-4" />}
                       Approuver
                     </button>
-                    <button
-                      type="button"
-                      onClick={() => { setAdminAction('modify'); setOverrides({}); }}
-                      className="flex items-center gap-1.5 px-4 py-2 bg-indigo-600 hover:bg-indigo-700 text-white text-sm font-semibold rounded-lg transition-colors cursor-pointer"
-                    >
-                      <Edit3 className="h-4 w-4" />
-                      Modifier & Approuver
-                    </button>
+                    {selected.actionType !== 'DELETE' && (
+                      <button
+                        type="button"
+                        onClick={() => { setAdminAction('modify'); setOverrides({}); }}
+                        className="flex items-center gap-1.5 px-4 py-2 bg-indigo-600 hover:bg-indigo-700 text-white text-sm font-semibold rounded-lg transition-colors cursor-pointer"
+                      >
+                        <Edit3 className="h-4 w-4" />
+                        Modifier & Approuver
+                      </button>
+                    )}
                     <button
                       type="button"
                       onClick={() => setAdminAction('reject')}
@@ -663,7 +677,7 @@ export default function ProjectApprovalsPanel({ onPendingCountChange }: Props) {
                       Annuler
                     </button>
                     <span className="text-xs text-slate-400 ml-auto">
-                      Modifiez les valeurs dans le tableau, puis confirmez.
+                      Modifiez les valeurs, puis confirmez. L'utilisateur verra vos corrections.
                     </span>
                   </div>
                 )}

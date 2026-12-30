@@ -32,6 +32,7 @@ import {
   materialMatchesApiPayload,
   materialToApiPayload,
   projectToApiPayload,
+  projectToUpdatePayload,
 } from './apiMappers';
 
 async function syncActivities(projectId: string, project: Project): Promise<void> {
@@ -123,12 +124,10 @@ export const platformApi = {
   },
 
   async saveProject(project: Project, isEdit: boolean): Promise<SaveProjectResult> {
-    const payload = projectToApiPayload(project);
-
     if (isEdit) {
       const { status, data } = await apiClient.putFull<ApiProject | { message: string }>(
         `/projects/${project.id}`,
-        payload
+        projectToUpdatePayload(project)
       );
       // Seuls les champs sensibles attendent la validation : activités et matériels
       // sont enregistrés directement, que la réponse soit 200 ou 202.
@@ -143,7 +142,7 @@ export const platformApi = {
       const { status, data } = await apiClient.postFull<ApiProject | { message: string }>(
         '/projects',
         {
-          ...payload,
+          ...projectToApiPayload(project),
           // Conservés dans la demande et créés à l'approbation (ignorés si création directe)
           activities: project.activities.map(activityToApiPayload),
           materials: (project.materials ?? []).map(materialToApiPayload),
@@ -252,8 +251,19 @@ export const platformApi = {
     return res.count;
   },
 
-  async approveApprovalRequest(id: string, overrides?: Record<string, unknown>): Promise<void> {
-    await apiClient.post(`/approval-requests/${id}/approve`, overrides ? { overrides } : {});
+  async approveApprovalRequest(
+    id: string,
+    overrides?: Record<string, unknown>,
+    note?: string
+  ): Promise<void> {
+    await apiClient.post(`/approval-requests/${id}/approve`, {
+      ...(overrides ? { overrides } : {}),
+      ...(note ? { note } : {}),
+    });
+  },
+
+  async markApprovalDecisionsSeen(): Promise<void> {
+    await apiClient.post('/approval-requests/mark-seen', {});
   },
 
   async rejectApprovalRequest(id: string, reviewNotes: ApprovalReviewNotes): Promise<void> {

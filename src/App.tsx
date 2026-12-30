@@ -3,7 +3,7 @@
  * SPDX-License-Identifier: Apache-2.0
  */
 
-import React, { useState, useEffect, useCallback } from 'react';
+import React, { useState, useEffect, useCallback, useRef } from 'react';
 import { Project, AdminSettings, ProjectBilateral, ProjectMultilateral, User, AuditLogEntry } from './types';
 import { DEFAULT_ADMIN_SETTINGS } from './data';
 import { mergeDashboardVisibility } from './dashboard/dashboardVisibilityCatalog';
@@ -16,6 +16,7 @@ import ProjectFormMultilateral from './components/ProjectFormMultilateral';
 import AdminConfig from './components/AdminConfig';
 import Login from './components/Login';
 import AdvancedSearch, { DEFAULT_SEARCH_PARAMS, type SearchParams } from './components/AdvancedSearch';
+import { getUnseenDecisions } from './utils/approvalFields';
 import UserApprovalRequestsModal from './components/UserApprovalRequestsModal';
 import {
   Building2, BarChart3, Edit3, Settings,
@@ -23,6 +24,9 @@ import {
 } from 'lucide-react';
 import { motion, AnimatePresence } from 'motion/react';
 import platformLogo from '@/img/logoV1.png';
+
+/** Fréquence d'actualisation des demandes de validation (page visible uniquement). */
+const APPROVAL_REFRESH_MS = 60_000;
 
 export default function App() {
   // Global States persisted in localStorage
@@ -32,8 +36,8 @@ export default function App() {
   const [currentUser, setCurrentUser] = useState<User | null>(null);
   const [auditLogs, setAuditLogs] = useState<AuditLogEntry[]>([]);
   const [pendingApprovalCount, setPendingApprovalCount] = useState(0);
-  const [userPendingCount, setUserPendingCount] = useState(0);
-  const [userRejectedCount, setUserRejectedCount] = useState(0);
+  const [unseenDecisionCount, setUnseenDecisionCount] = useState(0);
+  const knownDecisionIds = useRef(new Set<string>());
   const [showUserRequestsModal, setShowUserRequestsModal] = useState(false);
   
   // Navigation active tab: 'dashboard' | 'search' | 'saisie' | 'admin'
@@ -79,8 +83,9 @@ export default function App() {
       } else {
         setUsers([]);
         const userRequests = await platformApi.getApprovalRequests();
-        setUserPendingCount(userRequests.filter((r) => r.status === 'PENDING').length);
-        setUserRejectedCount(userRequests.filter((r) => r.status === 'REJECTED').length);
+        const unseen = getUnseenDecisions(userRequests);
+        knownDecisionIds.current = new Set(unseen.map((r) => r.id));
+        setUnseenDecisionCount(unseen.length);
       }
     } catch (error) {
       const message =
@@ -123,12 +128,12 @@ export default function App() {
   const handlePreOpenConsumed = useCallback(() => setPreOpenProjectId(null), []);
 
   // Show customized temporal toast
-  const triggerToast = (msg: string) => {
+  const triggerToast = useCallback((msg: string) => {
     setToastMessage(msg);
     setTimeout(() => {
       setToastMessage(null);
     }, 4500);
-  };
+  }, []);
 
   const refreshAuditLogs = useCallback(async () => {
     try {
@@ -136,6 +141,68 @@ export default function App() {
     } catch (error) {
       console.error(error);
     }
+  }, []);
+
+  const refreshProjectsAndLogs = useCallback(async () => {
+    try {
+      const [fetchedProjects, fetchedLogs] = await Promise.all([
+        platformApi.fetchProjects(),
+        platformApi.fetchAuditLogs(),
+      ]);
+      setProjects(fetchedProjects);
+      setAuditLogs(fetchedLogs);
+    } catch (error) {
+      console.error(error);
+    }
+  }, []);
+
+  /** Actualise le compteur : demandes à traiter (admin) ou décisions non vues (utilisateur). */
+  const refreshApprovals = useCallback(async (profile: User['profile']) => {
+    try {
+      if (profile === 'admin') {
+        setPendingApprovalCount(await platformApi.getPendingApprovalCount());
+        return;
+      }
+      const unseen = getUnseenDecisions(await platformApi.getApprovalRequests());
+      const fresh = unseen.filter((r) => !knownDecisionIds.current.has(r.id));
+      knownDecisionIds.current = new Set(unseen.map((r) => r.id));
+      setUnseenDecisionCount(unseen.length);
+      if (fresh.length === 0) return;
+
+      const [first] = fresh;
+      const outcome = first.status === 'REJECTED'
+        ? 'rejetée'
+        : first.reviewNotes?.adminChanges && Object.keys(first.reviewNotes.adminChanges).length > 0
+          ? 'approuvée avec corrections'
+          : 'approuvée';
+      triggerToast(
+        fresh.length === 1
+          ? `🔔 Votre demande sur « ${first.projectName} » a été ${outcome}. Détails dans « Mes demandes ».`
+          : `🔔 ${fresh.length} de vos demandes ont reçu une décision. Détails dans « Mes demandes ».`
+      );
+      await refreshProjectsAndLogs();
+    } catch (error) {
+      console.error(error);
+    }
+  }, [refreshProjectsAndLogs, triggerToast]);
+
+  const approvalProfile = currentUser?.profile;
+  useEffect(() => {
+    if (!approvalProfile) return;
+    const refresh = () => {
+      if (document.visibilityState === 'visible') void refreshApprovals(approvalProfile);
+    };
+    const timer = window.setInterval(refresh, APPROVAL_REFRESH_MS);
+    document.addEventListener('visibilitychange', refresh);
+    return () => {
+      window.clearInterval(timer);
+      document.removeEventListener('visibilitychange', refresh);
+    };
+  }, [approvalProfile, refreshApprovals]);
+
+  const handleDecisionsSeen = useCallback(() => {
+    knownDecisionIds.current = new Set();
+    setUnseenDecisionCount(0);
   }, []);
 
   // Recharger les logs à la connexion et à l'ouverture du panneau admin (même principe que les projets)
@@ -519,6 +586,7 @@ export default function App() {
               }}
               pendingApprovalCount={pendingApprovalCount}
               onPendingCountChange={setPendingApprovalCount}
+              onApprovalDecision={refreshProjectsAndLogs}
             />
           </motion.div>
         );
@@ -672,9 +740,9 @@ export default function App() {
             >
               <ClipboardList className="h-4 w-4 shrink-0" />
               <span>Mes demandes</span>
-              {(userPendingCount + userRejectedCount) > 0 && (
-                <span className={`inline-flex items-center justify-center min-w-[18px] h-[18px] px-1 text-white text-[10px] font-bold rounded-full ${userRejectedCount > 0 ? 'bg-red-500' : 'bg-amber-500'}`}>
-                  {userPendingCount + userRejectedCount}
+              {unseenDecisionCount > 0 && (
+                <span className="inline-flex items-center justify-center min-w-[18px] h-[18px] px-1 bg-red-500 text-white text-[10px] font-bold rounded-full">
+                  {unseenDecisionCount}
                 </span>
               )}
             </button>
@@ -711,10 +779,7 @@ export default function App() {
       {showUserRequestsModal && (
         <UserApprovalRequestsModal
           onClose={() => setShowUserRequestsModal(false)}
-          onCountChange={(pending, rejected) => {
-            setUserPendingCount(pending);
-            setUserRejectedCount(rejected);
-          }}
+          onDecisionsSeen={handleDecisionsSeen}
         />
       )}
 

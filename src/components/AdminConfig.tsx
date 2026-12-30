@@ -48,7 +48,10 @@ interface AdminConfigProps {
   onNavigateToDashboard?: () => void;
   pendingApprovalCount?: number;
   onPendingCountChange?: (count: number) => void;
+  onApprovalDecision?: () => void;
 }
+
+const noop = () => {};
 
 export default function AdminConfig({ 
   settings, 
@@ -64,7 +67,8 @@ export default function AdminConfig({
   onRefreshAuditLogs,
   onNavigateToDashboard,
   pendingApprovalCount = 0,
-  onPendingCountChange,
+  onPendingCountChange = noop,
+  onApprovalDecision = noop,
 }: AdminConfigProps) {
   const [adminTab, setAdminTab] = useState<'settings' | 'dashboard' | 'users' | 'audit' | 'validations'>('settings');
   // User Management states
@@ -1543,7 +1547,9 @@ export default function AdminConfig({
 
       {adminTab === 'validations' && (
         <ProjectApprovalsPanel
-          onPendingCountChange={onPendingCountChange ?? (() => {})}
+          pendingApprovalCount={pendingApprovalCount}
+          onPendingCountChange={onPendingCountChange}
+          onDecision={onApprovalDecision}
         />
       )}
 

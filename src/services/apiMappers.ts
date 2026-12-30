@@ -329,6 +329,23 @@ export function projectToApiPayload(project: Project): Record<string, unknown> {
   };
 }
 
+const CLEARABLE_FIELDS = {
+  bilateral: ['budgetTND', 'budgetDevise', 'budgetCurrencySymbol', 'description'],
+  multilateral: [
+    'budgetDevise', 'budgetCurrencySymbol', 'acronym', 'programName',
+    'governorate', 'delegation', 'municipality',
+  ],
+} as const;
+
+/** Payload de modification : un champ facultatif vidé est envoyé à `null` (absent = inchangé côté API). */
+export function projectToUpdatePayload(project: Project): Record<string, unknown> {
+  const payload = projectToApiPayload(project);
+  for (const field of CLEARABLE_FIELDS[project.type]) {
+    payload[field] = payload[field] ?? null;
+  }
+  return payload;
+}
+
 export function activityToApiPayload(
   activity: ActivityBilateral | ActivityMultilateral
 ): Record<string, unknown> {
@@ -403,7 +420,9 @@ export function mapApprovalRequest(raw: unknown): ProjectApprovalRequest {
     status: r.status as ProjectApprovalRequest['status'],
     payload: (r.payload as Record<string, unknown>) ?? {},
     reviewedBy: (r.reviewedBy as string | null) ?? null,
+    reviewedAt: (r.reviewedAt as string | null) ?? null,
     reviewNotes: (r.reviewNotes as ApprovalReviewNotes | null) ?? null,
+    requesterSeenAt: (r.requesterSeenAt as string | null) ?? null,
     createdAt: r.createdAt as string,
     updatedAt: r.updatedAt as string,
     requester: r.requester as ApprovalRequester,

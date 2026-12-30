@@ -5,12 +5,17 @@ const tx = {
   project: { findUnique: jest.fn(), findMany: jest.fn(), create: jest.fn(), update: jest.fn(), delete: jest.fn() },
   activity: { create: jest.fn() },
   material: { create: jest.fn() },
-  projectApprovalRequest: { findUnique: jest.fn(), findFirst: jest.fn(), create: jest.fn(), update: jest.fn() },
+  projectApprovalRequest: { findUnique: jest.fn(), findFirst: jest.fn(), create: jest.fn(), update: jest.fn(), updateMany: jest.fn() },
 };
 const logAction = jest.fn();
 
 jest.mock('../../config/database', () => ({
-  prisma: { $transaction: (fn: (client: unknown) => unknown) => fn(tx) },
+  prisma: {
+    $transaction: (fn: (client: unknown) => unknown) => fn(tx),
+    get projectApprovalRequest() {
+      return tx.projectApprovalRequest;
+    },
+  },
 }));
 jest.mock('../../services/auditService', () => ({
   AuditService: jest.fn().mockImplementation(() => ({
@@ -182,5 +187,122 @@ describe("ApprovalRequestService — activités et matériels d'une création", 
     pending('CREATE', { ...createPayload, materials: [{ ...material, quantity: 0 }] }, null);
     await expect(service.approveRequest('r1', 'admin', {})).rejects.toThrow();
     expect(reviewedStatus()).toBeUndefined();
+  });
+});
+
+describe('ApprovalRequestService — corrections admin', () => {
+  const requestUpdate = () => tx.projectApprovalRequest.update.mock.calls[0][0].data;
+  const auditText = () => logAction.mock.calls[0][4] as string;
+
+  test('conserve demandé → retenu et la note, dans la demande et le journal', async () => {
+    pending('UPDATE', { previousValues: { budgetTND: 50 }, proposedValues: { budgetTND: 100 } });
+    await service.approveRequest('r1', 'admin', { overrides: { budgetTND: 250 }, note: ' Plafond ' });
+
+    expect(requestUpdate()).toMatchObject({
+      requesterSeenAt: null,
+      reviewNotes: { globalNote: 'Plafond', adminChanges: { budgetTND: { requested: 100, final: 250 } } },
+    });
+    expect(auditText()).toContain('budget TND (100 → 250)');
+    expect(auditText()).toContain('Plafond');
+  });
+
+  test('ne signale pas une correction identique à la demande', async () => {
+    pending('UPDATE', { proposedValues: { name: 'A' } });
+    await service.approveRequest('r1', 'admin', { overrides: { name: 'A' } });
+    expect(requestUpdate()).not.toHaveProperty('reviewNotes');
+  });
+
+  test('refuse de corriger un champ non prévu', async () => {
+    pending('CREATE', createPayload, null);
+    await expect(
+      service.approveRequest('r1', 'admin', { overrides: { type: 'multilateral' } })
+    ).rejects.toThrow('ne peut pas être corrigé');
+  });
+
+  test('applique une correction sur une création et rattache la demande au projet', async () => {
+    pending('CREATE', createPayload, null);
+    await service.approveRequest('r1', 'admin', { overrides: { name: 'Corrigé' } });
+    expect(tx.project.create.mock.calls[0][0].data.name).toBe('Corrigé');
+    expect(requestUpdate()).toMatchObject({ projectId: 'p1', projectDisplayCode: 'BILL-1' });
+  });
+
+  test("n'écrase pas les champs que l'utilisateur n'a pas modifiés", async () => {
+    pending('UPDATE', {
+      previousValues: { name: 'Ancien', budgetTND: 10 },
+      proposedValues: { name: 'Ancien', budgetTND: 20 },
+    });
+    await service.approveRequest('r1', 'admin', {});
+    expect(tx.project.update.mock.calls[0][0].data).toEqual({ budgetTND: 20 });
+  });
+
+  test('vide un budget facultatif', async () => {
+    pending('UPDATE', { previousValues: { budgetDevise: 5 }, proposedValues: { budgetDevise: null } });
+    await service.approveRequest('r1', 'admin', {});
+    expect(tx.project.update.mock.calls[0][0].data).toEqual({ budgetDevise: null });
+  });
+
+  test('clôt les autres demandes en attente avant de supprimer le projet', async () => {
+    pending('DELETE', {});
+    await service.approveRequest('r1', 'admin', {});
+    const call = tx.projectApprovalRequest.updateMany.mock.calls[0][0];
+    expect(call.where).toEqual({ projectId: 'p1', status: 'PENDING', id: { not: 'r1' } });
+    expect(call.data.status).toBe('REJECTED');
+    expect(tx.projectApprovalRequest.updateMany.mock.invocationCallOrder[0]).toBeLessThan(
+      tx.project.delete.mock.invocationCallOrder[0]
+    );
+  });
+
+  test('ne marque comme vues que les décisions du demandeur', async () => {
+    tx.projectApprovalRequest.updateMany.mockResolvedValue({ count: 2 });
+    await expect(service.markDecisionsSeen('u1')).resolves.toBe(2);
+    expect(tx.projectApprovalRequest.updateMany.mock.calls[0][0].where).toEqual({
+      requestedBy: 'u1', status: { not: 'PENDING' }, requesterSeenAt: null,
+    });
+  });
+
+  test('refuse de re-soumettre la modification d’un projet supprimé', async () => {
+    tx.projectApprovalRequest.findUnique.mockResolvedValue({
+      requestedBy: 'u1', status: 'REJECTED', actionType: 'UPDATE', projectId: null,
+    });
+    await expect(service.resubmitRequest('r1', 'u1', { payload: {} })).rejects.toThrow('supprimé');
+  });
+});
+
+describe('ProjectService.updateProject — contenu de la demande', () => {
+  const existing = {
+    id: 'p1', name: 'Projet', displayCode: 'BILL-1', type: 'bilateral', acronym: 'BIL',
+    budgetDevise: 100, budgetCurrencySymbol: 'EUR', description: 'Texte',
+    startDate: new Date(), endDate: new Date(), activities: [], materials: [],
+  };
+  const update = (data: Record<string, unknown>) =>
+    projectService.updateProject('p1', { type: 'bilateral', ...data }, 'u1', false, 'user');
+
+  beforeEach(() => tx.project.findUnique.mockResolvedValue(existing));
+
+  test('ne contient que les champs modifiés, la devise suivant son montant', async () => {
+    await update({ name: 'Projet', acronym: 'BIL', budgetDevise: null, budgetCurrencySymbol: null });
+    expect(tx.project.update).not.toHaveBeenCalled();
+    expect(tx.projectApprovalRequest.create.mock.calls[0][0].data.payload).toEqual({
+      previousValues: { budgetDevise: 100, budgetCurrencySymbol: 'EUR' },
+      proposedValues: { budgetDevise: null, budgetCurrencySymbol: null },
+    });
+  });
+
+  test('complète la demande en attente du même utilisateur', async () => {
+    tx.projectApprovalRequest.findFirst.mockResolvedValueOnce({
+      id: 'r9', payload: { previousValues: { name: 'Projet' }, proposedValues: { name: 'Neuf' } },
+    });
+    await update({ name: 'Projet', acronym: 'NEW' });
+    expect(tx.projectApprovalRequest.findFirst.mock.calls[0][0].where.requestedBy).toBe('u1');
+    expect(tx.projectApprovalRequest.update.mock.calls[0][0].data.payload).toEqual({
+      previousValues: { name: 'Projet', acronym: 'BIL' },
+      proposedValues: { name: 'Neuf', acronym: 'NEW' },
+    });
+  });
+
+  test('journalise les champs directs appliqués avant la validation', async () => {
+    tx.project.update.mockResolvedValue({ ...existing, country: 'France' });
+    await update({ name: 'Neuf', country: 'France' });
+    expect(logAction.mock.calls[0][4]).toContain('France');
   });
 });

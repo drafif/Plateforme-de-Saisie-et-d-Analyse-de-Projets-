@@ -94,15 +94,31 @@ export const CreateProjectSchema = z
   ])
   .superRefine((data, ctx) => addProjectRefinements(data, ctx));
 
+/** En modification, `null` vide un champ facultatif (absent = inchangé). */
+const clearableText = z.string().nullable().optional();
+const clearableBudget = {
+  budgetDevise: ProjectBaseSchema.shape.budgetDevise.nullable(),
+  budgetCurrencySymbol: ProjectBaseSchema.shape.budgetCurrencySymbol.nullable(),
+};
+
 export const UpdateProjectBilateralSchema = ProjectBilateralObjectSchema.partial().extend(
   {
     type: z.literal('bilateral'),
+    ...clearableBudget,
+    budgetTND: ProjectBaseSchema.shape.budgetTND.nullable(),
+    description: clearableText,
   }
 );
 
 export const UpdateProjectMultilateralSchema =
   ProjectMultilateralObjectSchema.partial().extend({
     type: z.literal('multilateral'),
+    ...clearableBudget,
+    acronym: clearableText,
+    programName: clearableText,
+    governorate: clearableText,
+    delegation: clearableText,
+    municipality: clearableText,
   });
 
 export const UpdateProjectSchema = z.discriminatedUnion('type', [

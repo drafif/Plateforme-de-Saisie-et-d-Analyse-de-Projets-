@@ -8,6 +8,12 @@ import {
 } from '../schemas/approvalRequestSchemas';
 import { AuditService } from './auditService';
 import { ProjectService } from './projectService';
+import {
+  closePendingRequests,
+  computeAdminChanges,
+  describeAdminChanges,
+  keepChangedValues,
+} from '../utils/approvalValues';
 import { generateNextDisplayCode } from '../utils/projectDisplayCode';
 import { mapCreateProjectToDb, mapUpdateProjectToDb, applyProjectDateUpdate } from './projectMapper';
 import {
@@ -15,6 +21,12 @@ import {
   ProjectEntitiesPayloadSchema,
   UpdateProjectSchema,
 } from '../schemas/projectSchemas';
+
+const ACTION_LABELS: Record<ApprovalActionType, string> = {
+  CREATE: 'création',
+  UPDATE: 'modification',
+  DELETE: 'suppression',
+};
 
 const auditService = new AuditService();
 const projectService = new ProjectService();
@@ -46,7 +58,7 @@ export class ApprovalRequestService {
   }
 
   async approveRequest(requestId: string, reviewerId: string, body: unknown) {
-    const { overrides } = ApproveRequestSchema.parse(body);
+    const { overrides, note } = ApproveRequestSchema.parse(body);
 
     return prisma.$transaction(async (tx) => {
       const req = await tx.projectApprovalRequest.findUnique({
@@ -57,6 +69,13 @@ export class ApprovalRequestService {
 
       const payload = req.payload as Record<string, unknown>;
       const mergedPayload = overrides ? { ...payload, ...overrides } : payload;
+      const requestedValues =
+        req.actionType === 'UPDATE'
+          ? ((payload.proposedValues ?? payload) as Record<string, unknown>)
+          : payload;
+      const adminChanges = computeAdminChanges(requestedValues, overrides ?? {});
+      const hasAdminChanges = Object.keys(adminChanges).length > 0;
+      let createdProject: { projectId: string; projectDisplayCode: string } | undefined;
 
       let projectId: string | null = req.projectId;
       let projectName: string = req.projectName;
@@ -72,6 +91,7 @@ export class ApprovalRequestService {
         });
         projectId = project.id;
         projectName = project.name;
+        createdProject = { projectId: project.id, projectDisplayCode: displayCode };
 
         const { activities, materials } = ProjectEntitiesPayloadSchema.parse(mergedPayload);
 
@@ -100,7 +120,10 @@ export class ApprovalRequestService {
 
         // Les corrections admin portent sur proposedValues, pas sur la racine du payload
         const proposedValues = {
-          ...((payload.proposedValues ?? payload) as Record<string, unknown>),
+          ...keepChangedValues(
+            requestedValues,
+            (payload.previousValues ?? {}) as Record<string, unknown>
+          ),
           ...(overrides ?? {}),
         };
         const validated = UpdateProjectSchema.parse({ ...proposedValues, type: existing.type });
@@ -120,6 +143,7 @@ export class ApprovalRequestService {
         const existing = await tx.project.findUnique({ where: { id: req.projectId } });
         if (!existing) throw new Error('Projet non trouvé');
         projectName = existing.name;
+        await closePendingRequests(tx, req.projectId, reviewerId, requestId);
         await tx.project.delete({ where: { id: req.projectId } });
         projectId = req.projectId;
       }
@@ -127,23 +151,26 @@ export class ApprovalRequestService {
       await tx.projectApprovalRequest.update({
         where: { id: requestId },
         data: {
+          ...createdProject,
+          projectName,
           status: 'APPROVED',
           reviewedBy: reviewerId,
           reviewedAt: new Date(),
+          requesterSeenAt: null,
+          ...(hasAdminChanges || note
+            ? { reviewNotes: { globalNote: note ?? '', adminChanges } as Prisma.InputJsonValue }
+            : {}),
         },
       });
 
-      const actionLabel: Record<ApprovalActionType, string> = {
-        CREATE: 'création',
-        UPDATE: 'modification',
-        DELETE: 'suppression',
-      };
       await auditService.logAction(
         reviewerId,
         req.actionType === 'DELETE' ? 'suppression' : req.actionType === 'CREATE' ? 'creation' : 'modification',
         projectId,
         projectName,
-        `Demande de ${actionLabel[req.actionType]} approuvée pour le projet "${projectName}"`,
+        `Demande de ${ACTION_LABELS[req.actionType]} approuvée pour le projet "${projectName}"` +
+          (hasAdminChanges ? ` — corrections de l'admin : ${describeAdminChanges(adminChanges)}` : '') +
+          (note ? ` — note : ${note}` : ''),
         tx
       );
     });
@@ -163,6 +190,7 @@ export class ApprovalRequestService {
           status: 'REJECTED',
           reviewedBy: reviewerId,
           reviewedAt: new Date(),
+          requesterSeenAt: null,
           reviewNotes: { globalNote, fieldNotes: fieldNotes ?? {} },
         },
       });
@@ -172,7 +200,7 @@ export class ApprovalRequestService {
         'modification',
         req.projectId,
         req.projectName,
-        `Demande de ${req.actionType.toLowerCase()} rejetée pour le projet "${req.projectName}" — ${globalNote}`,
+        `Demande de ${ACTION_LABELS[req.actionType]} rejetée pour le projet "${req.projectName}" — ${globalNote}`,
         tx
       );
     });
@@ -187,6 +215,10 @@ export class ApprovalRequestService {
     if (req.status !== 'REJECTED') throw new Error('Seules les demandes rejetées peuvent être re-soumises');
     if (req.actionType === 'DELETE') throw new Error('Une demande de suppression ne peut pas être re-soumise');
 
+    if (req.actionType === 'UPDATE' && !req.projectId) {
+      throw new Error('Le projet a été supprimé : la demande ne peut pas être re-soumise');
+    }
+
     return prisma.projectApprovalRequest.update({
       where: { id: requestId },
       data: {
@@ -198,6 +230,15 @@ export class ApprovalRequestService {
       },
       include: requestInclude,
     });
+  }
+
+  /** Marque comme vues les décisions rendues sur les demandes de l'utilisateur. */
+  async markDecisionsSeen(userId: string): Promise<number> {
+    const { count } = await prisma.projectApprovalRequest.updateMany({
+      where: { requestedBy: userId, status: { not: 'PENDING' }, requesterSeenAt: null },
+      data: { requesterSeenAt: new Date() },
+    });
+    return count;
   }
 
   async cancelRequest(requestId: string, userId: string) {

@@ -2,6 +2,7 @@ import { z } from 'zod';
 
 export const ApproveRequestSchema = z.object({
   overrides: z.record(z.unknown()).nullish(),
+  note: z.string().trim().max(2000, 'Note trop longue (max 2000 caractères)').nullish(),
 });
 
 export const RejectRequestSchema = z.object({

@@ -270,6 +270,8 @@ export type ApprovalStatus = 'PENDING' | 'APPROVED' | 'REJECTED';
 export interface ApprovalReviewNotes {
   globalNote: string;
   fieldNotes?: Record<string, string>;
+  /** Corrections de l'admin à l'approbation, par champ. */
+  adminChanges?: Record<string, { requested: unknown; final: unknown }>;
 }
 
 export interface ApprovalRequester {
@@ -294,7 +296,10 @@ export interface ProjectApprovalRequest {
   status: ApprovalStatus;
   payload: Record<string, unknown>;
   reviewedBy: string | null;
+  reviewedAt: string | null;
   reviewNotes: ApprovalReviewNotes | null;
+  /** Date de consultation de la décision par le demandeur (null = non vue). */
+  requesterSeenAt: string | null;
   createdAt: string;
   updatedAt: string;
   requester: ApprovalRequester;

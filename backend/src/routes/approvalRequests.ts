@@ -30,6 +30,16 @@ router.get('/pending-count', authenticateToken, requireAdmin, async (_req, res, 
   }
 });
 
+// POST /approval-requests/mark-seen — 🔑 JWT (décisions sur ses propres demandes)
+router.post('/mark-seen', authenticateToken, withCrudLimiter, async (req, res, next) => {
+  try {
+    const count = await service.markDecisionsSeen(req.user!.userId);
+    res.json({ count });
+  } catch (error) {
+    next(error);
+  }
+});
+
 // POST /approval-requests/:id/approve — 👑 admin only
 router.post('/:id/approve', authenticateToken, requireAdmin, withCrudLimiter, async (req, res, next) => {
   try {

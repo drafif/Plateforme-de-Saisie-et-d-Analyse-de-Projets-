@@ -8,6 +8,7 @@ const tx = {
     update: jest.fn(),
     delete: jest.fn(),
   },
+  projectApprovalRequest: { updateMany: jest.fn() },
 };
 
 const prismaProject = {
