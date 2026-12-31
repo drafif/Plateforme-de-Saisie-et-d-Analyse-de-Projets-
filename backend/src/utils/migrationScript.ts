@@ -7,6 +7,10 @@ import type {
   UserProfile,
 } from '@prisma/client';
 import { connectDatabase, disconnectDatabase, prisma } from '../config/database';
+import {
+  normalizeBeneficiaries as normalizeStoredBeneficiaries,
+  toBeneficiariesJson,
+} from './activityBeneficiaries';
 import { computeDurationString } from './dateUtils';
 import { generateNextDisplayCode } from './projectDisplayCode';
 import { hashPassword } from './passwordUtils';
@@ -131,7 +135,9 @@ function mapActivityStatus(status: string): ActivityStatus {
 
 function normalizeBeneficiaries(activity: LegacyActivity): Prisma.InputJsonValue {
   if (Array.isArray(activity.beneficiaries) && activity.beneficiaries.length > 0) {
-    return activity.beneficiaries;
+    return toBeneficiariesJson(
+      normalizeStoredBeneficiaries(activity.beneficiaries, mapActivityStatus(activity.status))
+    );
   }
   if (activity.beneficiary?.trim()) {
     return [{ label: activity.beneficiary.trim(), count: 1 }];

@@ -6,6 +6,7 @@
 import React, { useMemo } from 'react';
 import { Project, ProjectBilateral, ProjectMultilateral } from '../types';
 import { getActivityBeneficiaries } from '../data';
+import { formatBeneficiaryLine } from '../utils/activityBeneficiaries';
 import { getProjectDisplayCode } from '../projectDisplayCode';
 import { getProjectCompletionRate } from '../hooks/dashboard/projectMetrics';
 import { Search, Eye } from 'lucide-react';
@@ -100,7 +101,7 @@ function collectSearchableEntries(project: Project): Array<{ field: string; valu
     getActivityBeneficiaries(act).forEach((b) => {
       entries.push({
         field: `Activité #${act.index} — Bénéficiaire`,
-        value: `${b.label} (${b.count})`
+        value: formatBeneficiaryLine(b, act.status)
       });
     });
   });

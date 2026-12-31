@@ -11,6 +11,7 @@
     "migrate:prod": "prisma migrate deploy",
     "migrate:data": "tsx src/utils/migrationScript.ts",
     "migrate:project-codes": "tsx src/scripts/migrateProjectCodes.ts",
+    "migrate:beneficiaries": "tsx src/scripts/migrateActivityBeneficiaries.ts",
     "migrate:sample-export": "tsx src/scripts/generateSampleExport.ts",
     "migrate:verify": "tsx src/scripts/verifyMigration.ts",
     "migrate:validate": "tsx src/scripts/productionMigration.ts --validate-only --check-db",

@@ -1,5 +1,6 @@
 import { Router } from 'express';
 import { withCrudLimiter } from '../middleware/rateLimiting';
+import { presentActivity } from '../utils/activityBeneficiaries';
 import { ActivityService } from '../services/activityService';
 
 const router = Router({ mergeParams: true });
@@ -22,7 +23,7 @@ router.get('/', async (req, res, next) => {
       req.user!.userId,
       isAdmin
     );
-    res.json({ data: activities, total: activities.length });
+    res.json({ data: activities.map(presentActivity), total: activities.length });
   } catch (error) {
     next(error);
   }
@@ -38,7 +39,7 @@ router.post('/', withCrudLimiter, async (req, res, next) => {
       req.user!.userId,
       isAdmin
     );
-    res.status(201).json(activity);
+    res.status(201).json(presentActivity(activity));
   } catch (error) {
     next(error);
   }
@@ -55,7 +56,7 @@ router.put('/:activityId', withCrudLimiter, async (req, res, next) => {
       req.user!.userId,
       isAdmin
     );
-    res.json(activity);
+    res.json(presentActivity(activity));
   } catch (error) {
     next(error);
   }

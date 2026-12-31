@@ -4,9 +4,10 @@
  */
 
 import React, { useState, useEffect, useCallback } from 'react';
-import { ProjectMultilateral, ActivityMultilateral, AdminSettings, Material, ActivityBeneficiary } from '../types';
-import { TUNISIAN_GOVERNORATES, calculateDuration, getActivityBeneficiaries, countTotalActivityBeneficiaries, isActivityWithinProjectPeriod, ACTIVITY_OUTSIDE_PROJECT_PERIOD_MESSAGE, getDelegationsForGovernorate, getAllTunisianMunicipalities } from '../data';
-import ActivityBeneficiariesModal from './ActivityBeneficiariesModal';
+import { ProjectMultilateral, ActivityMultilateral, AdminSettings, Material } from '../types';
+import { TUNISIAN_GOVERNORATES, calculateDuration, getActivityBeneficiaries, getDelegationsForGovernorate, getAllTunisianMunicipalities } from '../data';
+import ActivityCard, { ActivityTotalsSummary } from './ActivityCard';
+import { type ActivityDraft, createActivityDraft, summarizeActivityErrors } from '../utils/activityValidation';
 import SelectableEntityWithQuickCreate from './SelectableEntityWithQuickCreate';
 import { ApprovalNotice, PendingFieldsSummary, SensitiveFieldBadge } from './approvals/SensitiveFields';
 import { getFieldsPendingApproval } from '../utils/approvalFields';
@@ -70,9 +71,8 @@ export default function ProjectFormMultilateral({
 
   // Dynamic lists
   const [results, setResults] = useState<string[]>(['']);
-  const [activities, setActivities] = useState<Omit<ActivityMultilateral, 'id'>[]>([
-    { index: 1, label: '', status: 'planifiée', beneficiaries: [], result: '', startDate: '', endDate: '' }
-  ]);
+  const [activities, setActivities] = useState<ActivityDraft[]>([createActivityDraft(1)]);
+  const [showActivityErrors, setShowActivityErrors] = useState(false);
 
   // List of materials
   const [materials, setMaterials] = useState<Omit<Material, 'id'>[]>([]);
@@ -160,13 +160,14 @@ export default function ProjectFormMultilateral({
       setCompletionPercentage(projectToEdit.completionPercentage);
       setResults(projectToEdit.results.length > 0 ? projectToEdit.results : ['']);
       setActivities(projectToEdit.activities.map(act => ({
+        id: act.id,
         index: act.index,
         label: act.label || '',
         status: act.status,
         beneficiaries: getActivityBeneficiaries(act),
         result: act.result || '',
-        startDate: act.startDate,
-        endDate: act.endDate
+        startDate: act.startDate || '',
+        endDate: act.endDate || ''
       })));
 
       if (projectToEdit.materials) {
@@ -243,7 +244,7 @@ export default function ProjectFormMultilateral({
     const nextIndex = activities.length + 1;
     setActivities([
       ...activities,
-      { index: nextIndex, label: '', status: 'planifiée', beneficiaries: [], result: '', startDate: '', endDate: '' }
+      createActivityDraft(nextIndex)
     ]);
     clearError('activities');
   };
@@ -262,27 +263,10 @@ export default function ProjectFormMultilateral({
     clearError('activities');
   };
 
-  const handleUpdateActivity = (indexInArray: number, field: 'status' | 'result' | 'startDate' | 'endDate' | 'label', value: string) => {
-    const updated = [...activities];
-    updated[indexInArray] = {
-      ...updated[indexInArray],
-      [field]: value
-    };
-    setActivities(updated);
+  const handleUpdateActivity = (indexInArray: number, patch: Partial<ActivityDraft>) => {
+    setActivities(activities.map((act, i) => (i === indexInArray ? { ...act, ...patch } : act)));
     clearError('activities');
   };
-
-  const handleUpdateActivityBeneficiaries = (indexInArray: number, beneficiaries: ActivityBeneficiary[]) => {
-    const updated = [...activities];
-    updated[indexInArray] = {
-      ...updated[indexInArray],
-      beneficiaries
-    };
-    setActivities(updated);
-    clearError('activities');
-  };
-
-  const totalBeneficiariesCount = countTotalActivityBeneficiaries(activities);
 
   // Add a material row
   const handleAddMaterial = () => {
@@ -388,29 +372,10 @@ export default function ProjectFormMultilateral({
       newErrors.results = "Chaque ligne de résultat ajoutée doit être remplie.";
     }
 
-    // Activities verification
-    const invalidAct = activities.some(act =>
-      !act.label.trim() || !act.result.trim() || !act.startDate || !act.endDate
-      || act.beneficiaries.some(b => !b.label.trim() || b.count < 1)
-    );
-    if (invalidAct) {
-      newErrors.activities = "Toutes les activités doivent avoir un libellé, un résultat et une période de réalisation définis.";
-    }
-
-    // Activity timeline validation
-    const timelineErr = activities.some(act => act.startDate && act.endDate && new Date(act.endDate) < new Date(act.startDate));
-    if (timelineErr) {
-      newErrors.activities = "La date fin d'une activité ne peut pas être antérieure à sa date de début.";
-    }
-
-    if (!newErrors.activities && startDate && endDate) {
-      const outsideProject = activities.some(
-        (act) => act.startDate && act.endDate && !isActivityWithinProjectPeriod(act.startDate, act.endDate, startDate, endDate)
-      );
-      if (outsideProject) {
-        newErrors.activities = ACTIVITY_OUTSIDE_PROJECT_PERIOD_MESSAGE;
-      }
-    }
+    // Validate activities
+    const activitiesError = summarizeActivityErrors(activities, { startDate, endDate });
+    setShowActivityErrors(activitiesError !== null);
+    if (activitiesError) newErrors.activities = activitiesError;
 
     // Validate materials
     const invalidMaterial = materials.some(mat => !mat.reference.trim() || !mat.label.trim() || mat.quantity <= 0 || mat.price < 0 || !mat.beneficiary?.trim());
@@ -426,13 +391,11 @@ export default function ProjectFormMultilateral({
     }
 
     // Build saved object
-    const finalActivities: ActivityMultilateral[] = activities.map((act, i) => {
-      const existingAct = projectToEdit?.activities.find(a => a.index === act.index);
-      return {
-        id: existingAct ? existingAct.id : `act-m-saved-${Date.now()}-${i}`,
-        ...act
-      };
-    });
+    const finalActivities: ActivityMultilateral[] = activities.map((act, i) => ({
+      ...act,
+      label: act.label.trim(),
+      id: act.id ?? `act-m-saved-${Date.now()}-${i}`
+    }));
 
     const finalResults = results.map(res => res.trim()).filter(Boolean);
 
@@ -1105,7 +1068,7 @@ export default function ProjectFormMultilateral({
         <div className="flex items-center justify-between">
           <div className="space-y-0.5">
             <h3 className="text-md font-bold font-display text-slate-800 border-l-3 border-indigo-600 pl-2">8. Liste des Activités avec Périodes</h3>
-            <p className="text-xs text-slate-500">Chaque activité doit comporter un libellé, un résultat et une plage temporelle d'exécution ; les bénéficiaires sont facultatifs.</p>
+            <p className="text-xs text-slate-500">Seul le libellé est obligatoire. Une activité réalisée exige aussi ses dates, son résultat et ses effectifs réels.</p>
           </div>
           
           <button
@@ -1121,117 +1084,20 @@ export default function ProjectFormMultilateral({
 
         <div className="space-y-4" id="mul-activities-list">
           {activities.map((activity, indexInArray) => (
-            <div
-              key={`mulact-${indexInArray}`}
-              className="bg-slate-50 border border-slate-100 rounded-xl p-4 space-y-3 hover:border-slate-200 transition-all"
-            >
-              <div className="flex items-center justify-between">
-                <div className="flex items-center gap-2">
-                  <span className="text-[11px] font-semibold text-slate-500 uppercase">Référence</span>
-                  <span className="h-7 min-w-[2rem] px-2 font-bold text-xs bg-slate-200 text-slate-700 rounded-md flex items-center justify-center font-mono">
-                    {activity.index}
-                  </span>
-                  <span className="text-[10px] text-slate-400 italic">(auto)</span>
-                </div>
-                <button
-                  id={`btn-remove-mul-activity-${indexInArray}`}
-                  type="button"
-                  onClick={() => handleRemoveActivity(indexInArray)}
-                  className="text-slate-400 hover:text-red-600 p-1 rounded hover:bg-red-50 transition-colors cursor-pointer"
-                  title="Enlever cet élément"
-                >
-                  <Trash2 className="h-4 w-4" />
-                </button>
-              </div>
-
-              <div className="grid grid-cols-1 md:grid-cols-12 gap-4">
-                <div className="md:col-span-12 space-y-1">
-                  <label className="block text-[11px] font-semibold text-slate-500 uppercase">
-                    Libellé <span className="text-red-500">*</span>
-                  </label>
-                  <input
-                    id={`mul-activity-label-${indexInArray}`}
-                    type="text"
-                    placeholder="Ex: Formation aux outils numériques..."
-                    value={activity.label}
-                    onChange={(e) => handleUpdateActivity(indexInArray, 'label', e.target.value)}
-                    className="w-full text-xs bg-white border border-slate-200 rounded-md p-2 focus:outline-none focus:ring-1 focus:ring-indigo-500"
-                  />
-                </div>
-
-                <div className="md:col-span-2 space-y-1">
-                  <label className="block text-[11px] font-semibold text-slate-500 uppercase">État <span className="text-red-500">*</span></label>
-                  <select
-                    id={`mul-activity-status-${indexInArray}`}
-                    value={activity.status}
-                    onChange={(e) => handleUpdateActivity(indexInArray, 'status', e.target.value as 'planifiée' | 'réalisée')}
-                    className="w-full text-xs bg-white border border-slate-200 rounded-md p-1.5 focus:outline-none"
-                  >
-                    <option value="planifiée">🔴 Planifiée</option>
-                    <option value="réalisée">🟢 Réalisée</option>
-                  </select>
-                </div>
-
-                <div className="md:col-span-4 grid grid-cols-2 gap-2">
-                  <div className="space-y-1">
-                    <label className="block text-[11px] font-semibold text-slate-500 uppercase">Début <span className="text-red-500">*</span></label>
-                    <input
-                      id={`mul-activity-start-${indexInArray}`}
-                      type="date"
-                      value={activity.startDate}
-                      min={startDate || undefined}
-                      max={endDate || undefined}
-                      onChange={(e) => handleUpdateActivity(indexInArray, 'startDate', e.target.value)}
-                      onClick={(e) => (e.target as HTMLInputElement).showPicker?.()}
-                      className="w-full text-xs bg-white border border-slate-200 rounded-md p-1 focus:outline-none"
-                    />
-                  </div>
-                  <div className="space-y-1">
-                    <label className="block text-[11px] font-semibold text-slate-500 uppercase">Fin <span className="text-red-500">*</span></label>
-                    <input
-                      id={`mul-activity-end-${indexInArray}`}
-                      type="date"
-                      value={activity.endDate}
-                      min={activity.startDate || startDate || undefined}
-                      max={endDate || undefined}
-                      onChange={(e) => handleUpdateActivity(indexInArray, 'endDate', e.target.value)}
-                      onClick={(e) => (e.target as HTMLInputElement).showPicker?.()}
-                      className="w-full text-xs bg-white border border-slate-200 rounded-md p-1 focus:outline-none"
-                    />
-                  </div>
-                </div>
-
-                <div className="md:col-span-6 space-y-1">
-                  <label className="block text-[11px] font-semibold text-slate-500 uppercase">Résultat associé <span className="text-red-500">*</span></label>
-                  <input
-                    id={`mul-activity-result-${indexInArray}`}
-                    type="text"
-                    placeholder="Ex: 50 jeunes formés et insérés professionnellement..."
-                    value={activity.result}
-                    onChange={(e) => handleUpdateActivity(indexInArray, 'result', e.target.value)}
-                    className="w-full text-xs bg-white border border-slate-200 rounded-md p-2 focus:outline-none focus:ring-1 focus:ring-indigo-500"
-                  />
-                </div>
-
-                <div className="md:col-span-12 space-y-1">
-                  <label className="block text-[11px] font-semibold text-slate-500 uppercase">Bénéficiaires <span className="text-slate-400 font-normal">(Facultatif)</span></label>
-                  <ActivityBeneficiariesModal
-                    beneficiaries={activity.beneficiaries}
-                    onChange={(beneficiaries) => handleUpdateActivityBeneficiaries(indexInArray, beneficiaries)}
-                    inputIdPrefix={`mul-activity-beneficiary-${indexInArray}`}
-                  />
-                </div>
-              </div>
-            </div>
+            <ActivityCard
+              key={activity.id ?? `mul-act-${indexInArray}`}
+              activity={activity}
+              idPrefix="mul-activity"
+              position={indexInArray}
+              project={{ startDate, endDate }}
+              showErrors={showActivityErrors}
+              onChange={(patch) => handleUpdateActivity(indexInArray, patch)}
+              onRemove={() => handleRemoveActivity(indexInArray)}
+            />
           ))}
         </div>
 
-        <div className="flex justify-end pt-2 border-t border-slate-100">
-          <div className="text-xs text-slate-600 bg-slate-50 border border-slate-200 rounded-lg px-4 py-2">
-            Total bénéficiaires du projet :{' '}
-            <span className="font-bold text-indigo-700">{totalBeneficiariesCount}</span>
-          </div>
-        </div>
+        <ActivityTotalsSummary activities={activities} />
       </div>
 
       {/* BLOCK 9: Matériels */}

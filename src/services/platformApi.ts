@@ -32,6 +32,7 @@ import {
   mapApprovalRequest,
   materialMatchesApiPayload,
   materialToApiPayload,
+  planActivityPeriodChanges,
   projectToApiPayload,
   projectToUpdatePayload,
 } from './apiMappers';
@@ -57,11 +58,31 @@ export interface AuditLogQuery {
   sortOrder?: 'asc' | 'desc';
 }
 
+async function fetchActivities(projectId: string): Promise<ApiActivity[]> {
+  const list = await apiClient.get<{ data: ApiActivity[] }>(`/projects/${projectId}/activities`);
+  return list.data ?? [];
+}
+
+/**
+ * L'API refuse une période de projet qui laisse des activités dehors : celles-ci sont
+ * supprimées ou rouvertes avant, et leurs nouvelles dates partent avec le projet.
+ */
+async function updateProjectWithPeriod(project: Project) {
+  const plan = planActivityPeriodChanges(project, await fetchActivities(project.id));
+  for (const id of plan.removedIds) {
+    await apiClient.delete(`/projects/${project.id}/activities/${id}`);
+  }
+  for (const { id, payload } of plan.reopened) {
+    await apiClient.put(`/projects/${project.id}/activities/${id}`, payload);
+  }
+  return apiClient.putFull<ApiProject | { message: string }>(`/projects/${project.id}`, {
+    ...projectToUpdatePayload(project),
+    ...(plan.activityDates.length > 0 ? { activityDates: plan.activityDates } : {}),
+  });
+}
+
 async function syncActivities(projectId: string, project: Project): Promise<void> {
-  const list = await apiClient.get<{ data: ApiActivity[] }>(
-    `/projects/${projectId}/activities`
-  );
-  const serverActivities = list.data ?? [];
+  const serverActivities = await fetchActivities(projectId);
   const kept = new Set<string>();
 
   for (const activity of project.activities) {
@@ -147,10 +168,7 @@ export const platformApi = {
 
   async saveProject(project: Project, isEdit: boolean): Promise<SaveProjectResult> {
     if (isEdit) {
-      const { status, data } = await apiClient.putFull<ApiProject | { message: string }>(
-        `/projects/${project.id}`,
-        projectToUpdatePayload(project)
-      );
+      const { status, data } = await updateProjectWithPeriod(project);
       // Seuls les champs sensibles attendent la validation : activités et matériels
       // sont enregistrés directement, que la réponse soit 200 ou 202.
       await syncActivities(project.id, project);

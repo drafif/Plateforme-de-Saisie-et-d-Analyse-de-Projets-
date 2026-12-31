@@ -1,14 +1,61 @@
 import type { Activity, Material } from '@prisma/client';
 import type { Decimal } from '@prisma/client/runtime/library';
-import type { UpdateActivityInput } from '../schemas/activitySchemas';
 import type { UpdateMaterialInput } from '../schemas/materialSchemas';
+import { normalizeBeneficiaries, type StoredBeneficiary } from './activityBeneficiaries';
+
+/** Modification d'activité, bénéficiaires déjà résolus (prévu / réel). */
+export interface ActivityPatch {
+  label?: string;
+  status?: Activity['status'];
+  beneficiaries?: StoredBeneficiary[];
+  result?: string | null;
+  startDate?: string | null;
+  endDate?: string | null;
+}
 
 function formatActivityStatus(status: Activity['status']): string {
   return status === 'realisee' ? 'réalisée' : 'planifiée';
 }
 
-function sameCalendarDay(a: Date, isoDate: string): boolean {
-  return a.toISOString().slice(0, 10) === new Date(isoDate).toISOString().slice(0, 10);
+function formatDay(value: Date | string | null): string {
+  return value ? new Date(value).toISOString().slice(0, 10) : '—';
+}
+
+function sameCalendarDay(a: Date | null, isoDate: string | null): boolean {
+  return formatDay(a) === formatDay(isoDate);
+}
+
+function beneficiariesChanged(existing: Activity, next: StoredBeneficiary[]): boolean {
+  return (
+    JSON.stringify(normalizeBeneficiaries(existing.beneficiaries, existing.status)) !==
+    JSON.stringify(next)
+  );
+}
+
+function describeBeneficiaries(existing: Activity, next: StoredBeneficiary[]): string {
+  const before = new Map(
+    normalizeBeneficiaries(existing.beneficiaries, existing.status).map((b) => [b.label, b])
+  );
+  const changes: string[] = [];
+  const effectif = (n: number | null) => (n === null ? '—' : String(n));
+
+  for (const b of next) {
+    const old = before.get(b.label);
+    before.delete(b.label);
+    if (!old) {
+      changes.push(`${b.label} ajouté (prévu ${effectif(b.planned)}, réel ${effectif(b.actual)})`);
+      continue;
+    }
+    if (old.planned !== b.planned) {
+      changes.push(`${b.label} prévu ${effectif(old.planned)} → ${effectif(b.planned)}`);
+    }
+    if (old.actual !== b.actual) {
+      changes.push(`${b.label} réel ${effectif(old.actual)} → ${effectif(b.actual)}`);
+    }
+  }
+  for (const label of before.keys()) changes.push(`${label} retiré`);
+
+  return changes.length > 0 ? `bénéficiaires (${changes.join(' ; ')})` : 'bénéficiaires modifiés';
 }
 
 function decimalEquals(
@@ -22,14 +69,14 @@ function decimalEquals(
 
 export function activityUpdateHasChanges(
   existing: Activity,
-  validated: UpdateActivityInput
+  validated: ActivityPatch
 ): boolean {
   if (validated.label !== undefined && validated.label !== existing.label) return true;
   if (validated.status !== undefined && validated.status !== existing.status) return true;
   if (validated.result !== undefined && validated.result !== existing.result) return true;
   if (
     validated.beneficiaries !== undefined &&
-    JSON.stringify(validated.beneficiaries) !== JSON.stringify(existing.beneficiaries)
+    beneficiariesChanged(existing, validated.beneficiaries)
   ) {
     return true;
   }
@@ -44,7 +91,7 @@ export function activityUpdateHasChanges(
 
 export function describeActivityModification(
   existing: Activity,
-  validated: UpdateActivityInput
+  validated: ActivityPatch
 ): string {
   const changes: string[] = [];
 
@@ -61,18 +108,18 @@ export function describeActivityModification(
   }
   if (
     validated.beneficiaries !== undefined &&
-    JSON.stringify(validated.beneficiaries) !== JSON.stringify(existing.beneficiaries)
+    beneficiariesChanged(existing, validated.beneficiaries)
   ) {
-    changes.push('bénéficiaires modifiés');
+    changes.push(describeBeneficiaries(existing, validated.beneficiaries));
   }
   if (validated.startDate !== undefined && !sameCalendarDay(existing.startDate, validated.startDate)) {
     changes.push(
-      `date de début (${existing.startDate.toISOString().slice(0, 10)} → ${new Date(validated.startDate).toISOString().slice(0, 10)})`
+      `date de début (${formatDay(existing.startDate)} → ${formatDay(validated.startDate)})`
     );
   }
   if (validated.endDate !== undefined && !sameCalendarDay(existing.endDate, validated.endDate)) {
     changes.push(
-      `date de fin (${existing.endDate.toISOString().slice(0, 10)} → ${new Date(validated.endDate).toISOString().slice(0, 10)})`
+      `date de fin (${formatDay(existing.endDate)} → ${formatDay(validated.endDate)})`
     );
   }
 

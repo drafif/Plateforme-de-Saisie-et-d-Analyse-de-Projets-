@@ -24,8 +24,16 @@ import {
 import {
   BENEFICIARIES_REPORT_SCOPE_LABELS,
   buildBeneficiariesReportHtml,
+  escapeHtml,
   type BeneficiariesReportScope
 } from '../utils/beneficiariesReportTemplate';
+import {
+  formatActivityPeriod,
+  formatBeneficiaryLine,
+  formatHeadcount,
+  getBeneficiaryGap
+} from '../utils/activityBeneficiaries';
+import GapBadge from './GapBadge';
 import { PDF_PRINT_PAGE_STYLES, pdfPrintBannerHtml } from '../utils/pdfPrintTemplate';
 import {
   matchProject,
@@ -458,8 +466,8 @@ export default function Dashboard({
                 <th>Libellé</th>
                 <th>Résultat associé</th>
                 <th>Bénéficiaires</th>
-                <th style="width: 150px; text-align: center;">État</th>
-                <th style="width: 180px; text-align: center;">Période</th>
+                <th style="width: 90px; text-align: center;">État</th>
+                <th style="width: 120px; text-align: center;">Période</th>
               </tr>
             </thead>
             <tbody>
@@ -472,11 +480,11 @@ export default function Dashboard({
                 return `
                   <tr>
                     <td style="text-align: center;"><strong>${act.index}</strong></td>
-                    <td>${act.label || '-'}</td>
-                    <td>${act.result || '-'}</td>
-                    <td>${beneficiaries.length > 0 ? beneficiaries.map(b => `${b.label} (${b.count})`).join(', ') : '-'}</td>
+                    <td>${escapeHtml(act.label || '-')}</td>
+                    <td>${escapeHtml(act.result || 'Non renseigné')}</td>
+                    <td>${beneficiaries.length > 0 ? beneficiaries.map(b => escapeHtml(formatBeneficiaryLine(b, act.status))).join('<br>') : '-'}</td>
                     <td style="text-align: center;">${statusBadge}</td>
-                    <td style="text-align: center; font-family: monospace; font-size: 11px;">${act.startDate || '-'} à ${act.endDate || '-'}</td>
+                    <td style="text-align: center; font-family: monospace; font-size: 11px;">${formatActivityPeriod(act)}</td>
                   </tr>
                 `;
               }).join('')}
@@ -1981,23 +1989,36 @@ export default function Dashboard({
 
                           <div className="pl-1 space-y-1">
                             <span className="text-[10px] font-semibold text-slate-500 uppercase">Bénéficiaires</span>
-                            <div className="flex flex-wrap gap-1">
-                              {beneficiaries.length > 0 ? beneficiaries.map((beneficiary) => (
-                                <span key={`${act.id}-${beneficiary.label}`} className="px-1.5 py-0.5 bg-indigo-50 text-indigo-800 border border-indigo-100 rounded text-[10px]">
-                                  {beneficiary.label} <strong className="text-indigo-600">×{beneficiary.count}</strong>
-                                </span>
-                              )) : (
-                                <span className="text-[10px] text-slate-400 italic">Aucun bénéficiaire</span>
-                              )}
-                            </div>
+                            {beneficiaries.length > 0 ? (
+                              <table className="w-full text-[11px] bg-white border border-slate-200 rounded">
+                                <thead>
+                                  <tr className="text-left text-[10px] text-slate-500">
+                                    <th className="px-2 py-1 font-semibold">Type</th>
+                                    <th className="px-2 py-1 font-semibold text-right">Prévu</th>
+                                    {isCompleted && <th className="px-2 py-1 font-semibold text-right">Réel</th>}
+                                    {isCompleted && <th className="px-2 py-1 font-semibold text-right">Écart</th>}
+                                  </tr>
+                                </thead>
+                                <tbody>
+                                  {beneficiaries.map((beneficiary) => (
+                                    <tr key={`${act.id}-${beneficiary.label}`} className="border-t border-slate-100 text-slate-800">
+                                      <td className="px-2 py-1">{beneficiary.label}</td>
+                                      <td className="px-2 py-1 text-right">{formatHeadcount(beneficiary.planned)}</td>
+                                      {isCompleted && <td className="px-2 py-1 text-right font-semibold">{formatHeadcount(beneficiary.actual)}</td>}
+                                      {isCompleted && <td className="px-2 py-1 text-right"><GapBadge value={getBeneficiaryGap(beneficiary)} /></td>}
+                                    </tr>
+                                  ))}
+                                </tbody>
+                              </table>
+                            ) : (
+                              <span className="text-[10px] text-slate-400 italic">Aucun bénéficiaire</span>
+                            )}
                           </div>
 
-                          {act.startDate && (
-                            <div className="text-[10px] text-slate-500 font-mono flex items-center gap-1.5 pl-1 border-t pt-1.5 border-slate-200/50">
-                              <Calendar className="h-3.5 w-3.5 text-slate-400" />
-                              <span>Période de réalisation : {act.startDate} à {act.endDate}</span>
-                            </div>
-                          )}
+                          <div className="text-[10px] text-slate-500 font-mono flex items-center gap-1.5 pl-1 border-t pt-1.5 border-slate-200/50">
+                            <Calendar className="h-3.5 w-3.5 text-slate-400" />
+                            <span>Période de réalisation : {formatActivityPeriod(act)}</span>
+                          </div>
                         </div>
                       );
                     })}

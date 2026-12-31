@@ -4,12 +4,15 @@
  */
 
 import { activityIntersectsPeriod, getActivityBeneficiaries } from '../../data';
-import type { ActivityBeneficiary, Project } from '../../types';
+import type { ActivityBeneficiary, ActivityStatus, Project } from '../../types';
+import {
+  type BeneficiaryRow,
+  type BeneficiaryTotals,
+  computeBeneficiaryTotals,
+  toBeneficiaryRows
+} from '../../utils/activityBeneficiaries';
 
-type ActivityStatus = Project['activities'][number]['status'];
-
-export interface BeneficiariesReportBreakdown {
-  count: number;
+export interface BeneficiariesReportBreakdown extends BeneficiaryTotals {
   activities: number;
 }
 
@@ -25,18 +28,16 @@ export interface BeneficiariesReportActivity {
   startDate: string;
   endDate: string;
   beneficiaries: ActivityBeneficiary[];
-  total: number;
 }
 
 export interface BeneficiariesReportProject extends BeneficiariesReportBreakdown {
   project: Project;
-  categories: ActivityBeneficiary[];
   /** Activités de la période ayant au moins un bénéficiaire. */
   details: BeneficiariesReportActivity[];
 }
 
 export interface BeneficiariesReport {
-  totalCount: number;
+  totals: BeneficiaryTotals;
   /** Projets examinés, avec ou sans bénéficiaire. */
   projectsAnalyzed: number;
   /** Activités de la période, avec ou sans bénéficiaire. */
@@ -44,19 +45,37 @@ export interface BeneficiariesReport {
   activitiesWithBeneficiaries: number;
   categories: BeneficiariesReportCategory[];
   byProjectType: Record<Project['type'], BeneficiariesReportBreakdown & { projects: number }>;
-  byStatus: Record<ActivityStatus, BeneficiariesReportBreakdown>;
+  /** Activités ayant au moins un bénéficiaire, par statut. */
+  activitiesByStatus: Record<ActivityStatus, number>;
   projects: BeneficiariesReportProject[];
   activitiesWithoutBeneficiaries: Array<{ project: Project; activity: BeneficiariesReportActivity }>;
 }
 
-function toSortedCategories(counts: Map<string, number>): ActivityBeneficiary[] {
-  return [...counts]
-    .map(([label, count]) => ({ label, count }))
-    .sort((a, b) => b.count - a.count || a.label.localeCompare(b.label, 'fr'));
+const sum = (a: number | null, b: number | null) =>
+  a === null || b === null ? null : a + b;
+
+/** Une catégorie saisie deux fois dans une activité est regroupée. */
+function mergeByLabel(beneficiaries: ActivityBeneficiary[]): ActivityBeneficiary[] {
+  const merged = new Map<string, ActivityBeneficiary>();
+  beneficiaries.forEach((b) => {
+    const known = merged.get(b.label);
+    merged.set(
+      b.label,
+      known
+        ? { ...b, planned: sum(known.planned, b.planned), actual: sum(known.actual, b.actual) }
+        : b
+    );
+  });
+  return [...merged.values()];
+}
+
+function byHeadcount(a: BeneficiaryTotals, b: BeneficiaryTotals): number {
+  return b.actual - a.actual;
 }
 
 /**
- * Données du rapport de répartition des bénéficiaires d'ACTIVITÉS.
+ * Données du rapport de répartition des bénéficiaires d'ACTIVITÉS : réels des activités
+ * réalisées et leurs prévus. L'écart se lit par activité, dans le registre.
  * Les bénéficiaires de matériel (`Material.beneficiary`) sont une entité distincte, jamais lue ici.
  */
 export function computeBeneficiariesReport(
@@ -64,91 +83,87 @@ export function computeBeneficiariesReport(
   periodStart: string,
   periodEnd: string
 ): BeneficiariesReport {
-  const report: BeneficiariesReport = {
-    totalCount: 0,
-    projectsAnalyzed: projects.length,
-    activitiesAnalyzed: 0,
-    activitiesWithBeneficiaries: 0,
-    categories: [],
-    byProjectType: {
-      bilateral: { count: 0, activities: 0, projects: 0 },
-      multilateral: { count: 0, activities: 0, projects: 0 }
-    },
-    byStatus: {
-      réalisée: { count: 0, activities: 0 },
-      planifiée: { count: 0, activities: 0 }
-    },
-    projects: [],
-    activitiesWithoutBeneficiaries: []
-  };
-  const categories = new Map<string, BeneficiariesReportCategory>();
+  let activitiesAnalyzed = 0;
+  const activitiesWithoutBeneficiaries: BeneficiariesReport['activitiesWithoutBeneficiaries'] = [];
+  const reportProjects: BeneficiariesReportProject[] = [];
+  const categories = new Map<
+    string,
+    { rows: BeneficiaryRow[]; projectIds: Set<string> }
+  >();
 
   projects.forEach((project) => {
-    const projectCounts = new Map<string, number>();
     const details: BeneficiariesReportActivity[] = [];
 
     project.activities.forEach((act) => {
-      if (!activityIntersectsPeriod(act, periodStart, periodEnd)) return;
-      report.activitiesAnalyzed += 1;
+      if (!activityIntersectsPeriod(act, periodStart, periodEnd, project)) return;
+      activitiesAnalyzed += 1;
 
-      // Une catégorie saisie deux fois dans une activité est regroupée.
-      const activityCounts = new Map<string, number>();
-      getActivityBeneficiaries(act).forEach(({ label, count }) => {
-        activityCounts.set(label, (activityCounts.get(label) ?? 0) + count);
-      });
-      const beneficiaries = toSortedCategories(activityCounts);
-      const total = beneficiaries.reduce((sum, b) => sum + b.count, 0);
       const activity: BeneficiariesReportActivity = {
         index: act.index,
         label: act.label,
         status: act.status,
         startDate: act.startDate,
         endDate: act.endDate,
-        beneficiaries,
-        total
+        beneficiaries: mergeByLabel(getActivityBeneficiaries(act))
       };
-
-      if (total === 0) {
-        report.activitiesWithoutBeneficiaries.push({ project, activity });
+      if (activity.beneficiaries.length === 0) {
+        activitiesWithoutBeneficiaries.push({ project, activity });
         return;
       }
 
       details.push(activity);
-      beneficiaries.forEach(({ label, count }) => {
-        const category = categories.get(label) ?? { label, count: 0, activities: 0, projects: 0 };
-        category.count += count;
-        category.activities += 1;
-        if (!projectCounts.has(label)) category.projects += 1;
-        categories.set(label, category);
-        projectCounts.set(label, (projectCounts.get(label) ?? 0) + count);
+      toBeneficiaryRows([activity]).forEach((row) => {
+        const category = categories.get(row.label) ?? { rows: [], projectIds: new Set() };
+        category.rows.push(row);
+        category.projectIds.add(project.id);
+        categories.set(row.label, category);
       });
-
-      const status = report.byStatus[act.status];
-      status.count += total;
-      status.activities += 1;
     });
 
     if (details.length === 0) return;
-
-    const count = details.reduce((sum, a) => sum + a.total, 0);
-    report.totalCount += count;
-    report.activitiesWithBeneficiaries += details.length;
-    const type = report.byProjectType[project.type];
-    type.count += count;
-    type.activities += details.length;
-    type.projects += 1;
-    report.projects.push({
+    reportProjects.push({
       project,
-      count,
+      ...computeBeneficiaryTotals(toBeneficiaryRows(details)),
       activities: details.length,
-      categories: toSortedCategories(projectCounts),
       details: details.sort((a, b) => a.index - b.index)
     });
   });
 
-  report.projects.sort((a, b) => b.count - a.count);
-  report.categories = [...categories.values()].sort(
-    (a, b) => b.count - a.count || a.label.localeCompare(b.label, 'fr')
-  );
-  return report;
+  const allDetails = reportProjects.flatMap((p) => p.details);
+  const breakdownByType = (type: Project['type']) => {
+    const matching = reportProjects.filter((p) => p.project.type === type);
+    const details = matching.flatMap((p) => p.details);
+    return {
+      ...computeBeneficiaryTotals(toBeneficiaryRows(details)),
+      activities: details.length,
+      projects: matching.length
+    };
+  };
+  const countStatus = (status: ActivityStatus) =>
+    allDetails.filter((a) => a.status === status).length;
+
+  return {
+    totals: computeBeneficiaryTotals(toBeneficiaryRows(allDetails)),
+    projectsAnalyzed: projects.length,
+    activitiesAnalyzed,
+    activitiesWithBeneficiaries: allDetails.length,
+    categories: [...categories]
+      .map(([label, { rows, projectIds }]) => ({
+        label,
+        ...computeBeneficiaryTotals(rows),
+        activities: rows.length,
+        projects: projectIds.size
+      }))
+      .sort((a, b) => byHeadcount(a, b) || a.label.localeCompare(b.label, 'fr')),
+    byProjectType: {
+      bilateral: breakdownByType('bilateral'),
+      multilateral: breakdownByType('multilateral')
+    },
+    activitiesByStatus: {
+      réalisée: countStatus('réalisée'),
+      planifiée: countStatus('planifiée')
+    },
+    projects: reportProjects.sort(byHeadcount),
+    activitiesWithoutBeneficiaries
+  };
 }

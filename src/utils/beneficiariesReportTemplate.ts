@@ -8,7 +8,13 @@ import type {
   BeneficiariesReportActivity
 } from '../hooks/dashboard/computeBeneficiariesReport';
 import { getProjectDisplayCode } from '../projectDisplayCode';
-import type { ActivityBeneficiary, Project } from '../types';
+import type { Project } from '../types';
+import {
+  type BeneficiaryTotals,
+  formatGap,
+  formatHeadcount,
+  getBeneficiaryGap
+} from './activityBeneficiaries';
 import { PDF_PRINT_PAGE_STYLES, pdfPrintBannerHtml } from './pdfPrintTemplate';
 
 export type BeneficiariesReportScope = 'all' | 'bilateral' | 'multilateral';
@@ -30,7 +36,7 @@ const REPORT_STYLES = `
   .report-heading h1 { font-size: 18px; font-weight: 800; color: #0f172a; margin: 0 0 10px; }
   .badge { display: inline-block; background: #eef2ff; color: #4f46e5; border: 1px solid #c7d2fe; padding: 6px 12px; border-radius: 6px; font-weight: 700; }
   .note { font-size: 10px; color: #64748b; margin: 0 0 20px; }
-  .grid-kpi { display: grid; grid-template-columns: repeat(5, 1fr); gap: 10px; margin-bottom: 25px; }
+  .grid-kpi { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; margin-bottom: 25px; }
   .kpi-card { border: 1px solid #e2e8f0; background: #f8fafc; border-radius: 8px; padding: 10px; text-align: center; }
   .kpi-card span { display: block; font-size: 9px; text-transform: uppercase; color: #64748b; font-weight: 600; }
   .kpi-card div { font-size: 18px; font-weight: 800; color: #0f172a; margin-top: 4px; }
@@ -67,11 +73,6 @@ export function escapeHtml(value: unknown): string {
   return String(value ?? '').replace(/[&<>"']/g, (char) => HTML_ENTITIES[char]);
 }
 
-const formatCount = (value: number) => value.toLocaleString('fr-TN');
-
-const formatShare = (value: number, total: number) =>
-  `${(total > 0 ? (value / total) * 100 : 0).toFixed(1).replace('.', ',')} %`;
-
 /** `AAAA-MM-JJ…` → `JJ/MM/AAAA`, sans décalage de fuseau horaire. */
 function formatDate(value: string): string {
   const match = /^(\d{4})-(\d{2})-(\d{2})/.exec(value || '');
@@ -81,8 +82,12 @@ function formatDate(value: string): string {
 const formatDates = (activity: BeneficiariesReportActivity) =>
   `${formatDate(activity.startDate)}<br>${formatDate(activity.endDate)}`;
 
-const formatCategories = (items: ActivityBeneficiary[]) =>
-  items.map((b) => `${escapeHtml(b.label)} : <strong>${formatCount(b.count)}</strong>`).join('<br>');
+const numCell = (value: string | number) => `<td class="num">${value}</td>`;
+
+const TOTALS_HEADERS = ['#Prévu', '#Réel'];
+
+const totalsCells = (t: BeneficiaryTotals) =>
+  numCell(formatHeadcount(t.planned)) + numCell(`<strong>${formatHeadcount(t.actual)}</strong>`);
 
 function projectName(project: Project): string {
   return escapeHtml(project.type === 'bilateral' ? project.acronym || project.name : project.name);
@@ -103,8 +108,8 @@ function table(headers: string[], rows: string, emptyMessage: string): string {
 const section = (title: string, content: string) =>
   `<section class="section"><h2>${title}</h2>${content}</section>`;
 
-const kpi = (label: string, value: number, detail = '') =>
-  `<div class="kpi-card"><span>${label}</span><div>${formatCount(value)}</div><small>${detail}</small></div>`;
+const kpi = (label: string, value: string, detail = '') =>
+  `<div class="kpi-card"><span>${label}</span><div>${value}</div><small>${detail}</small></div>`;
 
 export function buildBeneficiariesReportHtml(
   report: BeneficiariesReport,
@@ -114,46 +119,48 @@ export function buildBeneficiariesReportHtml(
     generatedAt?: Date;
   }
 ): string {
-  const { totalCount } = report;
+  const { totals } = report;
   const noData = "Aucun bénéficiaire d'activité déclaré";
-  const average =
-    report.projects.length > 0 ? Math.round(totalCount / report.projects.length) : 0;
 
   const categoryRows = report.categories
-    .map((c) => `<tr><td><strong>${escapeHtml(c.label)}</strong></td><td class="num">${formatCount(c.count)}</td><td class="num">${formatShare(c.count, totalCount)}</td><td class="num">${c.activities}</td><td class="num">${c.projects}</td></tr>`)
+    .map((c) => `<tr><td><strong>${escapeHtml(c.label)}</strong></td>${totalsCells(c)}${numCell(c.activities)}${numCell(c.projects)}</tr>`)
     .join('');
   const categoryTotal = categoryRows
-    ? `<tr class="total-row"><td>Total (sans double compte)</td><td class="num">${formatCount(totalCount)}</td><td class="num">${formatShare(totalCount, totalCount)}</td><td class="num">${report.activitiesWithBeneficiaries}</td><td class="num">${report.projects.length}</td></tr>`
+    ? `<tr class="total-row"><td>Total (activités et projets sans double compte)</td>${totalsCells(totals)}${numCell(report.activitiesWithBeneficiaries)}${numCell(report.projects.length)}</tr>`
     : '';
 
   const types: Project['type'][] = scope === 'all' ? ['bilateral', 'multilateral'] : [scope];
   const typeRows = types
     .map((type) => {
       const t = report.byProjectType[type];
-      return `<tr><td>${TYPE_LABELS[type]}</td><td class="num">${formatCount(t.count)}</td><td class="num">${formatShare(t.count, totalCount)}</td><td class="num">${t.activities}</td><td class="num">${t.projects}</td></tr>`;
+      return `<tr><td>${TYPE_LABELS[type]}</td>${totalsCells(t)}${numCell(t.activities)}${numCell(t.projects)}</tr>`;
     })
     .join('');
 
-  const statusRows = ([
-    ['réalisée', 'Réalisée'],
-    ['planifiée', 'Planifiée (effectif prévu)']
-  ] as const)
-    .map(([status, label]) => {
-      const s = report.byStatus[status];
-      return `<tr><td>${label}</td><td class="num">${formatCount(s.count)}</td><td class="num">${formatShare(s.count, totalCount)}</td><td class="num">${s.activities}</td></tr>`;
-    })
-    .join('');
+  const statusRows =
+    `<tr><td>Réalisée</td>${numCell(report.activitiesByStatus.réalisée)}</tr>` +
+    `<tr><td>Planifiée</td>${numCell(report.activitiesByStatus.planifiée)}</tr>`;
 
   const projectRows = report.projects
-    .map((p) => `<tr><td><strong>${projectReference(p.project)}</strong></td><td class="nowrap">${TYPE_LABELS[p.project.type]}</td><td>${formatCategories(p.categories)}</td><td class="num">${p.activities}</td><td class="num"><strong>${formatCount(p.count)}</strong></td><td class="num">${formatShare(p.count, totalCount)}</td></tr>`)
+    .map((p) => `<tr><td><strong>${projectReference(p.project)}</strong></td><td class="nowrap">${TYPE_LABELS[p.project.type]}</td>${totalsCells(p)}${numCell(p.activities)}</tr>`)
     .join('');
 
   const activityRows = report.projects
     .map((p) => {
       const rows = p.details
-        .map((a) => `<tr><td class="num">${a.index}</td><td>${escapeHtml(a.label || '—')}</td><td class="nowrap">${formatDates(a)}</td><td class="nowrap">${escapeHtml(a.status)}</td><td>${formatCategories(a.beneficiaries)}</td><td class="num"><strong>${formatCount(a.total)}</strong></td></tr>`)
+        .map((a) => {
+          const span = ` rowspan="${a.beneficiaries.length}"`;
+          return a.beneficiaries
+            .map((b, i) => {
+              const activityCells = i === 0
+                ? `<td class="num"${span}>${a.index}</td><td${span}>${escapeHtml(a.label || '—')}</td><td class="nowrap"${span}>${formatDates(a)}</td><td class="nowrap"${span}>${escapeHtml(a.status)}</td>`
+                : '';
+              return `<tr>${activityCells}<td>${escapeHtml(b.label)}</td>${numCell(formatHeadcount(b.planned))}${numCell(formatHeadcount(b.actual))}${numCell(formatGap(getBeneficiaryGap(b)))}</tr>`;
+            })
+            .join('');
+        })
         .join('');
-      return `<tr class="project-row"><td colspan="5">${projectReference(p.project)}</td><td class="num">${formatCount(p.count)}</td></tr>${rows}`;
+      return `<tr class="project-row"><td colspan="8">${projectReference(p.project)}</td></tr>${rows}`;
     })
     .join('');
 
@@ -175,19 +182,17 @@ export function buildBeneficiariesReportHtml(
     <h1>Rapport de répartition des bénéficiaires d'activités</h1>
     <div class="badge">${BENEFICIARIES_REPORT_SCOPE_LABELS[scope]} · ${escapeHtml(periodDisplay)}</div>
   </header>
-  <p class="note">Ce rapport porte uniquement sur les bénéficiaires d'activités ; les bénéficiaires de matériel n'y sont pas comptés. Une activité est retenue si ses dates recoupent la période. Une personne ayant participé à plusieurs activités est comptée à chaque participation.</p>
+  <p class="note">Ce rapport porte uniquement sur les bénéficiaires d'activités ; les bénéficiaires de matériel n'y sont pas comptés. Les totaux prévu et réel portent sur les activités réalisées ; l'écart (réel − prévu) est donné par activité dans le registre détaillé, avec le prévu des activités planifiées. Une activité est retenue si ses dates, ou à défaut celles du projet, recoupent la période. Une personne ayant participé à plusieurs activités est comptée à chaque participation.${totals.actualWithoutPlan > 0 ? ` Le total prévu ne couvre pas ${formatHeadcount(totals.actualWithoutPlan)} bénéficiaires réels dont le prévu est inconnu (—).` : ''}</p>
   <div class="grid-kpi">
-    ${kpi("Bénéficiaires d'activités", totalCount)}
-    ${kpi('Catégories', report.categories.length)}
-    ${kpi('Projets concernés', report.projects.length, `sur ${report.projectsAnalyzed}`)}
-    ${kpi('Activités concernées', report.activitiesWithBeneficiaries, `sur ${report.activitiesAnalyzed}`)}
-    ${kpi('Moyenne par projet', average, 'projets concernés')}
+    ${kpi('Réels', formatHeadcount(totals.actual), 'activités réalisées')}
+    ${kpi('Prévus', formatHeadcount(totals.planned), 'activités réalisées')}
+    ${kpi('Activités concernées', formatHeadcount(report.activitiesWithBeneficiaries), `sur ${report.activitiesAnalyzed} · ${report.projects.length} projet(s) sur ${report.projectsAnalyzed}`)}
   </div>
-  ${section('1. Répartition par catégorie', table(['Catégorie', '#Effectif', '#Part', '#Activités', '#Projets'], categoryRows + categoryTotal, noData))}
-  ${section('2. Répartition par type de projet', table(['Type de projet', '#Effectif', '#Part', '#Activités', '#Projets'], typeRows, noData))}
-  ${section("3. Répartition par statut d'activité", table(['Statut', '#Effectif', '#Part', '#Activités'], statusRows, noData))}
-  ${section('4. Synthèse par projet', table(['Projet', 'Type', 'Détail par catégorie', '#Activités', '#Effectif', '#Part'], projectRows, noData))}
-  ${section('5. Registre détaillé des activités', table(['#N°', 'Activité', 'Début / Fin', 'Statut', "Bénéficiaires d'activité", '#Total'], activityRows, noData))}
+  ${section('1. Répartition par catégorie', table(['Catégorie', ...TOTALS_HEADERS, '#Activités', '#Projets'], categoryRows + categoryTotal, noData))}
+  ${section('2. Répartition par type de projet', table(['Type de projet', ...TOTALS_HEADERS, '#Activités', '#Projets'], typeRows, noData))}
+  ${section("3. Répartition par statut d'activité", table(['Statut', '#Activités'], statusRows, noData))}
+  ${section('4. Synthèse par projet', table(['Projet', 'Type', ...TOTALS_HEADERS, '#Activités'], projectRows, noData))}
+  ${section('5. Registre détaillé des activités', table(['#N°', 'Activité', 'Début / Fin', 'Statut', 'Type de bénéficiaire', '#Prévu', '#Réel', '#Écart'], activityRows, noData))}
   ${section('6. Activités sans bénéficiaire déclaré', table(['Projet', '#N°', 'Activité', 'Début / Fin', 'Statut'], missingRows, 'Aucune : toutes les activités de la période ont au moins un bénéficiaire'))}
   <div class="footer-print">Rapport généré le ${generatedAt.toLocaleDateString('fr-FR')}</div>
   <script>window.onload = function () { setTimeout(function () { window.print(); }, 300); };</script>

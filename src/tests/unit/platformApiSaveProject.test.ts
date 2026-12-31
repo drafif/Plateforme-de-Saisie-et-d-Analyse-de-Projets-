@@ -79,4 +79,74 @@ describe('platformApi.saveProject', () => {
 
     expect(putFull.mock.calls[0][1]).toMatchObject({ budgetTND: 5, budgetDevise: null, description: null });
   });
+
+  test('projet reporté : retire, rouvre ou décale les activités hors période', async () => {
+    const id = (n: number) => `${n}3333333-3333-4333-8333-333333333333`;
+    const server = (n: number, status: string) => ({
+      id: id(n), projectId: PROJECT_ID, activityIndex: n, label: `A${n}`, status, result: 'OK',
+      beneficiaries: [{ label: 'jeune', planned: 5, actual: status === 'realisee' ? 4 : null, count: 5 }],
+      startDate: '2025-02-01T00:00:00.000Z', endDate: '2025-03-01T00:00:00.000Z',
+    });
+    vi.spyOn(apiClient, 'get').mockImplementation(async (url: string) => {
+      if (url.endsWith('/materials')) return { data: [] } as never;
+      if (url.endsWith('/activities')) {
+        return { data: [server(1, 'planifiee'), server(2, 'planifiee'), server(3, 'realisee')] } as never;
+      }
+      return { ...project, activities: [], materials: [] } as never;
+    });
+    const del = vi.spyOn(apiClient, 'delete').mockResolvedValue(undefined as never);
+    const putFull = vi
+      .spyOn(apiClient, 'putFull')
+      .mockResolvedValue({ status: 200, data: { id: PROJECT_ID } } as never);
+    const edited = (n: number, startDate: string, endDate: string) => ({
+      id: id(n), index: n, label: `A${n}`, status: 'planifiée' as const, result: 'OK',
+      beneficiaries: [{ label: 'jeune', planned: 5, actual: null }], startDate, endDate,
+    });
+
+    await platformApi.saveProject({
+      ...project,
+      startDate: '2026-01-01',
+      endDate: '2026-12-31',
+      activities: [edited(2, '2026-02-01', '2026-03-01'), edited(3, '', '')],
+    }, true);
+
+    expect(del.mock.calls[0][0]).toContain(id(1));
+    expect(vi.mocked(apiClient.put).mock.calls[0]).toEqual([
+      `/projects/${PROJECT_ID}/activities/${id(3)}`,
+      { status: 'planifiee', beneficiaries: [{ label: 'jeune', planned: 5, actual: null }] },
+    ]);
+    expect(putFull.mock.calls[0][1]).toMatchObject({
+      activityDates: [
+        { id: id(2), startDate: '2026-02-01T12:00:00.000Z', endDate: '2026-03-01T12:00:00.000Z' },
+        { id: id(3), startDate: null, endDate: null },
+      ],
+    });
+  });
+
+  test('modification : une activité inchangée n’est pas renvoyée', async () => {
+    const activityId = '43333333-3333-4333-8333-333333333333';
+    vi.spyOn(apiClient, 'get').mockImplementation(async (url: string) => {
+      if (url.endsWith('/materials')) return { data: [serverMaterial] } as never;
+      if (url.endsWith('/activities')) {
+        return { data: [{
+          id: activityId, projectId: PROJECT_ID, activityIndex: 1, label: 'Atelier', status: 'planifiee',
+          beneficiaries: [], result: null, startDate: null, endDate: null,
+        }] } as never;
+      }
+      return { ...project, activities: [], materials: [] } as never;
+    });
+    const putFull = vi
+      .spyOn(apiClient, 'putFull')
+      .mockResolvedValue({ status: 200, data: { id: PROJECT_ID } } as never);
+    vi.mocked(apiClient.put).mockClear();
+
+    await platformApi.saveProject({
+      ...project,
+      materials: [serverMaterial],
+      activities: [{ id: activityId, index: 1, label: 'Atelier', status: 'planifiée', beneficiaries: [], result: '', startDate: '', endDate: '' }],
+    }, true);
+
+    expect(apiClient.put).not.toHaveBeenCalled();
+    expect(putFull.mock.calls[0][1]).not.toHaveProperty('activityDates');
+  });
 });

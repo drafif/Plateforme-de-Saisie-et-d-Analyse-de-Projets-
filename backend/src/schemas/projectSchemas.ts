@@ -94,6 +94,20 @@ export const CreateProjectSchema = z
   ])
   .superRefine((data, ctx) => addProjectRefinements(data, ctx));
 
+/**
+ * Dates d'activités enregistrées avec celles du projet : permet de décaler ou raccourcir
+ * le projet et ses activités en une seule opération.
+ */
+const activityDates = z
+  .array(
+    z.object({
+      id: z.string().min(1),
+      startDate: isoDateTime.nullable().optional(),
+      endDate: isoDateTime.nullable().optional(),
+    })
+  )
+  .optional();
+
 /** En modification, `null` vide un champ facultatif (absent = inchangé). */
 const clearableText = z.string().nullable().optional();
 const clearableBudget = {
@@ -104,6 +118,7 @@ const clearableBudget = {
 export const UpdateProjectBilateralSchema = ProjectBilateralObjectSchema.partial().extend(
   {
     type: z.literal('bilateral'),
+    activityDates,
     ...clearableBudget,
     budgetTND: ProjectBaseSchema.shape.budgetTND.nullable(),
     acronym: clearableText,
@@ -114,6 +129,7 @@ export const UpdateProjectBilateralSchema = ProjectBilateralObjectSchema.partial
 export const UpdateProjectMultilateralSchema =
   ProjectMultilateralObjectSchema.partial().extend({
     type: z.literal('multilateral'),
+    activityDates,
     ...clearableBudget,
     acronym: clearableText,
     programName: clearableText,

@@ -4,14 +4,25 @@ import {
   UpdateActivitySchema,
 } from '../schemas/activitySchemas';
 import {
+  normalizeBeneficiaries,
+  resolveBeneficiaries,
+  toBeneficiariesJson,
+} from '../utils/activityBeneficiaries';
+import { assertActivityRules, assertPlannedUnchanged } from '../utils/activityRules';
+import {
   activityUpdateHasChanges,
   describeActivityModification,
+  type ActivityPatch,
 } from '../utils/entityAuditDescriptions';
 import { getProjectLabel } from '../utils/projectAuditLabels';
 import { AuditService } from './auditService';
 import { assertProjectExists } from './projectAccess';
 
 const auditService = new AuditService();
+
+function toDate(value: string | null | undefined): Date | null {
+  return value ? new Date(value) : null;
+}
 
 export class ActivityService {
   async listByProject(projectId: string, userId: string, isAdmin: boolean) {
@@ -38,6 +49,9 @@ export class ActivityService {
       assertProjectExists(project);
 
       const validated = CreateActivitySchema.parse(data);
+      const beneficiaries = resolveBeneficiaries(validated.beneficiaries, validated.status);
+      assertActivityRules({ ...validated, beneficiaries }, project);
+
       const maxIndex = await tx.activity.aggregate({
         where: { projectId },
         _max: { activityIndex: true },
@@ -50,10 +64,10 @@ export class ActivityService {
           activityIndex,
           label: validated.label,
           status: validated.status,
-          beneficiaries: validated.beneficiaries,
+          beneficiaries: toBeneficiariesJson(beneficiaries),
           result: validated.result,
-          startDate: new Date(validated.startDate),
-          endDate: new Date(validated.endDate),
+          startDate: toDate(validated.startDate),
+          endDate: toDate(validated.endDate),
         },
       });
 
@@ -88,10 +102,33 @@ export class ActivityService {
         throw new Error('Activité non trouvée');
       }
 
-      const validated = UpdateActivitySchema.parse(data);
+      const input = UpdateActivitySchema.parse(data);
+      const status = input.status ?? existing.status;
+      const previous = normalizeBeneficiaries(existing.beneficiaries, existing.status);
+      const beneficiaries = resolveBeneficiaries(input.beneficiaries ?? previous, status, previous);
+      const { beneficiaries: _input, ...fields } = input;
+      const validated: ActivityPatch = {
+        ...fields,
+        ...(JSON.stringify(beneficiaries) !== JSON.stringify(previous) ? { beneficiaries } : {}),
+      };
 
       if (!activityUpdateHasChanges(existing, validated)) {
         return existing;
+      }
+
+      // Les règles portent sur l'état final, pas seulement sur les champs reçus
+      assertActivityRules(
+        {
+          status,
+          beneficiaries,
+          result: validated.result !== undefined ? validated.result : existing.result,
+          startDate: validated.startDate !== undefined ? validated.startDate : existing.startDate,
+          endDate: validated.endDate !== undefined ? validated.endDate : existing.endDate,
+        },
+        project
+      );
+      if (existing.status === 'realisee' && status === 'realisee') {
+        assertPlannedUnchanged(previous, beneficiaries);
       }
 
       const activity = await tx.activity.update({
@@ -100,14 +137,14 @@ export class ActivityService {
           ...(validated.label !== undefined ? { label: validated.label } : {}),
           ...(validated.status !== undefined ? { status: validated.status } : {}),
           ...(validated.beneficiaries !== undefined
-            ? { beneficiaries: validated.beneficiaries }
+            ? { beneficiaries: toBeneficiariesJson(validated.beneficiaries) }
             : {}),
           ...(validated.result !== undefined ? { result: validated.result } : {}),
           ...(validated.startDate !== undefined
-            ? { startDate: new Date(validated.startDate) }
+            ? { startDate: toDate(validated.startDate) }
             : {}),
           ...(validated.endDate !== undefined
-            ? { endDate: new Date(validated.endDate) }
+            ? { endDate: toDate(validated.endDate) }
             : {}),
         },
       });

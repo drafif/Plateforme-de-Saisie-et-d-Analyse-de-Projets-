@@ -7,6 +7,7 @@ import {
   buildProjectPdfExportDescription,
   getProjectLabel,
 } from '../utils/projectAuditLabels';
+import { presentProject } from '../utils/activityBeneficiaries';
 import activityRoutes from './activities';
 import materialRoutes from './materials';
 
@@ -20,7 +21,7 @@ router.get('/', authenticateToken, async (req, res, next) => {
       req.user!.userId,
       isAdmin
     );
-    res.json({ data: projects, total: projects.length });
+    res.json({ data: projects.map(presentProject), total: projects.length });
   } catch (error) {
     next(error);
   }
@@ -38,7 +39,7 @@ router.post('/', authenticateToken, withCrudLimiter, async (req, res, next) => {
       res.status(202).json({ message: 'Demande de création soumise en attente de validation' });
       return;
     }
-    res.status(201).json(result);
+    res.status(201).json(presentProject(result));
   } catch (error) {
     next(error);
   }
@@ -96,7 +97,7 @@ router.get(
         req.user!.userId,
         isAdmin
       );
-      res.json(project);
+      res.json(presentProject(project));
     } catch (error) {
       next(error);
     }
@@ -123,7 +124,7 @@ router.put(
         res.status(202).json({ message: 'Demande de modification soumise en attente de validation' });
         return;
       }
-      res.json(result);
+      res.json(presentProject(result));
     } catch (error) {
       next(error);
     }

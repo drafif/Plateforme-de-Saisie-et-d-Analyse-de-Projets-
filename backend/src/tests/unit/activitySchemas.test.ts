@@ -126,13 +126,48 @@ describe('CreateActivitySchema', () => {
     }
   });
 
-  test('rejette un résultat vide', () => {
-    const result = CreateActivitySchema.safeParse({ ...validActivity, result: '' });
+  test('seul le libellé est obligatoire, l’état vaut planifiee par défaut', () => {
+    expect(CreateActivitySchema.parse({ label: 'Atelier' })).toEqual({
+      label: 'Atelier',
+      status: 'planifiee',
+      beneficiaries: [],
+    });
+  });
+
+  test('un résultat vide devient null', () => {
+    expect(CreateActivitySchema.parse({ ...validActivity, result: ' ' }).result).toBeNull();
+  });
+
+  test('une activité réalisée exige dates, résultat et effectifs réels', () => {
+    const result = CreateActivitySchema.safeParse({
+      label: 'Atelier',
+      status: 'realisee',
+      beneficiaries: [{ label: 'jeune', planned: 10 }],
+    });
 
     expect(result.success).toBe(false);
     if (!result.success) {
-      expect(result.error.issues[0]?.message).toBe('Résultat obligatoire');
+      expect(result.error.issues.map((i) => i.path[0])).toEqual([
+        'startDate',
+        'endDate',
+        'result',
+        'beneficiaries',
+      ]);
     }
+  });
+
+  test('refuse une fin future seulement si l’activité est réalisée', () => {
+    const future = { ...validActivity, endDate: '2999-01-01T00:00:00.000Z' };
+    expect(CreateActivitySchema.safeParse(future).success).toBe(true);
+    expect(CreateActivitySchema.safeParse({ ...future, status: 'realisee' }).success).toBe(false);
+  });
+
+  test('refuse un type de bénéficiaire en double et un prévu à 0', () => {
+    const parse = (beneficiaries: unknown) =>
+      CreateActivitySchema.safeParse({ ...validActivity, beneficiaries }).success;
+    expect(parse([{ label: 'jeune', planned: 1 }, { label: 'Jeune ', planned: 2 }])).toBe(false);
+    expect(parse([{ label: 'jeune', planned: 0 }])).toBe(false);
+    expect(parse([{ label: 'jeune' }])).toBe(false);
   });
 
   test('rejette une date non ISO 8601', () => {

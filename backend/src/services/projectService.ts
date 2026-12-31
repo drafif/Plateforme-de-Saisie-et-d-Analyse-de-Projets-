@@ -15,7 +15,9 @@ import {
 } from '../utils/projectAuditLabels';
 import { closePendingRequests, extractSensitiveChanges } from '../utils/approvalValues';
 import { generateNextDisplayCode } from '../utils/projectDisplayCode';
+import { assertActivitiesWithinPeriod } from '../utils/activityRules';
 import { assertCanModifyProject } from './projectAccess';
+import { applyActivityPeriod } from './projectActivityPeriod';
 import {
   applyProjectDateUpdate,
   mapCreateProjectToDb,
@@ -134,7 +136,8 @@ export class ProjectService {
     // UC3 — Interception CREATE pour profil user
     if (userProfile === 'user') {
       const validated = CreateProjectSchema.parse(data);
-      ProjectEntitiesPayloadSchema.parse(data);
+      const { activities } = ProjectEntitiesPayloadSchema.parse(data);
+      assertActivitiesWithinPeriod(activities, validated);
       await assertPartnerFieldsInReferential(validated);
 
       await prisma.projectApprovalRequest.create({
@@ -221,6 +224,7 @@ export class ProjectService {
 
       const validated = UpdateProjectSchema.parse(data);
       await assertPartnerFieldsInReferential(validated, existing);
+      await applyActivityPeriod(tx, existing, validated);
 
       // UC2 — Interception UPDATE pour profil user
       if (userProfile === 'user') {

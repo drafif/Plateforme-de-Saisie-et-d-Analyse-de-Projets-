@@ -3,6 +3,7 @@
  * SPDX-License-Identifier: Apache-2.0
  */
 
+import { isActivityWithinProjectPeriod, normalizeActivityBeneficiaries } from '../data';
 import { mergeDashboardVisibility } from '../dashboard/dashboardVisibilityCatalog';
 import type {
   ActivityBilateral,
@@ -26,10 +27,10 @@ export interface ApiActivity {
   activityIndex: number;
   label: string;
   status: 'planifiee' | 'realisee';
-  beneficiaries: { label: string; count: number }[];
-  result: string;
-  startDate: string;
-  endDate: string;
+  beneficiaries: unknown;
+  result: string | null;
+  startDate: string | null;
+  endDate: string | null;
 }
 
 export interface ApiMaterial {
@@ -128,15 +129,16 @@ function mapActivityStatusToApi(status: 'planifiée' | 'réalisée'): 'planifiee
 }
 
 function mapActivity(act: ApiActivity): ActivityBilateral {
+  const status = mapActivityStatusToUi(act.status);
   return {
     id: act.id,
     index: act.activityIndex,
     label: act.label,
-    status: mapActivityStatusToUi(act.status),
-    beneficiaries: act.beneficiaries ?? [],
-    result: act.result,
-    startDate: act.startDate.slice(0, 10),
-    endDate: act.endDate.slice(0, 10),
+    status,
+    beneficiaries: normalizeActivityBeneficiaries(act.beneficiaries, status),
+    result: act.result ?? '',
+    startDate: act.startDate?.slice(0, 10) ?? '',
+    endDate: act.endDate?.slice(0, 10) ?? '',
   };
 }
 
@@ -350,31 +352,57 @@ export function activityToApiPayload(
   activity: ActivityBilateral | ActivityMultilateral
 ): Record<string, unknown> {
   return {
-    label: activity.label,
+    label: activity.label.trim(),
     status: mapActivityStatusToApi(activity.status),
-    beneficiaries: activity.beneficiaries,
-    result: activity.result,
-    startDate: toIsoDateTime(activity.startDate),
-    endDate: toIsoDateTime(activity.endDate),
+    beneficiaries: normalizeActivityBeneficiaries(activity.beneficiaries, activity.status),
+    result: activity.result.trim() || null,
+    startDate: activity.startDate ? toIsoDateTime(activity.startDate) : null,
+    endDate: activity.endDate ? toIsoDateTime(activity.endDate) : null,
   };
 }
 
-function sameCalendarDayFromApi(left: string, right: string): boolean {
-  return new Date(left).toISOString().slice(0, 10) === new Date(right).toISOString().slice(0, 10);
+/** Changements d'activités à enregistrer avec, ou juste avant, une nouvelle période de projet. */
+export interface ActivityPeriodPlan {
+  /** Activités retirées du formulaire et situées hors de la nouvelle période. */
+  removedIds: string[];
+  /** Activités repassées en planifiée, dont les dates peuvent alors être futures ou vides. */
+  reopened: Array<{ id: string; payload: Record<string, unknown> }>;
+  activityDates: Array<{ id: string; startDate: unknown; endDate: unknown }>;
+}
+
+/** Seules les activités que la nouvelle période laisserait dehors sont concernées. */
+export function planActivityPeriodChanges(
+  project: Project,
+  serverActivities: ApiActivity[]
+): ActivityPeriodPlan {
+  const plan: ActivityPeriodPlan = { removedIds: [], reopened: [], activityDates: [] };
+  for (const raw of serverActivities) {
+    const server = mapActivity(raw);
+    if (
+      isActivityWithinProjectPeriod(
+        server.startDate, server.endDate, project.startDate, project.endDate
+      )
+    ) continue;
+
+    const edited = project.activities.find((a) => a.id === server.id);
+    if (!edited) {
+      plan.removedIds.push(server.id);
+      continue;
+    }
+    const { status, beneficiaries, startDate, endDate } = activityToApiPayload(edited);
+    if (server.status === 'réalisée' && edited.status === 'planifiée') {
+      plan.reopened.push({ id: server.id, payload: { status, beneficiaries } });
+    }
+    plan.activityDates.push({ id: server.id, startDate, endDate });
+  }
+  return plan;
 }
 
 export function activityMatchesApiPayload(
   server: ApiActivity,
   payload: ReturnType<typeof activityToApiPayload>
 ): boolean {
-  return (
-    server.label === payload.label &&
-    server.status === payload.status &&
-    server.result === payload.result &&
-    JSON.stringify(server.beneficiaries ?? []) === JSON.stringify(payload.beneficiaries ?? []) &&
-    sameCalendarDayFromApi(server.startDate, String(payload.startDate)) &&
-    sameCalendarDayFromApi(server.endDate, String(payload.endDate))
-  );
+  return JSON.stringify(activityToApiPayload(mapActivity(server))) === JSON.stringify(payload);
 }
 
 export function materialToApiPayload(material: Material): Record<string, unknown> {

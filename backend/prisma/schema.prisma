@@ -103,11 +103,11 @@ model Activity {
   projectId     String         @map("project_id")
   activityIndex Int            @map("activity_index")
   label         String         @db.VarChar(1000)
-  status        ActivityStatus
+  status        ActivityStatus @default(planifiee)
   beneficiaries Json
-  result        String         @db.Text
-  startDate     DateTime       @map("start_date")
-  endDate       DateTime       @map("end_date")
+  result        String?        @db.Text
+  startDate     DateTime?      @map("start_date")
+  endDate       DateTime?      @map("end_date")
   createdAt     DateTime       @default(now()) @map("created_at")
   updatedAt     DateTime       @updatedAt @map("updated_at")
 

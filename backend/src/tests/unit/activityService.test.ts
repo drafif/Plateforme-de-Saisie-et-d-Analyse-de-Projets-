@@ -36,6 +36,11 @@ const PROJECT_ID = 'project-1';
 const START = '2025-01-01T00:00:00.000Z';
 const END = '2025-06-30T00:00:00.000Z';
 
+const PERIOD = {
+  startDate: new Date('2025-01-01T00:00:00.000Z'),
+  endDate: new Date('2025-12-31T00:00:00.000Z'),
+};
+
 const validActivity = {
   label: 'Atelier de formation',
   status: 'planifiee',
@@ -46,7 +51,7 @@ const validActivity = {
 };
 
 function ownedProject() {
-  return { id: PROJECT_ID, name: 'Projet A', createdBy: USER_ID, type: 'multilateral' };
+  return { id: PROJECT_ID, name: 'Projet A', createdBy: USER_ID, type: 'multilateral', ...PERIOD };
 }
 
 function storedActivity(overrides: Record<string, unknown> = {}) {
@@ -243,7 +248,7 @@ describe('ActivityService.updateActivity', () => {
     await service.updateActivity(
       PROJECT_ID,
       'act-1',
-      { status: 'realisee' },
+      { status: 'realisee', beneficiaries: [{ label: 'Enseignants', planned: 25, actual: 20 }] },
       USER_ID,
       false
     );
@@ -253,7 +258,7 @@ describe('ActivityService.updateActivity', () => {
       'modification',
       PROJECT_ID,
       'Projet A',
-      'Section activités — « Placement pro » : statut (planifiée → réalisée)',
+      'Section activités — « Placement pro » : statut (planifiée → réalisée), bénéficiaires (Enseignants réel — → 20)',
       tx
     );
   });
@@ -275,6 +280,74 @@ describe('ActivityService.updateActivity', () => {
       service.updateActivity(PROJECT_ID, 'inconnue', {}, USER_ID, false)
     ).rejects.toThrow('Activité non trouvée');
     expect(tx.activity.update).not.toHaveBeenCalled();
+  });
+});
+
+describe('ActivityService — prévu, réel et période', () => {
+  const update = (data: Record<string, unknown>) =>
+    service.updateActivity(PROJECT_ID, 'act-1', data, USER_ID, false);
+  const written = () => tx.activity.update.mock.calls[0][0].data;
+  const done = (beneficiaries: unknown) => storedActivity({ status: 'realisee', beneficiaries });
+
+  test('crée une activité avec le seul libellé', async () => {
+    await service.createActivity(PROJECT_ID, { label: 'Atelier' }, USER_ID, false);
+    expect(tx.activity.create.mock.calls[0][0].data).toMatchObject({
+      status: 'planifiee',
+      startDate: null,
+      endDate: null,
+      beneficiaries: [],
+    });
+  });
+
+  test.each([
+    ['fin après le projet', { endDate: '2026-01-01T00:00:00.000Z' }],
+    ['début avant le projet', { startDate: '2024-12-31T00:00:00.000Z' }],
+  ])('refuse %s, même avec une seule date', async (_name, dates) => {
+    await expect(
+      service.createActivity(PROJECT_ID, { label: 'Atelier', ...dates }, USER_ID, false)
+    ).rejects.toThrow('période du projet');
+  });
+
+  test('le passage à réalisée exige les effectifs réels', async () => {
+    tx.activity.findFirst.mockResolvedValue(storedActivity());
+    await expect(update({ status: 'realisee' })).rejects.toThrow('Effectif réel obligatoire');
+    expect(tx.activity.update).not.toHaveBeenCalled();
+  });
+
+  test('refuse de vider le résultat ou une date d’une activité réalisée', async () => {
+    tx.activity.findFirst.mockResolvedValue(done([]));
+    await expect(update({ result: '' })).rejects.toThrow('Résultat obligatoire');
+    await expect(update({ endDate: null })).rejects.toThrow('Date de fin obligatoire');
+  });
+
+  test('verrouille le prévu, mais accepte le réel et un type non prévu', async () => {
+    tx.activity.findFirst.mockResolvedValue(done([{ label: 'jeune', planned: 100, actual: 90 }]));
+    await expect(
+      update({ beneficiaries: [{ label: 'jeune', planned: 90, actual: 90 }] })
+    ).rejects.toThrow('verrouillé');
+    await expect(update({ beneficiaries: [] })).rejects.toThrow('verrouillé');
+
+    const beneficiaries = [
+      { label: 'jeune', planned: 100, actual: 0 },
+      { label: 'animateur', planned: 0, actual: 5 },
+    ];
+    await update({ beneficiaries });
+    expect(written()).toEqual({ beneficiaries });
+  });
+
+  test('le retour à planifiée efface les réels', async () => {
+    tx.activity.findFirst.mockResolvedValue(done([{ label: 'jeune', planned: 100, actual: 90 }]));
+    await update({ status: 'planifiee' });
+    expect(written()).toEqual({
+      status: 'planifiee',
+      beneficiaries: [{ label: 'jeune', planned: 100, actual: null }],
+    });
+  });
+
+  test('l’ancien format met à jour le réel sans perdre le prévu', async () => {
+    tx.activity.findFirst.mockResolvedValue(done([{ label: 'jeune', planned: 100, actual: 90 }]));
+    await update({ beneficiaries: [{ label: 'jeune', count: 95 }] });
+    expect(written().beneficiaries).toEqual([{ label: 'jeune', planned: 100, actual: 95 }]);
   });
 });
 
@@ -319,7 +392,7 @@ describe('ActivityService.deleteActivity', () => {
 
 describe('ActivityService — projet créé par un autre utilisateur', () => {
   beforeEach(() => {
-    tx.project.findUnique.mockResolvedValue({ name: 'Projet A', createdBy: 'autre' });
+    tx.project.findUnique.mockResolvedValue({ name: 'Projet A', createdBy: 'autre', ...PERIOD });
     tx.activity.findFirst.mockResolvedValue({
       id: 'act-1',
       ...validActivity,

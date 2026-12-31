@@ -242,6 +242,7 @@ describe('mapApiProject — activités et matériels imbriqués', () => {
 
     expect(project.activities[0].status).toBe('réalisée');
     expect(project.activities[0].startDate).toBe('2025-02-01');
+    expect(project.activities[0].beneficiaries).toEqual([{ label: 'jeune', planned: null, actual: 10 }]);
   });
 
   test('traduit le statut planifiee en libellé accentué', () => {
@@ -386,10 +387,10 @@ describe('activityToApiPayload', () => {
 
   test('transmet les bénéficiaires tels quels', () => {
     const payload = activityToApiPayload(
-      makeBilateralActivity({ beneficiaries: [{ label: 'jeune', count: 3 }] })
+      makeBilateralActivity({ beneficiaries: [{ label: 'jeune', planned: 3, actual: null }] })
     );
 
-    expect(payload.beneficiaries).toEqual([{ label: 'jeune', count: 3 }]);
+    expect(payload.beneficiaries).toEqual([{ label: 'jeune', planned: 3, actual: null }]);
   });
 });
 

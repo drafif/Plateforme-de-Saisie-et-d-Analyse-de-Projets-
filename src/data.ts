@@ -3,7 +3,7 @@
  * SPDX-License-Identifier: Apache-2.0
  */
 
-import { Project, AdminSettings, User, Material, ActivityBeneficiary } from './types';
+import { Project, AdminSettings, User, Material, ActivityBeneficiary, ActivityStatus } from './types';
 import { DEFAULT_DASHBOARD_VISIBILITY } from './dashboard/dashboardVisibilityCatalog';
 
 export const PREDEFINED_BENEFICIARIES = [
@@ -14,67 +14,55 @@ export const PREDEFINED_BENEFICIARIES = [
   'commissaire régional'
 ] as const;
 
-export type PredefinedBeneficiary = typeof PREDEFINED_BENEFICIARIES[number];
-
-export const CUSTOM_BENEFICIARIES_CHART_KEY = 'autres (personnalisés)';
-
-export function isPredefinedBeneficiary(value: string): value is PredefinedBeneficiary {
-  return (PREDEFINED_BENEFICIARIES as readonly string[]).includes(value);
+/** Effectif entier positif ou nul ; null si absent ou inexploitable. */
+function toHeadcount(value: unknown): number | null {
+  if (value === null || value === undefined || value === '') return null;
+  const n = Math.trunc(Number(value));
+  return Number.isFinite(n) && n >= 0 ? n : null;
 }
 
-/** Normalise les bénéficiaires (compatible anciens formats string[] ou sans count). */
-export function normalizeActivityBeneficiaries(raw: unknown): ActivityBeneficiary[] {
+/**
+ * Normalise les bénéficiaires. Anciens formats acceptés (`string[]`, `{label, count}`) :
+ * leur effectif est un prévu si l'activité est planifiée, un réel si elle est réalisée.
+ */
+export function normalizeActivityBeneficiaries(
+  raw: unknown,
+  status: ActivityStatus
+): ActivityBeneficiary[] {
   if (!Array.isArray(raw)) return [];
+  const done = status === 'réalisée';
 
-  return raw
-    .map((item) => {
-      if (typeof item === 'string' && item.trim()) {
-        return { label: item.trim(), count: 1 };
-      }
-      if (item && typeof item === 'object' && 'label' in item) {
-        const entry = item as { label?: string; count?: number };
-        const label = entry.label?.trim();
-        if (!label) return null;
-        return {
-          label,
-          count: Math.max(1, Number(entry.count) || 1)
-        };
-      }
-      return null;
-    })
-    .filter((entry): entry is ActivityBeneficiary => entry !== null);
+  return raw.flatMap((item): ActivityBeneficiary[] => {
+    const entry = (typeof item === 'string' ? { label: item } : item) as {
+      label?: string;
+      planned?: unknown;
+      actual?: unknown;
+      count?: unknown;
+    } | null;
+    const label = typeof entry?.label === 'string' ? entry.label.trim() : '';
+    if (!entry || !label) return [];
+
+    if (entry.planned === undefined && entry.actual === undefined) {
+      const count = Math.max(1, Number(entry.count) || 1);
+      return [done ? { label, planned: null, actual: count } : { label, planned: count, actual: null }];
+    }
+    return [{
+      label,
+      planned: toHeadcount(entry.planned),
+      actual: done ? toHeadcount(entry.actual) : null
+    }];
+  });
 }
 
 /** Récupère les bénéficiaires structurés d'une activité. */
 export function getActivityBeneficiaries(act: {
+  status: ActivityStatus;
   beneficiaries?: unknown;
   beneficiary?: string;
 }): ActivityBeneficiary[] {
-  const normalized = normalizeActivityBeneficiaries(act.beneficiaries);
+  const normalized = normalizeActivityBeneficiaries(act.beneficiaries, act.status);
   if (normalized.length > 0) return normalized;
-  if (act.beneficiary?.trim()) {
-    return [{ label: act.beneficiary.trim(), count: 1 }];
-  }
-  return [];
-}
-
-/** Somme des effectifs bénéficiaires pour une activité. */
-export function getActivityBeneficiaryTotal(act: {
-  beneficiaries?: unknown;
-  beneficiary?: string;
-}): number {
-  return getActivityBeneficiaries(act).reduce((sum, b) => sum + b.count, 0);
-}
-
-/** Compte le nombre total de bénéficiaires (effectifs) sur toutes les activités d'un projet. */
-export function countTotalActivityBeneficiaries(
-  activities: Array<{ beneficiaries?: unknown; beneficiary?: string }>
-): number {
-  return activities.reduce((sum, act) => sum + getActivityBeneficiaryTotal(act), 0);
-}
-
-export function getBeneficiaryProjectChartKey(label: string): string {
-  return isPredefinedBeneficiary(label) ? label : CUSTOM_BENEFICIARIES_CHART_KEY;
+  return normalizeActivityBeneficiaries([act.beneficiary], act.status);
 }
 
 /** Migre les activités de l'ancien format (`beneficiary` texte) vers `beneficiaries[]`. */
@@ -105,31 +93,34 @@ export function migrateUsers(users: User[]): User[] {
   }));
 }
 
-/** Vérifie si une activité intersecte la période sélectionnée. */
+/**
+ * Vérifie si une activité intersecte la période sélectionnée.
+ * Une date d'activité manquante est remplacée par celle du projet, s'il est fourni.
+ */
 export function activityIntersectsPeriod(
   act: { startDate?: string; endDate?: string },
   periodStart: string,
-  periodEnd: string
+  periodEnd: string,
+  project?: { startDate: string; endDate: string }
 ): boolean {
   if (!periodStart && !periodEnd) return true;
-  const actStart = act.startDate || '';
-  const actEnd = act.endDate || actStart;
+  const actStart = act.startDate || project?.startDate || '';
+  const actEnd = act.endDate || project?.endDate || actStart;
   if (periodStart && actEnd && actEnd < periodStart) return false;
   if (periodEnd && actStart && actStart > periodEnd) return false;
   return true;
 }
 
-/** Vérifie que les dates d'une activité sont incluses dans la période du projet (bornes inclusives). */
+/** Chaque date renseignée doit être incluse dans la période du projet (bornes inclusives). */
 export function isActivityWithinProjectPeriod(
   activityStart: string,
   activityEnd: string,
   projectStart: string,
   projectEnd: string
 ): boolean {
-  if (!activityStart || !activityEnd || !projectStart || !projectEnd) {
-    return true;
-  }
-  return activityStart >= projectStart && activityEnd <= projectEnd;
+  return [activityStart, activityEnd].every(
+    (day) => !day || ((!projectStart || day >= projectStart) && (!projectEnd || day <= projectEnd))
+  );
 }
 
 export const ACTIVITY_OUTSIDE_PROJECT_PERIOD_MESSAGE =
@@ -403,9 +394,9 @@ export const INITIAL_PROJECT_DATA: Project[] = [
     budgetDevise: 3800000,
     budgetCurrencySymbol: 'EUR',
     activities: [
-      { id: 'act-b1', index: 1, label: 'Formation outils numériques agricoles', status: 'réalisée', beneficiaries: [{ label: 'jeune', count: 120 }, { label: 'animateur', count: 30 }], result: '150 exploitants formés aux outils numériques agricoles', startDate: '2025-02-01', endDate: '2025-08-31' },
-      { id: 'act-b2', index: 2, label: 'Certification IoT agricole', status: 'réalisée', beneficiaries: [{ label: 'cadre de ministère', count: 8 }, { label: 'animateur', count: 12 }], result: '12 ingénieurs de vulgarisation certifiés IoT agricole', startDate: '2025-03-15', endDate: '2025-11-30' },
-      { id: 'act-b3', index: 3, label: 'Équipement laboratoires d\'analyse des sols', status: 'planifiée', beneficiaries: [{ label: 'cadre de ministère', count: 5 }], result: '3 laboratoires régionaux équipés pour l\'analyse des sols', startDate: '2026-01-01', endDate: '2026-06-30' }
+      { id: 'act-b1', index: 1, label: 'Formation outils numériques agricoles', status: 'réalisée', beneficiaries: [{ label: 'jeune', planned: null, actual: 120 }, { label: 'animateur', planned: null, actual: 30 }], result: '150 exploitants formés aux outils numériques agricoles', startDate: '2025-02-01', endDate: '2025-08-31' },
+      { id: 'act-b2', index: 2, label: 'Certification IoT agricole', status: 'réalisée', beneficiaries: [{ label: 'cadre de ministère', planned: null, actual: 8 }, { label: 'animateur', planned: null, actual: 12 }], result: '12 ingénieurs de vulgarisation certifiés IoT agricole', startDate: '2025-03-15', endDate: '2025-11-30' },
+      { id: 'act-b3', index: 3, label: 'Équipement laboratoires d\'analyse des sols', status: 'planifiée', beneficiaries: [{ label: 'cadre de ministère', planned: 5, actual: null }], result: '3 laboratoires régionaux équipés pour l\'analyse des sols', startDate: '2026-01-01', endDate: '2026-06-30' }
     ],
     materials: [
       { id: 'mat-1', reference: 'MAT-001', label: 'Station Météo Connectée', quantity: 10, price: 2500, beneficiary: 'Autre' },
@@ -437,8 +428,8 @@ export const INITIAL_PROJECT_DATA: Project[] = [
     budgetDevise: 1250000,
     budgetCurrencySymbol: 'EUR',
     activities: [
-      { id: 'act-b4', index: 1, label: 'Déploiement dossier médical numérique', status: 'réalisée', beneficiaries: [{ label: 'cadre de ministère', count: 25 }], result: 'Dossier médical numérique déployé à l\'Hôpital Militaire de Tunis', startDate: '2025-06-01', endDate: '2025-09-30' },
-      { id: 'act-b5', index: 2, label: 'Extension système à Sousse', status: 'planifiée', beneficiaries: [{ label: 'cadre de ministère', count: 18 }, { label: 'commissaire régional', count: 6 }], result: 'Extension du système à l\'Hôpital Sahloul de Sousse', startDate: '2025-10-01', endDate: '2026-03-31' }
+      { id: 'act-b4', index: 1, label: 'Déploiement dossier médical numérique', status: 'réalisée', beneficiaries: [{ label: 'cadre de ministère', planned: null, actual: 25 }], result: 'Dossier médical numérique déployé à l\'Hôpital Militaire de Tunis', startDate: '2025-06-01', endDate: '2025-09-30' },
+      { id: 'act-b5', index: 2, label: 'Extension système à Sousse', status: 'planifiée', beneficiaries: [{ label: 'cadre de ministère', planned: 18, actual: null }, { label: 'commissaire régional', planned: 6, actual: null }], result: 'Extension du système à l\'Hôpital Sahloul de Sousse', startDate: '2025-10-01', endDate: '2026-03-31' }
     ],
     materials: [
       { id: 'mat-3', reference: 'MAT-006', label: 'Clé Sécurité Yubikey', quantity: 100, price: 180, beneficiary: 'Autre' },
@@ -470,7 +461,7 @@ export const INITIAL_PROJECT_DATA: Project[] = [
     budgetDevise: 420000000,
     budgetCurrencySymbol: 'JPY',
     activities: [
-      { id: 'act-b6', index: 1, label: 'Installation réservoirs eau potable', status: 'planifiée', beneficiaries: [{ label: 'commissaire régional', count: 4 }, { label: 'animateur', count: 10 }, { label: 'habitants ruraux', count: 350 }], result: '10 réservoirs d\'eau potable installés dans les zones isolées de Gabès', startDate: '2026-02-15', endDate: '2026-08-31' }
+      { id: 'act-b6', index: 1, label: 'Installation réservoirs eau potable', status: 'planifiée', beneficiaries: [{ label: 'commissaire régional', planned: 4, actual: null }, { label: 'animateur', planned: 10, actual: null }, { label: 'habitants ruraux', planned: 350, actual: null }], result: '10 réservoirs d\'eau potable installés dans les zones isolées de Gabès', startDate: '2026-02-15', endDate: '2026-08-31' }
     ],
     materials: [
       { id: 'mat-5', reference: 'MAT-008', label: 'Débitmètre Ultrasonique', quantity: 12, price: 3400, beneficiary: 'Autre' },
@@ -519,7 +510,7 @@ export const INITIAL_PROJECT_DATA: Project[] = [
         index: 1,
         label: 'Incubation startups vertes',
         status: 'réalisée',
-        beneficiaries: [{ label: 'jeune', count: 45 }, { label: 'directeur de maison de jeunes', count: 12 }],
+        beneficiaries: [{ label: 'jeune', planned: null, actual: 45 }, { label: 'directeur de maison de jeunes', planned: null, actual: 12 }],
         result: '45 startups vertes incubées et financées à Akouda',
         startDate: '2025-04-01',
         endDate: '2025-10-31'
@@ -529,7 +520,7 @@ export const INITIAL_PROJECT_DATA: Project[] = [
         index: 2,
         label: 'Réduction émissions CO₂ sites pilotes',
         status: 'planifiée',
-        beneficiaries: [{ label: 'cadre de ministère', count: 6 }, { label: 'commissaire régional', count: 3 }],
+        beneficiaries: [{ label: 'cadre de ministère', planned: 6, actual: null }, { label: 'commissaire régional', planned: 3, actual: null }],
         result: 'Réduction de 15% des émissions CO₂ sur les sites pilotes industriels',
         startDate: '2026-07-01',
         endDate: '2027-01-31'
@@ -579,7 +570,7 @@ export const INITIAL_PROJECT_DATA: Project[] = [
         index: 1,
         label: 'Formation compétences numériques avancées',
         status: 'réalisée',
-        beneficiaries: [{ label: 'jeune', count: 750 }, { label: 'directeur de maison de jeunes', count: 18 }, { label: 'animateur', count: 42 }],
+        beneficiaries: [{ label: 'jeune', planned: null, actual: 750 }, { label: 'directeur de maison de jeunes', planned: null, actual: 18 }, { label: 'animateur', planned: null, actual: 42 }],
         result: '750 diplômés formés aux compétences numériques avancées',
         startDate: '2025-10-01',
         endDate: '2026-03-31'
@@ -589,7 +580,7 @@ export const INITIAL_PROJECT_DATA: Project[] = [
         index: 2,
         label: 'Placement professionnel jeunes diplômés',
         status: 'planifiée',
-        beneficiaries: [{ label: 'jeune', count: 120 }, { label: 'animateur', count: 15 }, { label: 'coach emploi', count: 8 }],
+        beneficiaries: [{ label: 'jeune', planned: 120, actual: null }, { label: 'animateur', planned: 15, actual: null }, { label: 'coach emploi', planned: 8, actual: null }],
         result: '85% de taux de placement auprès des entreprises partenaires',
         startDate: '2026-06-15',
         endDate: '2026-08-30'

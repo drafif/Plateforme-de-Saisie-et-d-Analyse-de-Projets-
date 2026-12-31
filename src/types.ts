@@ -3,9 +3,14 @@
  * SPDX-License-Identifier: Apache-2.0
  */
 
+export type ActivityStatus = 'planifiée' | 'réalisée';
+
 export interface ActivityBeneficiary {
   label: string;
-  count: number;
+  /** Effectif prévu ; null = inconnu (anciennes données) ou pas encore saisi. */
+  planned: number | null;
+  /** Effectif réel ; null tant que l'activité est planifiée. */
+  actual: number | null;
 }
 
 export interface ActivityBilateral {

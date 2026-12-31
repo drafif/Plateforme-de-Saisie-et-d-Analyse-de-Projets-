@@ -14,6 +14,9 @@ import {
   describeAdminChanges,
   keepChangedValues,
 } from '../utils/approvalValues';
+import { resolveBeneficiaries, toBeneficiariesJson } from '../utils/activityBeneficiaries';
+import { assertActivitiesWithinPeriod } from '../utils/activityRules';
+import { applyActivityPeriod } from './projectActivityPeriod';
 import { generateNextDisplayCode } from '../utils/projectDisplayCode';
 import { mapCreateProjectToDb, mapUpdateProjectToDb, applyProjectDateUpdate } from './projectMapper';
 import {
@@ -94,6 +97,7 @@ export class ApprovalRequestService {
         createdProject = { projectId: project.id, projectDisplayCode: displayCode };
 
         const { activities, materials } = ProjectEntitiesPayloadSchema.parse(mergedPayload);
+        assertActivitiesWithinPeriod(activities, validated);
 
         for (const [index, activity] of activities.entries()) {
           await tx.activity.create({
@@ -102,10 +106,12 @@ export class ApprovalRequestService {
               activityIndex: index + 1,
               label: activity.label,
               status: activity.status,
-              beneficiaries: activity.beneficiaries,
+              beneficiaries: toBeneficiariesJson(
+                resolveBeneficiaries(activity.beneficiaries, activity.status)
+              ),
               result: activity.result,
-              startDate: new Date(activity.startDate),
-              endDate: new Date(activity.endDate),
+              startDate: activity.startDate ? new Date(activity.startDate) : null,
+              endDate: activity.endDate ? new Date(activity.endDate) : null,
             },
           });
         }
@@ -115,7 +121,10 @@ export class ApprovalRequestService {
         }
       } else if (req.actionType === 'UPDATE') {
         if (!req.projectId) throw new Error('projectId manquant pour UPDATE');
-        const existing = await tx.project.findUnique({ where: { id: req.projectId } });
+        const existing = await tx.project.findUnique({
+          where: { id: req.projectId },
+          include: { activities: true },
+        });
         if (!existing) throw new Error('Projet non trouvé');
 
         // Les corrections admin portent sur proposedValues, pas sur la racine du payload
@@ -127,6 +136,7 @@ export class ApprovalRequestService {
           ...(overrides ?? {}),
         };
         const validated = UpdateProjectSchema.parse({ ...proposedValues, type: existing.type });
+        await applyActivityPeriod(tx, existing, validated);
         let updateData = mapUpdateProjectToDb(validated, existing.type);
 
         if (validated.startDate && validated.endDate) {

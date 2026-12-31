@@ -3,7 +3,7 @@ import { ProjectService } from '../../services/projectService';
 
 const tx = {
   project: { findUnique: jest.fn(), findMany: jest.fn(), create: jest.fn(), update: jest.fn(), delete: jest.fn() },
-  activity: { create: jest.fn() },
+  activity: { create: jest.fn(), update: jest.fn() },
   material: { create: jest.fn() },
   projectApprovalRequest: { findUnique: jest.fn(), findFirst: jest.fn(), create: jest.fn(), update: jest.fn(), updateMany: jest.fn() },
 };
@@ -199,6 +199,12 @@ describe("ApprovalRequestService — activités et matériels d'une création", 
 
     expect(tx.activity.create.mock.calls.map((c) => c[0].data.activityIndex)).toEqual([1, 2]);
     expect(tx.material.create).toHaveBeenCalledWith({ data: { projectId: 'p1', ...material } });
+  });
+
+  test("refuse une activité hors de la période du projet", async () => {
+    pending('CREATE', { ...createPayload, activities: [{ label: 'Tard', endDate: '2999-01-01T00:00:00.000Z' }] }, null);
+    await expect(service.approveRequest('r1', 'admin', {})).rejects.toThrow('« Tard »');
+    expect(tx.activity.create).not.toHaveBeenCalled();
   });
 
   test('refuse un matériel invalide', async () => {

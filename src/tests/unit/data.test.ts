@@ -6,18 +6,12 @@
 import { describe, expect, test } from 'vitest';
 import {
   ACTIVITY_OUTSIDE_PROJECT_PERIOD_MESSAGE,
-  CUSTOM_BENEFICIARIES_CHART_KEY,
-  PREDEFINED_BENEFICIARIES,
   activityIntersectsPeriod,
   calculateDuration,
-  countTotalActivityBeneficiaries,
   getActivityBeneficiaries,
-  getActivityBeneficiaryTotal,
   getAllTunisianMunicipalities,
-  getBeneficiaryProjectChartKey,
   getDelegationsForGovernorate,
   isActivityWithinProjectPeriod,
-  isPredefinedBeneficiary,
   migrateProjectActivities,
   migrateUsers,
   normalizeActivityBeneficiaries,
@@ -29,195 +23,62 @@ import {
   makeUser,
 } from './fixtures/projects';
 
-describe('isPredefinedBeneficiary', () => {
-  test.each([...PREDEFINED_BENEFICIARIES])('reconnaît « %s »', (label) => {
-    expect(isPredefinedBeneficiary(label)).toBe(true);
-  });
-
-  test.each(['habitants ruraux', 'Jeune', 'JEUNE', '', 'coach emploi'])(
-    'ne reconnaît pas « %s »',
-    (label) => {
-      expect(isPredefinedBeneficiary(label)).toBe(false);
-    }
-  );
-});
-
-describe('getBeneficiaryProjectChartKey', () => {
-  test('conserve la clé d’un bénéficiaire prédéfini', () => {
-    expect(getBeneficiaryProjectChartKey('jeune')).toBe('jeune');
-  });
-
-  test('regroupe les bénéficiaires libres sous une clé unique', () => {
-    expect(getBeneficiaryProjectChartKey('coach emploi')).toBe(
-      CUSTOM_BENEFICIARIES_CHART_KEY
-    );
-  });
-
-  test('regroupe aussi une clé vide', () => {
-    expect(getBeneficiaryProjectChartKey('')).toBe(
-      CUSTOM_BENEFICIARIES_CHART_KEY
-    );
-  });
-});
-
-describe('normalizeActivityBeneficiaries — formats acceptés', () => {
-  test('conserve des entrées déjà structurées', () => {
-    expect(
-      normalizeActivityBeneficiaries([{ label: 'jeune', count: 25 }])
-    ).toEqual([{ label: 'jeune', count: 25 }]);
-  });
-
-  test('convertit l’ancien format tableau de chaînes', () => {
-    expect(normalizeActivityBeneficiaries(['jeune', 'animateur'])).toEqual([
-      { label: 'jeune', count: 1 },
-      { label: 'animateur', count: 1 },
+describe('normalizeActivityBeneficiaries', () => {
+  test('conserve le format prévu / réel, sans réel pour une activité planifiée', () => {
+    const raw = [{ label: ' jeune ', planned: 100, actual: 90, count: 90 }];
+    expect(normalizeActivityBeneficiaries(raw, 'réalisée')).toEqual([
+      { label: 'jeune', planned: 100, actual: 90 },
+    ]);
+    expect(normalizeActivityBeneficiaries(raw, 'planifiée')).toEqual([
+      { label: 'jeune', planned: 100, actual: null },
     ]);
   });
 
-  test('retire les espaces autour des libellés', () => {
-    expect(normalizeActivityBeneficiaries(['  jeune  '])).toEqual([
-      { label: 'jeune', count: 1 },
-    ]);
+  test('distingue 0 d’un effectif absent ou inexploitable', () => {
     expect(
-      normalizeActivityBeneficiaries([{ label: '  jeune  ', count: 3 }])
-    ).toEqual([{ label: 'jeune', count: 3 }]);
-  });
-
-  test('attribue un effectif de 1 quand count est absent', () => {
-    expect(normalizeActivityBeneficiaries([{ label: 'jeune' }])).toEqual([
-      { label: 'jeune', count: 1 },
+      normalizeActivityBeneficiaries(
+        [
+          { label: 'a', planned: 0, actual: 0 },
+          { label: 'b', planned: null, actual: 'x' },
+        ],
+        'réalisée'
+      )
+    ).toEqual([
+      { label: 'a', planned: 0, actual: 0 },
+      { label: 'b', planned: null, actual: null },
     ]);
   });
 
-  test('accepte un effectif transmis sous forme de chaîne numérique', () => {
-    expect(
-      normalizeActivityBeneficiaries([{ label: 'jeune', count: '12' }])
-    ).toEqual([{ label: 'jeune', count: 12 }]);
+  test('ancien format : prévu si planifiée, réel si réalisée', () => {
+    const legacy = [{ label: 'jeune', count: '12' }, 'animateur'];
+    expect(normalizeActivityBeneficiaries(legacy, 'planifiée')).toEqual([
+      { label: 'jeune', planned: 12, actual: null },
+      { label: 'animateur', planned: 1, actual: null },
+    ]);
+    expect(normalizeActivityBeneficiaries(legacy, 'réalisée')).toEqual([
+      { label: 'jeune', planned: null, actual: 12 },
+      { label: 'animateur', planned: null, actual: 1 },
+    ]);
   });
-});
 
-describe('normalizeActivityBeneficiaries — entrées invalides', () => {
-  test.each([null, undefined, 'jeune', 42, {}])(
+  test.each([null, undefined, 'jeune', 42, {}, [], ['', '  ', null, 0, { count: 5 }, { label: ' ' }]])(
     'retourne une liste vide pour %j',
     (raw) => {
-      expect(normalizeActivityBeneficiaries(raw)).toEqual([]);
+      expect(normalizeActivityBeneficiaries(raw, 'planifiée')).toEqual([]);
     }
   );
-
-  test('retourne une liste vide pour un tableau vide', () => {
-    expect(normalizeActivityBeneficiaries([])).toEqual([]);
-  });
-
-  test('écarte les chaînes vides ou blanches', () => {
-    expect(normalizeActivityBeneficiaries(['', '   ', 'jeune'])).toEqual([
-      { label: 'jeune', count: 1 },
-    ]);
-  });
-
-  test('écarte les objets sans libellé exploitable', () => {
-    expect(
-      normalizeActivityBeneficiaries([
-        { label: '', count: 5 },
-        { count: 5 },
-        { label: '   ' },
-      ])
-    ).toEqual([]);
-  });
-
-  test('écarte les valeurs nulles du tableau', () => {
-    expect(normalizeActivityBeneficiaries([null, undefined, 0, false])).toEqual([]);
-  });
-
-  test.each([0, -5, Number.NaN])(
-    'ramène un effectif de %p à 1 (plancher métier)',
-    (count) => {
-      expect(
-        normalizeActivityBeneficiaries([{ label: 'jeune', count }])
-      ).toEqual([{ label: 'jeune', count: 1 }]);
-    }
-  );
-
-  test('conserve un très grand effectif', () => {
-    expect(
-      normalizeActivityBeneficiaries([{ label: 'jeune', count: 1_000_000 }])
-    ).toEqual([{ label: 'jeune', count: 1_000_000 }]);
-  });
 });
 
 describe('getActivityBeneficiaries', () => {
-  test('privilégie le format structuré', () => {
+  test('retombe sur le champ legacy beneficiary si la liste est vide', () => {
     expect(
-      getActivityBeneficiaries({
-        beneficiaries: [{ label: 'jeune', count: 4 }],
-        beneficiary: 'ancien format',
-      })
-    ).toEqual([{ label: 'jeune', count: 4 }]);
+      getActivityBeneficiaries({ status: 'planifiée', beneficiaries: [], beneficiary: 'animateur' })
+    ).toEqual([{ label: 'animateur', planned: 1, actual: null }]);
   });
 
-  test('retombe sur le champ legacy beneficiary', () => {
-    expect(getActivityBeneficiaries({ beneficiary: 'animateur' })).toEqual([
-      { label: 'animateur', count: 1 },
-    ]);
-  });
-
-  test('retombe sur le champ legacy quand la liste structurée est vide', () => {
-    expect(
-      getActivityBeneficiaries({ beneficiaries: [], beneficiary: 'animateur' })
-    ).toEqual([{ label: 'animateur', count: 1 }]);
-  });
-
-  test('ignore un champ legacy blanc', () => {
-    expect(getActivityBeneficiaries({ beneficiary: '   ' })).toEqual([]);
-  });
-
-  test('retourne une liste vide sans aucune source', () => {
-    expect(getActivityBeneficiaries({})).toEqual([]);
-  });
-});
-
-describe('getActivityBeneficiaryTotal', () => {
-  test('somme les effectifs d’une activité', () => {
-    expect(
-      getActivityBeneficiaryTotal({
-        beneficiaries: [
-          { label: 'jeune', count: 120 },
-          { label: 'animateur', count: 30 },
-        ],
-      })
-    ).toBe(150);
-  });
-
-  test('retourne 0 sans bénéficiaire', () => {
-    expect(getActivityBeneficiaryTotal({})).toBe(0);
-  });
-
-  test('compte 1 pour le format legacy', () => {
-    expect(getActivityBeneficiaryTotal({ beneficiary: 'jeune' })).toBe(1);
-  });
-});
-
-describe('countTotalActivityBeneficiaries', () => {
-  test('somme les effectifs sur toutes les activités', () => {
-    expect(
-      countTotalActivityBeneficiaries([
-        { beneficiaries: [{ label: 'jeune', count: 10 }] },
-        { beneficiaries: [{ label: 'animateur', count: 5 }] },
-        { beneficiary: 'cadre de ministère' },
-      ])
-    ).toBe(16);
-  });
-
-  test('retourne 0 sans activité', () => {
-    expect(countTotalActivityBeneficiaries([])).toBe(0);
-  });
-
-  test('ignore les activités sans bénéficiaire', () => {
-    expect(
-      countTotalActivityBeneficiaries([
-        {},
-        { beneficiaries: [{ label: 'jeune', count: 7 }] },
-      ])
-    ).toBe(7);
+  test('retourne une liste vide sans source exploitable', () => {
+    expect(getActivityBeneficiaries({ status: 'planifiée' })).toEqual([]);
+    expect(getActivityBeneficiaries({ status: 'planifiée', beneficiary: ' ' })).toEqual([]);
   });
 });
 
@@ -233,7 +94,7 @@ describe('migrateProjectActivities', () => {
     const [migrated] = migrateProjectActivities(projects);
 
     expect(migrated.activities[0].beneficiaries).toEqual([
-      { label: 'jeune', count: 1 },
+      { label: 'jeune', planned: 1, actual: null },
     ]);
   });
 
@@ -397,6 +258,15 @@ describe('activityIntersectsPeriod', () => {
     expect(activityIntersectsPeriod({}, '2025-01-01', '2025-12-31')).toBe(true);
   });
 
+  test('une date absente est remplacée par celle du projet', () => {
+    const project = { startDate: '2025-01-01', endDate: '2025-12-31' };
+    expect(activityIntersectsPeriod({}, '2026-01-01', '2026-12-31', project)).toBe(false);
+    expect(activityIntersectsPeriod({}, '2025-01-01', '2025-12-31', project)).toBe(true);
+    expect(
+      activityIntersectsPeriod({ startDate: '2025-03-01' }, '2025-06-01', '2025-06-30', project)
+    ).toBe(true);
+  });
+
   test('applique une borne de début seule', () => {
     expect(activityIntersectsPeriod(activity, '2025-07-01', '')).toBe(false);
     expect(activityIntersectsPeriod(activity, '2025-01-01', '')).toBe(true);
@@ -466,6 +336,11 @@ describe('isActivityWithinProjectPeriod', () => {
       ).toBe(true);
     }
   );
+
+  test('contrôle une date même si l’autre est vide', () => {
+    expect(isActivityWithinProjectPeriod('', '2026-01-01', '2025-01-01', '2025-12-31')).toBe(false);
+    expect(isActivityWithinProjectPeriod('2024-12-31', '', '2025-01-01', '2025-12-31')).toBe(false);
+  });
 
   test('expose un message d’erreur utilisateur explicite', () => {
     expect(ACTIVITY_OUTSIDE_PROJECT_PERIOD_MESSAGE).toContain(
