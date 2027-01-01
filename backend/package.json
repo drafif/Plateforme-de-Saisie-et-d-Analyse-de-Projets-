@@ -31,7 +31,7 @@
     "test:unit": "jest --selectProjects unit",
     "test:security": "jest src/tests/integration/security.test.ts",
     "test:integration": "jest src/tests/integration/api.integration.test.ts",
-    "test:all": "jest src/tests/integration",
+    "test:all": "jest --selectProjects integration --runInBand",
     "test:coverage": "jest --selectProjects unit --coverage",
     "test:watch": "jest --watch"
   },

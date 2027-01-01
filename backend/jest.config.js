@@ -21,6 +21,7 @@ module.exports = {
       ...shared,
       displayName: 'integration',
       roots: ['<rootDir>/src/tests/integration'],
+      globalSetup: '<rootDir>/src/tests/globalSetupIntegration.ts',
     },
   ],
   coverageDirectory: '<rootDir>/coverage',

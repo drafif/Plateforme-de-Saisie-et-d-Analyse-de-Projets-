@@ -2,6 +2,7 @@ import type { Express } from 'express';
 import request from 'supertest';
 import { prisma } from '../../config/database';
 import { hashPassword } from '../../utils/passwordUtils';
+import { assertTestDatabase } from './testDatabase';
 
 export const INTEGRATION_PASSWORD = 'IntegrationTest!Step16';
 export const INTEGRATION_ADMIN_EMAIL = 'integration-admin@test.local';
@@ -44,6 +45,24 @@ export async function upsertIntegrationAdmin() {
   });
 }
 
+/** Référentiel contenant les partenaires de bilateralProjectPayload, exigés à la création d'un projet. */
+export async function seedIntegrationSettings(userId: string) {
+  assertTestDatabase(process.env.DATABASE_URL);
+  await prisma.adminSettings.deleteMany();
+  await prisma.adminSettings.create({
+    data: {
+      bilateralTypes: ['Coopération technique'],
+      bilateralDomains: ['Education'],
+      multilateralTypes: [],
+      multilateralTargetGroups: [],
+      tunisianPartners: ['Partenaire TN'],
+      foreignPartners: ['Partenaire FR'],
+      materialBeneficiaries: ['Autre'],
+      updatedBy: userId,
+    },
+  });
+}
+
 export async function loginIntegrationAdmin(app: Express) {
   const res = await request(app)
     .post('/api/auth/login')
@@ -59,6 +78,7 @@ export async function loginIntegrationAdmin(app: Express) {
 }
 
 export async function cleanupIntegrationData() {
+  assertTestDatabase(process.env.DATABASE_URL);
   const user = await prisma.user.findUnique({
     where: { email: INTEGRATION_ADMIN_EMAIL },
     select: { id: true },
@@ -67,6 +87,9 @@ export async function cleanupIntegrationData() {
 
   await prisma.auditLog.deleteMany({ where: { userId: user.id } });
   await prisma.jwtBlacklist.deleteMany({ where: { userId: user.id } });
+  await prisma.projectApprovalRequest.deleteMany({
+    where: { OR: [{ requestedBy: user.id }, { reviewedBy: user.id }] },
+  });
   await prisma.project.deleteMany({ where: { createdBy: user.id } });
   await prisma.adminSettings.deleteMany({ where: { updatedBy: user.id } });
   await prisma.user.delete({ where: { id: user.id } });

@@ -3,6 +3,7 @@ import { createApp } from '../../createApp';
 import { connectDatabase, disconnectDatabase, prisma } from '../../config/database';
 import { connectRedis, disconnectRedis, getRedisClient, isRateLimitMemoryFallback } from '../../config/redis';
 import { hashPassword } from '../../utils/passwordUtils';
+import { assertTestDatabase } from '../helpers/testDatabase';
 
 const PASSWORD = 'SecurityTest!Step15';
 const ADMIN_EMAIL = 'security-admin@test.local';
@@ -54,6 +55,7 @@ async function flushAuthRateLimitKeys() {
 }
 
 async function cleanupTestData() {
+  assertTestDatabase(process.env.DATABASE_URL);
   const emails = [ADMIN_EMAIL, USER1_EMAIL, USER2_EMAIL];
   const users = await prisma.user.findMany({
     where: { email: { in: emails } },
@@ -64,6 +66,9 @@ async function cleanupTestData() {
 
   await prisma.auditLog.deleteMany({ where: { userId: { in: ids } } });
   await prisma.jwtBlacklist.deleteMany({ where: { userId: { in: ids } } });
+  await prisma.projectApprovalRequest.deleteMany({
+    where: { OR: [{ requestedBy: { in: ids } }, { reviewedBy: { in: ids } }] },
+  });
   await prisma.project.deleteMany({ where: { createdBy: { in: ids } } });
   await prisma.user.deleteMany({ where: { id: { in: ids } } });
 }
@@ -142,7 +147,7 @@ describe('Security Tests', () => {
       expect(String(res.body.error)).toMatch(/Admin uniquement/i);
     });
 
-    test("user ne peut pas modifier le projet d'un autre user", async () => {
+    test("la modification par un user du projet d'un autre attend la validation admin", async () => {
       const { accessToken } = await login(USER1_EMAIL);
 
       const res = await request(app)
@@ -150,8 +155,19 @@ describe('Security Tests', () => {
         .set('Authorization', `Bearer ${accessToken}`)
         .send({ type: 'bilateral', name: 'Hacked' });
 
-      expect(res.status).toBe(403);
-      expect(String(res.body.error)).toMatch(/propriétaire/i);
+      expect(res.status).toBe(202);
+
+      const project = await prisma.project.findUniqueOrThrow({ where: { id: user2ProjectId } });
+      expect(project.name).toBe('Projet sécurité user2');
+
+      const requests = await prisma.projectApprovalRequest.findMany({
+        where: { projectId: user2ProjectId },
+        include: { requester: { select: { email: true } } },
+      });
+      expect(requests).toHaveLength(1);
+      expect(requests[0].status).toBe('PENDING');
+      expect(requests[0].actionType).toBe('UPDATE');
+      expect(requests[0].requester.email).toBe(USER1_EMAIL);
     });
 
     test('admin peut modifier n\'importe quel projet', async () => {

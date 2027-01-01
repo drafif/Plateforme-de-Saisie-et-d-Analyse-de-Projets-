@@ -9,6 +9,7 @@ import {
   bilateralProjectPayload,
   cleanupIntegrationData,
   loginIntegrationAdmin,
+  seedIntegrationSettings,
   upsertIntegrationAdmin,
 } from '../helpers/integrationFixtures';
 
@@ -21,7 +22,8 @@ beforeAll(async () => {
   await connectRedis();
   app = createApp();
   await cleanupIntegrationData();
-  await upsertIntegrationAdmin();
+  const admin = await upsertIntegrationAdmin();
+  await seedIntegrationSettings(admin.id);
   const session = await loginIntegrationAdmin(app);
   accessToken = session.accessToken;
   refreshToken = session.refreshToken;
@@ -220,6 +222,7 @@ describe('API Integration', () => {
           label: 'Ordinateurs portables',
           quantity: 10,
           price: 2500,
+          beneficiary: 'Autre',
         });
 
       expect(res.status).toBe(201);
