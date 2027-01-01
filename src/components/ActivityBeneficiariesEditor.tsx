@@ -46,6 +46,9 @@ function HeadcountInput({ id, label, value, min, onChange }: {
   );
 }
 
+/** Valeur du select ouvrant la saisie libre ; jamais enregistrée. */
+const OTHER_OPTION = '__other__';
+
 /** Saisie des effectifs : prévus tant que l'activité est planifiée, puis réels avec écart calculé. */
 export default function ActivityBeneficiariesEditor({
   status,
@@ -54,7 +57,8 @@ export default function ActivityBeneficiariesEditor({
   idPrefix,
   error
 }: ActivityBeneficiariesEditorProps) {
-  const [newLabel, setNewLabel] = useState('');
+  const [selectedType, setSelectedType] = useState('');
+  const [customLabel, setCustomLabel] = useState('');
   const [addError, setAddError] = useState('');
   const done = status === 'réalisée';
   const totals = getActivityTotals(beneficiaries);
@@ -63,7 +67,7 @@ export default function ActivityBeneficiariesEditor({
     beneficiaries.some((b) => b.label.trim().toLowerCase() === label.toLowerCase());
 
   const handleAdd = () => {
-    const label = newLabel.trim();
+    const label = (selectedType === OTHER_OPTION ? customLabel : selectedType).trim();
     if (!label) {
       setAddError('Indiquez un type de bénéficiaire.');
       return;
@@ -74,7 +78,8 @@ export default function ActivityBeneficiariesEditor({
     }
     // Un type ajouté à la réalisation n'était pas prévu
     onChange([...beneficiaries, { label, planned: done ? 0 : null, actual: null }]);
-    setNewLabel('');
+    setSelectedType('');
+    setCustomLabel('');
     setAddError('');
   };
 
@@ -167,30 +172,44 @@ export default function ActivityBeneficiariesEditor({
       {error && <p className="text-xs text-red-600">{error}</p>}
 
       <div className="flex items-center gap-2">
-        <input
-          id={`${idPrefix}-new-label`}
-          type="text"
-          list={`${idPrefix}-types`}
-          value={newLabel}
-          placeholder="Ajouter un type (liste ou saisie libre)..."
+        <select
+          id={`${idPrefix}-new-type`}
+          value={selectedType}
           aria-label="Type de bénéficiaire à ajouter"
           onChange={(e) => {
-            setNewLabel(e.target.value);
+            setSelectedType(e.target.value);
+            setCustomLabel('');
             setAddError('');
           }}
-          onKeyDown={(e) => {
-            if (e.key === 'Enter') {
-              e.preventDefault();
-              handleAdd();
-            }
-          }}
-          className="flex-1 min-w-0 max-w-sm text-xs bg-white border border-slate-200 rounded-md p-2 focus:outline-none focus:ring-1 focus:ring-indigo-500"
-        />
-        <datalist id={`${idPrefix}-types`}>
+          className="flex-1 min-w-0 max-w-sm text-xs bg-white border border-slate-200 rounded-md p-2 focus:outline-none focus:ring-1 focus:ring-indigo-500 cursor-pointer"
+        >
+          <option value="">Choisir un type...</option>
           {PREDEFINED_BENEFICIARIES.filter((label) => !hasLabel(label)).map((label) => (
-            <option key={label} value={label} />
+            <option key={label} value={label}>{label}</option>
           ))}
-        </datalist>
+          <option value={OTHER_OPTION}>Autre...</option>
+        </select>
+        {selectedType === OTHER_OPTION && (
+          <input
+            id={`${idPrefix}-new-label`}
+            type="text"
+            autoFocus
+            value={customLabel}
+            placeholder="Préciser le type..."
+            aria-label="Autre type de bénéficiaire"
+            onChange={(e) => {
+              setCustomLabel(e.target.value);
+              setAddError('');
+            }}
+            onKeyDown={(e) => {
+              if (e.key === 'Enter') {
+                e.preventDefault();
+                handleAdd();
+              }
+            }}
+            className="flex-1 min-w-0 max-w-sm text-xs bg-white border border-slate-200 rounded-md p-2 focus:outline-none focus:ring-1 focus:ring-indigo-500"
+          />
+        )}
         <button
           type="button"
           id={`${idPrefix}-add`}
