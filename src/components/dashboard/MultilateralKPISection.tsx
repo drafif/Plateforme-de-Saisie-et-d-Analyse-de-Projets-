@@ -121,7 +121,7 @@ export default function MultilateralKPISection({
           title="Réalisation moyenne"
           value={`${governance.averageCompletion}%`}
           icon={Percent}
-          subtitle={`Moyenne des taux saisis sur ${count} projet(s) multilatéral(aux)`}
+          subtitle={`Moyenne des taux d'activités réalisées sur ${count} projet(s) multilatéral(aux)`}
           iconClassName="bg-violet-50 text-violet-600"
         />
         )}

@@ -16,6 +16,7 @@ import {
 import { closePendingRequests, extractSensitiveChanges } from '../utils/approvalValues';
 import { generateNextDisplayCode } from '../utils/projectDisplayCode';
 import { assertActivitiesWithinPeriod } from '../utils/activityRules';
+import { assertLocalizationRules, mapLocalizationToDb } from '../utils/projectLocations';
 import { assertCanModifyProject } from './projectAccess';
 import { applyActivityPeriod } from './projectActivityPeriod';
 import {
@@ -108,10 +109,7 @@ function buildDirectFieldsUpdate(
     if (validated.foreignPartner !== undefined) data.foreignPartner = validated.foreignPartner;
     if (validated.domains !== undefined) data.domainsBilateral = validated.domains;
   } else {
-    if (validated.localizationType !== undefined) data.localizationType = validated.localizationType;
-    if (validated.governorate !== undefined) data.governorate = validated.governorate;
-    if (validated.delegation !== undefined) data.delegation = validated.delegation;
-    if (validated.municipality !== undefined) data.municipality = validated.municipality;
+    Object.assign(data, mapLocalizationToDb(validated));
     if (validated.implementationPartner !== undefined) data.implementationPartner = validated.implementationPartner;
     if (validated.financialPartner !== undefined) data.financialPartner = validated.financialPartner;
     if (validated.projectManager !== undefined) data.projectManager = validated.projectManager;
@@ -120,7 +118,6 @@ function buildDirectFieldsUpdate(
     if (validated.email !== undefined) data.emailMultilateral = validated.email;
     if (validated.projectType !== undefined) data.projectTypeMultilateral = validated.projectType;
     if (validated.targetGroups !== undefined) data.targetGroups = validated.targetGroups;
-    if (validated.completionPercentage !== undefined) data.completionPercentage = validated.completionPercentage;
   }
 
   return data;
@@ -223,6 +220,7 @@ export class ProjectService {
       if (!existing) throw new Error('Projet non trouvé');
 
       const validated = UpdateProjectSchema.parse(data);
+      if (validated.type === 'multilateral') assertLocalizationRules(existing, validated);
       await assertPartnerFieldsInReferential(validated, existing);
       await applyActivityPeriod(tx, existing, validated);
 

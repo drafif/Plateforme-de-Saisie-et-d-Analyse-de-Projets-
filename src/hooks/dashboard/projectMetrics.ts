@@ -3,7 +3,7 @@
  * SPDX-License-Identifier: Apache-2.0
  */
 
-import { Project, ProjectMultilateral } from '../../types';
+import { Project } from '../../types';
 
 export function getProjectDurationMonths(p: Project): number {
   if (!p.startDate || !p.endDate) return 0;
@@ -39,12 +39,15 @@ export function getMaterialsDonorSource(project: Project): string | undefined {
   return project.type === 'bilateral' ? project.country : project.implementationPartner;
 }
 
+/** Taux de réalisation : part des activités réalisées, 0 sans activité. */
+export function getActivitiesCompletionRate(
+  activities: Array<Pick<Project['activities'][number], 'status'>>
+): number {
+  if (activities.length === 0) return 0;
+  const completed = activities.filter((a) => a.status === 'réalisée').length;
+  return Math.round((completed / activities.length) * 100);
+}
+
 export function getProjectCompletionRate(project: Project): number {
-  if (project.type === 'multilateral') {
-    return (project as ProjectMultilateral).completionPercentage || 0;
-  }
-  const total = project.activities.length;
-  if (total === 0) return 0;
-  const completed = project.activities.filter((a) => a.status === 'réalisée').length;
-  return Math.round((completed / total) * 100);
+  return getActivitiesCompletionRate(project.activities);
 }

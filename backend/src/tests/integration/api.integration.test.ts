@@ -271,6 +271,70 @@ describe('API Integration', () => {
     });
   });
 
+  describe('Localisation d’un projet multilatéral', () => {
+    const locations = [
+      { governorate: 'Sousse', delegation: 'Akouda', municipality: "Municipalité d'Akouda" },
+      { governorate: 'Sfax', delegation: 'Thyna', municipality: 'Municipalité de Thyna' },
+    ];
+    let projectId = '';
+
+    afterAll(async () => {
+      if (projectId) await request(app).delete(`/api/projects/${projectId}`).set(authHeader());
+    });
+
+    test('enregistre plusieurs municipalités et ignore un taux saisi', async () => {
+      const settings = await request(app).get('/api/admin/settings').set(authHeader());
+      const pick = (field: string, fallback: string) => settings.body[field]?.[0] ?? fallback;
+
+      const res = await request(app)
+        .post('/api/projects')
+        .set(authHeader())
+        .send({
+          type: 'multilateral',
+          name: 'Projet localisé intégration',
+          startDate: '2025-01-01T00:00:00.000Z',
+          endDate: '2025-12-31T00:00:00.000Z',
+          budgetTND: 1000,
+          localizationType: 'local',
+          locations,
+          implementationPartner: pick('implementationPartners', 'ONU'),
+          financialPartner: pick('financialPartners', 'Banque'),
+          projectManager: pick('projectManagers', 'Chef'),
+          contactName: pick('contactNames', 'Contact'),
+          responsibleDepartment: pick('responsibleDepartments', 'Direction'),
+          email: pick('multilateralEmails', 'projet@example.com'),
+          projectType: 'Programme',
+          targetGroups: ['Jeunes'],
+          summary: 'Résumé suffisamment long',
+          objective: 'Objectif suffisamment long',
+          results: [],
+          completionPercentage: 65,
+        });
+
+      expect(res.status).toBe(201);
+      projectId = res.body.id;
+      expect(res.body.locations).toEqual(locations);
+      expect(res.body).toMatchObject({ ...locations[0], completionPercentage: null });
+    });
+
+    test('refuse de vider les municipalités d’un projet localisé', async () => {
+      const res = await request(app)
+        .put(`/api/projects/${projectId}`)
+        .set(authHeader())
+        .send({ type: 'multilateral', locations: [] });
+      expect(res.status).toBe(400);
+    });
+
+    test('vide les municipalités au passage en national', async () => {
+      const res = await request(app)
+        .put(`/api/projects/${projectId}`)
+        .set(authHeader())
+        .send({ type: 'multilateral', localizationType: 'national' });
+      expect(res.status).toBe(200);
+      expect(res.body).toMatchObject({ locations: [], governorate: null });
+    });
+  });
+
   describe('Administration & audit', () => {
     test('GET/PUT /api/admin/settings', async () => {
       const getRes = await request(app).get('/api/admin/settings').set(authHeader());

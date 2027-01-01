@@ -9,7 +9,8 @@ import {
   activityIntersectsPeriod,
   calculateDuration,
   getActivityBeneficiaries,
-  getAllTunisianMunicipalities,
+  TUNISIAN_GOVERNORATES,
+  getMunicipalitiesForDelegation,
   getDelegationsForGovernorate,
   isActivityWithinProjectPeriod,
   migrateProjectActivities,
@@ -380,26 +381,35 @@ describe('getDelegationsForGovernorate', () => {
   );
 });
 
-describe('getAllTunisianMunicipalities', () => {
-  const municipalities = getAllTunisianMunicipalities();
-
-  test('retourne une liste non vide', () => {
-    expect(municipalities.length).toBeGreaterThan(0);
+describe('TUNISIAN_GOVERNORATES', () => {
+  test('couvre les 24 gouvernorats', () => {
+    expect(Object.keys(TUNISIAN_GOVERNORATES)).toHaveLength(24);
   });
 
-  test('ne contient aucun doublon', () => {
-    expect(new Set(municipalities).size).toBe(municipalities.length);
+  test('chaque délégation propose au moins une municipalité, sans doublon', () => {
+    Object.values(TUNISIAN_GOVERNORATES).forEach((gov) => {
+      Object.values(gov.delegations).forEach((municipalities) => {
+        expect(municipalities.length).toBeGreaterThan(0);
+        expect(new Set(municipalities).size).toBe(municipalities.length);
+      });
+    });
+  });
+});
+
+describe('getMunicipalitiesForDelegation', () => {
+  test('retourne seulement les municipalités de la délégation', () => {
+    expect(getMunicipalitiesForDelegation('Gafsa', 'El Ksar')).toEqual([
+      "Municipalité d'El Ksar",
+      'Municipalité de Lela'
+    ]);
   });
 
-  test('est triée alphabétiquement', () => {
-    expect([...municipalities].sort((a, b) => a.localeCompare(b, 'fr'))).toEqual(
-      municipalities
-    );
-  });
-
-  test('est stable entre deux appels', () => {
-    expect(getAllTunisianMunicipalities()).toEqual(municipalities);
-  });
+  test.each([['', ''], ['Gafsa', ''], ['Gafsa', 'Thyna'], ['Gafsa', 'constructor'], ['toString', 'x']])(
+    'retourne une liste vide pour « %s » / « %s »',
+    (governorate, delegation) => {
+      expect(getMunicipalitiesForDelegation(governorate, delegation)).toEqual([]);
+    }
+  );
 });
 
 describe('calculateDuration', () => {

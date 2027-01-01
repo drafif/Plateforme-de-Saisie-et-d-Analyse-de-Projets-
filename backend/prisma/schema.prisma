@@ -64,6 +64,8 @@ model Project {
   governorate             String?
   delegation              String?
   municipality            String?
+  /// [{governorate, delegation, municipality}] ; les 3 colonnes ci-dessus recopient la première
+  locations               Json?
   implementationPartner   String?           @map("implementation_partner")
   financialPartner        String?           @map("financial_partner")
   projectManager          String?           @map("project_manager")

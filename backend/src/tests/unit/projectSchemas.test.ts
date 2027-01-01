@@ -55,6 +55,8 @@ function expectInvalid(input: unknown): ZodError {
   return result.error;
 }
 
+const akouda = { governorate: 'Sousse', delegation: 'Akouda', municipality: "Municipalité d'Akouda" };
+
 describe('CreateProjectSchema — cas nominaux', () => {
   test('accepte un projet bilatéral complet', () => {
     expect(CreateProjectSchema.safeParse(validBilateral).success).toBe(true);
@@ -64,17 +66,20 @@ describe('CreateProjectSchema — cas nominaux', () => {
     expect(CreateProjectSchema.safeParse(validMultilateral).success).toBe(true);
   });
 
-  test('applique completionPercentage = 0 par défaut', () => {
-    const parsed = CreateProjectSchema.parse(validMultilateral);
+  test('écarte un taux de réalisation saisi', () => {
+    const parsed = CreateProjectSchema.parse({
+      ...validMultilateral,
+      completionPercentage: 150,
+    });
 
-    expect(parsed).toMatchObject({ completionPercentage: 0 });
+    expect('completionPercentage' in parsed).toBe(false);
   });
 
-  test('accepte une localisation locale avec gouvernorat', () => {
+  test('accepte plusieurs municipalités de gouvernorats différents', () => {
     const result = CreateProjectSchema.safeParse({
       ...validMultilateral,
       localizationType: 'local',
-      governorate: 'Sousse',
+      locations: [akouda, { ...akouda, governorate: 'Sfax' }],
     });
 
     expect(result.success).toBe(true);
@@ -246,29 +251,42 @@ describe('CreateProjectSchema — règles multilatérales', () => {
     ).toBe(true);
   });
 
-  test('exige un gouvernorat quand la localisation est locale', () => {
+  test('exige une municipalité quand la localisation est locale', () => {
     const error = expectInvalid({
       ...validMultilateral,
       localizationType: 'local',
     });
 
-    expect(issuePaths(error)).toContain('governorate');
+    expect(issuePaths(error)).toContain('locations');
     expect(error.issues[0]?.message).toBe(
-      'Gouvernorat obligatoire si localisation locale'
+      'Au moins une municipalité est obligatoire pour un projet localisé'
     );
   });
 
-  test('rejette un gouvernorat vide en localisation locale', () => {
+  test.each(['governorate', 'delegation', 'municipality'])(
+    'rejette une localisation sans %s',
+    (field) => {
+      const error = expectInvalid({
+        ...validMultilateral,
+        localizationType: 'local',
+        locations: [{ ...akouda, [field]: ' ' }],
+      });
+
+      expect(issuePaths(error)).toContain(`locations.0.${field}`);
+    }
+  );
+
+  test('rejette une municipalité en double', () => {
     const error = expectInvalid({
       ...validMultilateral,
       localizationType: 'local',
-      governorate: '',
+      locations: [akouda, { ...akouda }],
     });
 
-    expect(issuePaths(error)).toContain('governorate');
+    expect(issuePaths(error)).toContain('locations');
   });
 
-  test('n’exige pas de gouvernorat en localisation nationale', () => {
+  test('n’exige pas de municipalité en localisation nationale', () => {
     expect(CreateProjectSchema.safeParse(validMultilateral).success).toBe(true);
   });
 
@@ -310,27 +328,6 @@ describe('CreateProjectSchema — règles multilatérales', () => {
   test('accepte une liste de résultats vide', () => {
     expect(CreateProjectSchema.safeParse(validMultilateral).success).toBe(true);
   });
-
-  test.each([0, 100])('accepte un taux de réalisation de %i %%', (value) => {
-    const result = CreateProjectSchema.safeParse({
-      ...validMultilateral,
-      completionPercentage: value,
-    });
-
-    expect(result.success).toBe(true);
-  });
-
-  test.each([-1, 101, 50.5])(
-    'rejette un taux de réalisation invalide (%p)',
-    (value) => {
-      const error = expectInvalid({
-        ...validMultilateral,
-        completionPercentage: value,
-      });
-
-      expect(issuePaths(error)).toContain('completionPercentage');
-    }
-  );
 });
 
 describe('UpdateProjectSchema', () => {

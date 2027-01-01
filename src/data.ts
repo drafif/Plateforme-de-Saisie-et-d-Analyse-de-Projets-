@@ -286,6 +286,217 @@ export const TUNISIAN_GOVERNORATES: Record<string, GovernorateData> = {
       'Djerba Midoun': ['Municipalité de Midoun', 'Aghir'],
       'Zarzis': ['Municipalité de Zarzis', 'Sangho']
     }
+  },
+  'Ben Arous': {
+    name: 'Ben Arous',
+    delegations: {
+      'Ben Arous': ['Municipalité de Ben Arous'],
+      'Bou Mhel el-Bassatine': ['Municipalité de Bou Mhel el-Bassatine'],
+      'El Mourouj': ['Municipalité d\'El Mourouj'],
+      'Ezzahra': ['Municipalité d\'Ezzahra'],
+      'Fouchana': ['Municipalité de Fouchana', 'Municipalité de Naassen'],
+      'Hammam Chott': ['Municipalité de Hammam Chott'],
+      'Hammam Lif': ['Municipalité de Hammam Lif'],
+      'Medina Jedida': ['Municipalité de Ben Arous'],
+      'Mégrine': ['Municipalité de Mégrine'],
+      'Mohamedia': ['Municipalité de Mohamedia'],
+      'Mornag': ['Municipalité de Mornag', 'Municipalité de Khalidia'],
+      'Radès': ['Municipalité de Radès']
+    }
+  },
+  'La Manouba': {
+    name: 'La Manouba',
+    delegations: {
+      'Borj El Amri': ['Municipalité de Borj El Amri'],
+      'Djedeida': ['Municipalité de Djedeida'],
+      'Douar Hicher': ['Municipalité de Douar Hicher'],
+      'El Batan': ['Municipalité d\'El Batan'],
+      'La Manouba': ['Municipalité de La Manouba', 'Municipalité de Den Den'],
+      'Mornaguia': ['Municipalité de Mornaguia', 'Municipalité d\'El Bassatine'],
+      'Oued Ellil': ['Municipalité d\'Oued Ellil'],
+      'Tebourba': ['Municipalité de Tebourba']
+    }
+  },
+  'Zaghouan': {
+    name: 'Zaghouan',
+    delegations: {
+      'Bir Mcherga': ['Municipalité de Bir Mcherga', 'Municipalité de Djebel Oust'],
+      'El Fahs': ['Municipalité d\'El Fahs'],
+      'Nadhour': ['Municipalité de Nadhour'],
+      'Saouaf': ['Municipalité de Saouaf'],
+      'Zaghouan': ['Municipalité de Zaghouan'],
+      'Zriba': ['Municipalité de Zriba', 'Municipalité d\'El Amaiem']
+    }
+  },
+  'Béja': {
+    name: 'Béja',
+    delegations: {
+      'Amdoun': ['Municipalité d\'Amdoun'],
+      'Béja Nord': ['Municipalité de Béja'],
+      'Béja Sud': ['Municipalité de Béja', 'Municipalité d\'El Maâgoula', 'Municipalité de Sidi Ismaïl'],
+      'Goubellat': ['Municipalité de Goubellat'],
+      'Medjez el-Bab': ['Municipalité de Medjez el-Bab'],
+      'Nefza': ['Municipalité de Nefza', 'Municipalité d\'Ouchtata-Jmila'],
+      'Téboursouk': ['Municipalité de Téboursouk'],
+      'Testour': ['Municipalité de Testour', 'Municipalité de Slouguia'],
+      'Thibar': ['Municipalité de Thibar']
+    }
+  },
+  'Jendouba': {
+    name: 'Jendouba',
+    delegations: {
+      'Aïn Draham': ['Municipalité d\'Aïn Draham'],
+      'Balta-Bou Aouane': ['Municipalité de Balta-Bou Aouane'],
+      'Bou Salem': ['Municipalité de Bou Salem'],
+      'Fernana': ['Municipalité de Fernana', 'Municipalité de Beni M\'Tir', 'Municipalité de Khmairia'],
+      'Ghardimaou': ['Municipalité de Ghardimaou', 'Municipalité de Kalaa-Maaden-Farksan'],
+      'Jendouba': ['Municipalité de Jendouba', 'Municipalité de Jouaouda'],
+      'Jendouba Nord': ['Municipalité de Jendouba', 'Municipalité de Souk Sebt'],
+      'Oued Meliz': ['Municipalité d\'Oued Meliz'],
+      'Tabarka': ['Municipalité de Tabarka', 'Municipalité d\'Aïn Sobh-Nadhour']
+    }
+  },
+  'Le Kef': {
+    name: 'Le Kef',
+    delegations: {
+      'Dahmani': ['Municipalité de Dahmani'],
+      'El Ksour': ['Municipalité d\'El Ksour'],
+      'Jérissa': ['Municipalité de Jérissa'],
+      'Kalâat Khasba': ['Municipalité de Kalâat Khasba'],
+      'Kalaat Senan': ['Municipalité de Kalaat Senan'],
+      'Kef Est': ['Municipalité du Kef', 'Municipalité de Zaafrana-Dir Kef'],
+      'Kef Ouest': ['Municipalité du Kef'],
+      'Nebeur': ['Municipalité de Nebeur'],
+      'Sakiet Sidi Youssef': ['Municipalité de Sakiet Sidi Youssef'],
+      'Sers': ['Municipalité du Sers', 'Municipalité de Bohra', 'Municipalité d\'El Marja'],
+      'Tajerouine': ['Municipalité de Tajerouine', 'Municipalité de Menzel Salem'],
+      'Touiref': ['Municipalité de Touiref']
+    }
+  },
+  'Siliana': {
+    name: 'Siliana',
+    delegations: {
+      'Bargou': ['Municipalité de Bargou'],
+      'Bou Arada': ['Municipalité de Bou Arada'],
+      'El Aroussa': ['Municipalité d\'El Aroussa'],
+      'El Krib': ['Municipalité d\'El Krib'],
+      'Gaâfour': ['Municipalité de Gaâfour'],
+      'Kesra': ['Municipalité de Kesra'],
+      'Makthar': ['Municipalité de Makthar'],
+      'Rouhia': ['Municipalité de Rouhia', 'Municipalité de Hbabsa'],
+      'Sidi Bou Rouis': ['Municipalité de Sidi Bou Rouis'],
+      'Siliana Nord': ['Municipalité de Siliana'],
+      'Siliana Sud': ['Municipalité de Siliana', 'Municipalité de Sidi Morched']
+    }
+  },
+  'Kasserine': {
+    name: 'Kasserine',
+    delegations: {
+      'El Ayoun': ['Municipalité d\'El Ayoun'],
+      'Ezzouhour': ['Municipalité d\'Ezzouhour'],
+      'Fériana': ['Municipalité de Fériana', 'Municipalité de Thélepte'],
+      'Foussana': ['Municipalité de Foussana', 'Municipalité d\'Aïn Khmaissia', 'Municipalité de Khmouda'],
+      'Haïdra': ['Municipalité de Haïdra'],
+      'Hassi El Ferid': ['Municipalité de Hassi El Ferid'],
+      'Jedelienne': ['Municipalité de Jedelienne'],
+      'Kasserine Nord': ['Municipalité de Kasserine', 'Municipalité de Bouzguem'],
+      'Kasserine Sud': ['Municipalité de Kasserine', 'Municipalité d\'Ennour'],
+      'Majel Bel Abbès': ['Municipalité de Majel Bel Abbès'],
+      'Sbeïtla': ['Municipalité de Sbeïtla', 'Municipalité de Chrayaa-Machrek Chams', 'Municipalité de Rakhmat'],
+      'Sbiba': ['Municipalité de Sbiba'],
+      'Thala': ['Municipalité de Thala']
+    }
+  },
+  'Sidi Bouzid': {
+    name: 'Sidi Bouzid',
+    delegations: {
+      'Bir El Hafey': ['Municipalité de Bir El Hafey'],
+      'Cebbala Ouled Asker': ['Municipalité de Cebbala Ouled Asker'],
+      'Essaïda': ['Municipalité d\'Essaïda'],
+      'Hichria': ['Municipalité de Sidi Bouzid'],
+      'Jilma': ['Municipalité de Jilma', 'Municipalité de Baten Ghzal'],
+      'Meknassy': ['Municipalité de Meknassy'],
+      'Menzel Bouzaiane': ['Municipalité de Menzel Bouzaiane'],
+      'Mezzouna': ['Municipalité de Mezzouna'],
+      'Ouled Haffouz': ['Municipalité d\'Ouled Haffouz'],
+      'Regueb': ['Municipalité de Regueb', 'Municipalité de Rahal'],
+      'Sidi Ali Ben Aoun': ['Municipalité de Sidi Ali Ben Aoun', 'Municipalité de Mansoura'],
+      'Sidi Bouzid Est': ['Municipalité de Sidi Bouzid', 'Municipalité de Faiedh Bennour'],
+      'Sidi Bouzid Ouest': ['Municipalité de Sidi Bouzid', 'Municipalité de Lessouda'],
+      'Souk Jedid': ['Municipalité de Souk Jedid']
+    }
+  },
+  'Mahdia': {
+    name: 'Mahdia',
+    delegations: {
+      'Bou Merdes': ['Municipalité de Bou Merdes', 'Municipalité de Kerker'],
+      'Chebba': ['Municipalité de Chebba'],
+      'Chorbane': ['Municipalité de Chorbane'],
+      'El Bradâa': ['Municipalité d\'El Bradâa'],
+      'El Jem': ['Municipalité d\'El Jem', 'Municipalité de Tlelsa'],
+      'Essouassi': ['Municipalité d\'Essouassi', 'Municipalité de Sidi Zid-Awled Moulahem'],
+      'Hebira': ['Municipalité de Hebira'],
+      'Ksour Essef': ['Municipalité de Ksour Essef'],
+      'Mahdia': ['Municipalité de Mahdia', 'Municipalité de Hkaima'],
+      'Melloulèche': ['Municipalité de Melloulèche'],
+      'Ouled Chamekh': ['Municipalité d\'Ouled Chamekh'],
+      'Rejiche': ['Municipalité de Rejiche'],
+      'Sidi Alouane': ['Municipalité de Sidi Alouane', 'Municipalité de Zelba']
+    }
+  },
+  'Gafsa': {
+    name: 'Gafsa',
+    delegations: {
+      'Belkhir': ['Municipalité de Belkhir'],
+      'El Guettar': ['Municipalité d\'El Guettar'],
+      'El Ksar': ['Municipalité d\'El Ksar', 'Municipalité de Lela'],
+      'Gafsa Nord': ['Municipalité de Gafsa'],
+      'Gafsa Sud': ['Municipalité de Gafsa'],
+      'Mdhilla': ['Municipalité de Mdhilla'],
+      'Métlaoui': ['Municipalité de Métlaoui'],
+      'Moularès': ['Municipalité de Moularès'],
+      'Redeyef': ['Municipalité de Redeyef'],
+      'Sened': ['Municipalité de Sened'],
+      'Sidi Aïch': ['Municipalité de Sidi Aïch'],
+      'Sidi Boubaker': ['Municipalité de Sidi Boubaker'],
+      'Zannouch': ['Municipalité de Zannouch']
+    }
+  },
+  'Tozeur': {
+    name: 'Tozeur',
+    delegations: {
+      'Degache': ['Municipalité de Degache'],
+      'El Hamma du Jérid': ['Municipalité d\'El Hamma du Jérid'],
+      'Hazoua': ['Municipalité de Hazoua'],
+      'Nefta': ['Municipalité de Nefta'],
+      'Tamerza': ['Municipalité de Tamerza'],
+      'Tozeur': ['Municipalité de Tozeur']
+    }
+  },
+  'Kébili': {
+    name: 'Kébili',
+    delegations: {
+      'Douz Nord': ['Municipalité de Douz'],
+      'Douz Sud': ['Municipalité de Douz', 'Municipalité d\'El Golâa'],
+      'Faouar': ['Municipalité de Faouar'],
+      'Kébili Nord': ['Municipalité de Kébili'],
+      'Kébili Sud': ['Municipalité de Kébili', 'Municipalité de Bechli-Blidet-Jerssin', 'Municipalité de Jemna'],
+      'Rjim Maatoug': ['Municipalité de Rjim Maatoug'],
+      'Souk Lahad': ['Municipalité de Souk Lahad', 'Municipalité de Bechri-Fatnassa']
+    }
+  },
+  'Tataouine': {
+    name: 'Tataouine',
+    delegations: {
+      'Beni Mhira': ['Municipalité de Smâr'],
+      'Bir Lahmar': ['Municipalité de Bir Lahmar'],
+      'Dehiba': ['Municipalité de Dehiba'],
+      'Ghomrassen': ['Municipalité de Ghomrassen'],
+      'Remada': ['Municipalité de Remada'],
+      'Smâr': ['Municipalité de Smâr'],
+      'Tataouine Nord': ['Municipalité de Tataouine'],
+      'Tataouine Sud': ['Municipalité de Tataouine Sud']
+    }
   }
 };
 
@@ -295,11 +506,10 @@ export function getDelegationsForGovernorate(governorate: string): string[] {
   return Object.keys(data.delegations).sort((a, b) => a.localeCompare(b, 'fr'));
 }
 
-export function getAllTunisianMunicipalities(): string[] {
-  const all = Object.values(TUNISIAN_GOVERNORATES).flatMap((gov) =>
-    Object.values(gov.delegations).flat()
-  );
-  return [...new Set(all)].sort((a, b) => a.localeCompare(b, 'fr'));
+export function getMunicipalitiesForDelegation(governorate: string, delegation: string): string[] {
+  const municipalities = TUNISIAN_GOVERNORATES[governorate]?.delegations?.[delegation];
+  if (!Array.isArray(municipalities)) return [];
+  return [...municipalities].sort((a, b) => a.localeCompare(b, 'fr'));
 }
 
 // Default setup settings for Administrator
@@ -480,9 +690,9 @@ export const INITIAL_PROJECT_DATA: Project[] = [
     acronym: 'ECO-VENTURE',
     programName: 'Initiative Afrique Verte Horizon 2030',
     localizationType: 'local',
-    governorate: 'Sousse',
-    delegation: 'Akouda',
-    municipality: 'Municipalité d\'Akouda',
+    locations: [
+      { governorate: 'Sousse', delegation: 'Akouda', municipality: 'Municipalité d\'Akouda' }
+    ],
     implementationPartner: 'Ministère de l\'Environnement et ANPE',
     financialPartner: 'Banque Mondiale, Banque Européenne d\'Investissement (BEI)',
     budgetTND: 18500000,
@@ -533,7 +743,6 @@ export const INITIAL_PROJECT_DATA: Project[] = [
       { id: 'mat-23', reference: 'MAT-023', label: 'Composteur Industriel Pilote 2T', quantity: 2, price: 24500, beneficiary: 'Autre' },
       { id: 'mat-24', reference: 'MAT-024', label: 'Capteur Consommation Énergétique IoT', quantity: 30, price: 680, beneficiary: 'Autre' }
     ],
-    completionPercentage: 40,
     createdAt: '2026-01-20T10:00:00Z'
   },
   {
@@ -544,6 +753,7 @@ export const INITIAL_PROJECT_DATA: Project[] = [
     acronym: 'DIGI-JOB',
     programName: 'Digital Growth Fund Northern Africa',
     localizationType: 'national',
+    locations: [],
     implementationPartner: 'Ministère des Technologies de la Communication et de l\'Économie Numérique',
     financialPartner: 'Union Européenne, Union pour la Méditerranée',
     budgetTND: 32000000,
@@ -594,7 +804,6 @@ export const INITIAL_PROJECT_DATA: Project[] = [
       { id: 'mat-27', reference: 'MAT-027', label: 'Tableau Interactif 75"', quantity: 6, price: 9800, beneficiary: 'Autre' },
       { id: 'mat-28', reference: 'MAT-028', label: 'Routeur Wi-Fi 6 Entreprise', quantity: 12, price: 1750, beneficiary: 'Autre' }
     ],
-    completionPercentage: 65,
     createdAt: '2025-08-25T11:45:00Z'
   }
 ];

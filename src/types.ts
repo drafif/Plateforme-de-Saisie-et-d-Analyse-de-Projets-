@@ -59,6 +59,12 @@ export interface ProjectBilateral {
   createdAt: string;
 }
 
+export interface ProjectLocation {
+  governorate: string;
+  delegation: string;
+  municipality: string;
+}
+
 export interface ProjectMultilateral {
   id: string;
   displayCode?: string;
@@ -67,9 +73,7 @@ export interface ProjectMultilateral {
   acronym?: string;
   programName?: string;
   localizationType: 'national' | 'local';
-  governorate?: string; // Tunisian governorate (if local)
-  delegation?: string; // Tunisian delegation (if local)
-  municipality?: string; // Tunisian municipality (if local)
+  locations: ProjectLocation[]; // Municipalités ciblées (vide si national)
   implementationPartner: string;
   financialPartner: string;
   budgetTND: number;
@@ -88,7 +92,6 @@ export interface ProjectMultilateral {
   objective: string; // Mandatory objectifs
   results: string[]; // List of results (result 1, result 2, result 3...)
   activities: ActivityMultilateral[];
-  completionPercentage: number; // Expressed in %
   materials: Material[];
   createdAt: string;
 }

@@ -41,6 +41,7 @@ import {
   type SearchParams
 } from './AdvancedSearch';
 import { getProjectCompletionRate } from '../hooks/dashboard/projectMetrics';
+import { formatLocations, locationKey } from '../utils/projectLocations';
 import { getProjectListingPartnerLines } from '../hooks/dashboard/projectListingPartners';
 import {
   sortProjectListing,
@@ -249,7 +250,7 @@ export default function Dashboard({
         isBilateral ? '' : (p.programName || ''),
         p.projectType,
         isBilateral ? p.continent : p.localizationType.toUpperCase(),
-        isBilateral ? p.country : (p.localizationType === 'local' ? `${p.governorate} / ${p.delegation} / ${p.municipality}` : 'National'),
+        isBilateral ? p.country : (p.localizationType === 'local' ? formatLocations(p.locations) : 'National'),
         partners.line1,
         partners.line2,
         p.budgetTND || '',
@@ -257,7 +258,7 @@ export default function Dashboard({
         p.budgetCurrencySymbol || '',
         isBilateral ? '' : `${p.projectManager} (${p.responsibleDepartment})`,
         isBilateral ? '' : p.email,
-        isBilateral ? '' : `${p.completionPercentage}%`,
+        isBilateral ? '' : `${getProjectCompletionRate(p)}%`,
         p.activities.length,
         p.durationString,
         p.startDate,
@@ -539,9 +540,8 @@ export default function Dashboard({
             <h3>Localisation Géographique</h3>
             <p><strong>Portée :</strong> ${pMul.localizationType === 'national' ? 'National' : 'Local / Régional'}</p>
             ${pMul.localizationType === 'local' ? `
-              <p><strong>Gouvernorat :</strong> ${pMul.governorate || '-'}</p>
-              <p><strong>Délégation :</strong> ${pMul.delegation || '-'}</p>
-              <p><strong>Municipalité :</strong> ${pMul.municipality || '-'}</p>
+              <p><strong>Municipalités ciblées (${pMul.locations.length}) :</strong></p>
+              ${pMul.locations.map(l => `<p>${l.municipality || '-'} <span style="color:#64748b">(${l.governorate} / ${l.delegation || '-'})</span></p>`).join('')}
             ` : ''}
           </div>
           <div class="card">
@@ -555,9 +555,9 @@ export default function Dashboard({
         <div class="section">
           <h2>Taux d'Avancement Physique</h2>
           <div class="progress-bar-container">
-            <div class="progress-bar" style="width: ${pMul.completionPercentage || 0}%;"></div>
+            <div class="progress-bar" style="width: ${getProjectCompletionRate(pMul)}%;"></div>
           </div>
-          <p style="font-size: 11px; margin-top: 6px; font-weight: bold; color: #4f46e5;">Taux actuel de réalisation : ${pMul.completionPercentage || 0}%</p>
+          <p style="font-size: 11px; margin-top: 6px; font-weight: bold; color: #4f46e5;">Taux actuel de réalisation : ${getProjectCompletionRate(pMul)}% (${pMul.activities.filter(a => a.status === 'réalisée').length} / ${pMul.activities.length} activités réalisées)</p>
         </div>
         <div class="section">
           <h2>Groupes Cibles Visés</h2>
@@ -1475,7 +1475,7 @@ export default function Dashboard({
                               <div className="flex items-center gap-1.5">
                                 <span className="text-[10px] font-bold text-slate-700">Taux:</span>
                                 <span className="bg-indigo-50 text-indigo-700 px-1.5 py-0.5 rounded font-bold text-[10px] font-mono">
-                                  {(p as ProjectMultilateral).completionPercentage}%
+                                  {getProjectCompletionRate(p)}%
                                 </span>
                               </div>
                             )}
@@ -1767,12 +1767,12 @@ export default function Dashboard({
                       <div className="bg-slate-50 p-4 rounded-xl border border-slate-100 space-y-2">
                         <div className="flex justify-between items-center text-[10px] font-semibold text-slate-500 uppercase">
                           <span>Progression physique mesurable</span>
-                          <span className="text-indigo-650 font-bold font-mono text-xs">{pMul.completionPercentage}% de réalisation</span>
+                          <span className="text-indigo-650 font-bold font-mono text-xs">{getProjectCompletionRate(pMul)}% de réalisation</span>
                         </div>
                         <div className="w-full bg-slate-200 rounded-full h-2">
                           <div 
                             className="bg-indigo-600 h-2 rounded-full transition-all duration-400" 
-                            style={{ width: `${pMul.completionPercentage}%` }}
+                            style={{ width: `${getProjectCompletionRate(pMul)}%` }}
                           />
                         </div>
                       </div>
@@ -1787,20 +1787,16 @@ export default function Dashboard({
                           </span>
                         </div>
                         {pMul.localizationType === 'local' && (
-                          <div className="grid grid-cols-3 gap-3 p-3 bg-indigo-50/50 rounded-xl border border-indigo-50/70 text-center">
-                            <div>
-                              <span className="block text-[9px] text-slate-400 font-bold uppercase">Gouvernorat</span>
-                              <span className="text-xs font-bold text-indigo-950 mt-0.5 block">{pMul.governorate}</span>
-                            </div>
-                            <div>
-                              <span className="block text-[9px] text-slate-400 font-bold uppercase">Délégation</span>
-                              <span className="text-xs font-bold text-indigo-950 mt-0.5 block truncate">{pMul.delegation}</span>
-                            </div>
-                            <div>
-                              <span className="block text-[9px] text-slate-400 font-bold uppercase">Municipalité</span>
-                              <span className="text-xs font-bold text-indigo-950 mt-0.5 block truncate" title={pMul.municipality}>{pMul.municipality}</span>
-                            </div>
-                          </div>
+                          <ul className="p-3 bg-indigo-50/50 rounded-xl border border-indigo-50/70 space-y-2">
+                            {pMul.locations.map((location) => (
+                              <li key={locationKey(location)}>
+                                <span className="text-xs font-bold text-indigo-950 block">{location.municipality || '-'}</span>
+                                <span className="text-[10px] text-slate-500 block">
+                                  {[location.governorate, location.delegation].filter(Boolean).join(' / ')}
+                                </span>
+                              </li>
+                            ))}
+                          </ul>
                         )}
                       </div>
 

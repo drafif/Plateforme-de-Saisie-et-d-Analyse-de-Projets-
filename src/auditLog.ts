@@ -11,6 +11,7 @@ import {
   ProjectMultilateral,
   User
 } from './types';
+import { formatLocations } from './utils/projectLocations';
 
 export const AUDIT_LOGS_STORAGE_KEY = 'p_audit_logs';
 
@@ -173,13 +174,12 @@ export function describeProjectChanges(before: Project, after: Project): string 
       ...[
         compareScalar('programme', mBefore.programName, mAfter.programName),
         compareScalar('localisation', mBefore.localizationType, mAfter.localizationType),
-        compareScalar('gouvernorat', mBefore.governorate, mAfter.governorate),
+        compareScalar('municipalités ciblées', mBefore.locations, mAfter.locations, (v) =>
+          formatLocations(v as ProjectMultilateral['locations'])
+        ),
         compareScalar('partenaire de mise en œuvre', mBefore.implementationPartner, mAfter.implementationPartner),
         compareScalar('partenaire financier', mBefore.financialPartner, mAfter.financialPartner),
         compareScalar('chef de projet', mBefore.projectManager, mAfter.projectManager),
-        compareScalar('taux de réalisation', mBefore.completionPercentage, mAfter.completionPercentage, (v) =>
-          typeof v === 'number' ? `${v}%` : '—'
-        ),
         compareScalar('groupes cibles', mBefore.targetGroups, mAfter.targetGroups, (v) =>
           formatArray(v as string[])
         ),

@@ -59,7 +59,7 @@ function apiMultilateral(overrides: Partial<ApiProject> = {}): ApiProject {
     acronymMultilateral: 'MUL',
     programName: 'Programme',
     localizationType: 'local',
-    governorate: 'Sousse',
+    locations: [{ governorate: 'Sousse', delegation: 'Akouda', municipality: "Municipalité d'Akouda" }],
     implementationPartner: 'Partenaire exécution',
     financialPartner: 'Bailleur',
     projectManager: 'Chef de projet',
@@ -71,7 +71,6 @@ function apiMultilateral(overrides: Partial<ApiProject> = {}): ApiProject {
     summary: 'Résumé',
     objective: 'Objectif',
     results: ['R1'],
-    completionPercentage: 40,
     budgetTND: '5000000.00',
     ...overrides,
   };
@@ -174,7 +173,7 @@ describe('mapApiProject — multilatéral', () => {
       email: 'contact@example.tn',
       projectType: 'Programme',
       localizationType: 'local',
-      governorate: 'Sousse',
+      locations: [{ governorate: 'Sousse', delegation: 'Akouda', municipality: "Municipalité d'Akouda" }],
     });
   });
 
@@ -194,29 +193,10 @@ describe('mapApiProject — multilatéral', () => {
     expect(project.budgetTND).toBe(0);
   });
 
-  test('garantit un taux de réalisation numérique', () => {
-    const project = mapApiProject(
-      apiMultilateral({ completionPercentage: null })
-    ) as ProjectMultilateral;
+  test('retombe sur une liste vide sans localisation', () => {
+    const project = mapApiProject(apiMultilateral({ locations: null })) as ProjectMultilateral;
 
-    expect(project.completionPercentage).toBe(0);
-  });
-
-  test('conserve un taux de réalisation à 0', () => {
-    const project = mapApiProject(
-      apiMultilateral({ completionPercentage: 0 })
-    ) as ProjectMultilateral;
-
-    expect(project.completionPercentage).toBe(0);
-  });
-
-  test('laisse les champs de localisation optionnels à undefined', () => {
-    const project = mapApiProject(
-      apiMultilateral({ delegation: null, municipality: null })
-    ) as ProjectMultilateral;
-
-    expect(project.delegation).toBeUndefined();
-    expect(project.municipality).toBeUndefined();
+    expect(project.locations).toEqual([]);
   });
 });
 
@@ -345,8 +325,9 @@ describe('projectToApiPayload', () => {
       type: 'multilateral',
       targetGroups: ['Jeunes Diplômés'],
       localizationType: 'national',
-      completionPercentage: 40,
+      locations: [],
     });
+    expect('completionPercentage' in payload).toBe(false);
     expect('domains' in payload).toBe(false);
   });
 

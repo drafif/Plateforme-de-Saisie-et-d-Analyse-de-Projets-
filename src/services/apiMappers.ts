@@ -17,6 +17,7 @@ import type {
   Project,
   ProjectApprovalRequest,
   ProjectBilateral,
+  ProjectLocation,
   ProjectMultilateral,
   User,
 } from '../types';
@@ -66,9 +67,7 @@ export interface ApiProject {
   acronymMultilateral?: string | null;
   programName?: string | null;
   localizationType?: 'national' | 'local' | null;
-  governorate?: string | null;
-  delegation?: string | null;
-  municipality?: string | null;
+  locations?: ProjectLocation[] | null;
   implementationPartner?: string | null;
   financialPartner?: string | null;
   projectManager?: string | null;
@@ -80,7 +79,6 @@ export interface ApiProject {
   summary?: string | null;
   objective?: string | null;
   results?: string[] | null;
-  completionPercentage?: number | null;
   activities?: ApiActivity[];
   materials?: ApiMaterial[];
 }
@@ -195,9 +193,7 @@ export function mapApiProject(raw: ApiProject): Project {
     acronym: raw.acronymMultilateral ?? undefined,
     programName: raw.programName ?? undefined,
     localizationType: raw.localizationType ?? 'national',
-    governorate: raw.governorate ?? undefined,
-    delegation: raw.delegation ?? undefined,
-    municipality: raw.municipality ?? undefined,
+    locations: raw.locations ?? [],
     implementationPartner: raw.implementationPartner ?? '',
     financialPartner: raw.financialPartner ?? '',
     budgetTND: decimalToNumber(raw.budgetTND) ?? 0,
@@ -216,7 +212,6 @@ export function mapApiProject(raw: ApiProject): Project {
     objective: raw.objective ?? '',
     results: (raw.results as string[] | null) ?? [],
     activities: activities as ActivityMultilateral[],
-    completionPercentage: raw.completionPercentage ?? 0,
     materials,
     createdAt: raw.createdAt,
   };
@@ -313,9 +308,7 @@ export function projectToApiPayload(project: Project): Record<string, unknown> {
     acronym: project.acronym,
     programName: project.programName,
     localizationType: project.localizationType,
-    governorate: project.governorate,
-    delegation: project.delegation,
-    municipality: project.municipality,
+    locations: project.locations,
     implementationPartner: project.implementationPartner,
     financialPartner: project.financialPartner,
     projectManager: project.projectManager,
@@ -327,7 +320,6 @@ export function projectToApiPayload(project: Project): Record<string, unknown> {
     summary: project.summary,
     objective: project.objective,
     results: project.results,
-    completionPercentage: project.completionPercentage,
   };
 }
 
@@ -335,7 +327,6 @@ const CLEARABLE_FIELDS = {
   bilateral: ['budgetTND', 'budgetDevise', 'budgetCurrencySymbol', 'acronym', 'description'],
   multilateral: [
     'budgetDevise', 'budgetCurrencySymbol', 'acronym', 'programName',
-    'governorate', 'delegation', 'municipality',
   ],
 } as const;
 

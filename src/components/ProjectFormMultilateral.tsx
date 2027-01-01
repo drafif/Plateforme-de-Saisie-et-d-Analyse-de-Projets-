@@ -4,16 +4,18 @@
  */
 
 import React, { useState, useEffect, useCallback } from 'react';
-import { ProjectMultilateral, ActivityMultilateral, AdminSettings, Material } from '../types';
-import { TUNISIAN_GOVERNORATES, calculateDuration, getActivityBeneficiaries, getDelegationsForGovernorate, getAllTunisianMunicipalities } from '../data';
+import { ProjectMultilateral, ProjectLocation, ActivityMultilateral, AdminSettings, Material } from '../types';
+import { calculateDuration, getActivityBeneficiaries } from '../data';
 import ActivityCard, { ActivityTotalsSummary } from './ActivityCard';
 import { type ActivityDraft, createActivityDraft, summarizeActivityErrors } from '../utils/activityValidation';
 import SelectableEntityWithQuickCreate from './SelectableEntityWithQuickCreate';
 import { ApprovalNotice, PendingFieldsSummary, SensitiveFieldBadge } from './approvals/SensitiveFields';
 import { getFieldsPendingApproval } from '../utils/approvalFields';
 import { isReferentialValueAccepted, missingReferentialMessage } from '../referentialUtils';
-import SearchableSelect from './SearchableSelect';
-import { Calendar, Plus, Trash2, ClipboardCheck, Info, CheckCircle, Percent } from 'lucide-react';
+import ProjectLocationsEditor from './ProjectLocationsEditor';
+import { getLocationsError } from '../utils/projectLocations';
+import { getActivitiesCompletionRate } from '../hooks/dashboard/projectMetrics';
+import { Calendar, Plus, Trash2, ClipboardCheck, Info, CheckCircle } from 'lucide-react';
 import {
   CURRENCY_SELECT_PLACEHOLDER_LABEL,
   CURRENCY_SELECT_PLACEHOLDER_VALUE,
@@ -49,9 +51,7 @@ export default function ProjectFormMultilateral({
   const [acronym, setAcronym] = useState('');
   const [programName, setProgramName] = useState('');
   const [localizationType, setLocalizationType] = useState<'national' | 'local'>('national');
-  const [governorate, setGovernorate] = useState('');
-  const [delegation, setDelegation] = useState('');
-  const [municipality, setMunicipality] = useState('');
+  const [locations, setLocations] = useState<ProjectLocation[]>([]);
   const [implementationPartner, setImplementationPartner] = useState('');
   const [financialPartner, setFinancialPartner] = useState('');
   const [budgetTND, setBudgetTND] = useState<string>('');
@@ -67,7 +67,6 @@ export default function ProjectFormMultilateral({
   const [endDate, setEndDate] = useState('');
   const [summary, setSummary] = useState('');
   const [objective, setObjective] = useState('');
-  const [completionPercentage, setCompletionPercentage] = useState<number>(0);
 
   // Dynamic lists
   const [results, setResults] = useState<string[]>(['']);
@@ -135,9 +134,7 @@ export default function ProjectFormMultilateral({
       setAcronym(projectToEdit.acronym || '');
       setProgramName(projectToEdit.programName || '');
       setLocalizationType(projectToEdit.localizationType);
-      setGovernorate(projectToEdit.governorate || '');
-      setDelegation(projectToEdit.delegation || '');
-      setMunicipality(projectToEdit.municipality || '');
+      setLocations(projectToEdit.locations);
       setImplementationPartner(projectToEdit.implementationPartner);
       setFinancialPartner(projectToEdit.financialPartner);
       setBudgetTND(projectToEdit.budgetTND?.toString() || '');
@@ -157,7 +154,6 @@ export default function ProjectFormMultilateral({
       setEndDate(projectToEdit.endDate);
       setSummary(projectToEdit.summary);
       setObjective(projectToEdit.objective);
-      setCompletionPercentage(projectToEdit.completionPercentage);
       setResults(projectToEdit.results.length > 0 ? projectToEdit.results : ['']);
       setActivities(projectToEdit.activities.map(act => ({
         id: act.id,
@@ -192,20 +188,6 @@ export default function ProjectFormMultilateral({
       setDurationString('');
     }
   }, [startDate, endDate]);
-
-  const handleGovernorateChange = (value: string) => {
-    setGovernorate(value);
-    setDelegation('');
-    setMunicipality('');
-    clearError('governorate');
-    clearError('delegation');
-    clearError('municipality');
-  };
-
-  const handleDelegationChange = (value: string) => {
-    setDelegation(value);
-    clearError('delegation');
-  };
 
   // Handlers for Target Groups
   const handleToggleTargetGroup = (group: string) => {
@@ -353,9 +335,8 @@ export default function ProjectFormMultilateral({
 
     // Geolocation constraints
     if (localizationType === 'local') {
-      if (!governorate) newErrors.governorate = "Le gouvernorat est obligatoire pour un projet local.";
-      if (!delegation) newErrors.delegation = "La délégation est obligatoire pour un projet local.";
-      if (!municipality) newErrors.municipality = "La municipalité est obligatoire pour un projet local.";
+      const locationsError = getLocationsError(locations);
+      if (locationsError) newErrors.locations = locationsError;
     }
 
     // Text descriptions
@@ -415,9 +396,7 @@ export default function ProjectFormMultilateral({
       acronym: acronym.trim() || undefined,
       programName: programName.trim() || undefined,
       localizationType,
-      governorate: localizationType === 'local' ? governorate : undefined,
-      delegation: localizationType === 'local' ? delegation : undefined,
-      municipality: localizationType === 'local' ? municipality : undefined,
+      locations: localizationType === 'local' ? locations : [],
       implementationPartner: implementationPartner.trim(),
       financialPartner: financialPartner.trim(),
       budgetTND: parseFloat(budgetTND),
@@ -436,16 +415,14 @@ export default function ProjectFormMultilateral({
       results: finalResults,
       activities: finalActivities,
       materials: finalMaterials,
-      completionPercentage,
       createdAt: projectToEdit ? projectToEdit.createdAt : new Date().toISOString()
     };
 
     onSave(project);
   };
 
-  const governorateOptions = Object.keys(TUNISIAN_GOVERNORATES).sort((a, b) => a.localeCompare(b, 'fr'));
-  const delegationOptions = governorate ? getDelegationsForGovernorate(governorate) : [];
-  const municipalityOptions = governorate ? getAllTunisianMunicipalities() : [];
+  const completedActivities = activities.filter((act) => act.status === 'réalisée').length;
+  const completionRate = getActivitiesCompletionRate(activities);
 
   return (
     <form onSubmit={handleSubmit} id="multilateral-form" className="space-y-8 bg-white p-6 md:p-8 rounded-xl border border-slate-200 shadow-xs">
@@ -575,52 +552,21 @@ export default function ProjectFormMultilateral({
               />
               <div className="text-xs">
                 <span className="block font-semibold">Projet Localisé</span>
-                <span className="text-slate-500 block font-normal mt-0.5">Le projet cible un gouvernorat, une délégation et une municipalité précis.</span>
+                <span className="text-slate-500 block font-normal mt-0.5">Le projet cible une ou plusieurs municipalités.</span>
               </div>
             </label>
           </div>
         </div>
 
-        {/* Formulaires d'impact local (Governorat cascading filter list) */}
         {localizationType === 'local' && (
-          <div className="grid grid-cols-1 md:grid-cols-3 gap-6 p-4 bg-slate-50 rounded-xl border border-slate-150" id="tunisia-local-selectors">
-            <SearchableSelect
-              id="gov"
-              label={<>Gouvernorat de Tunisie <span className="text-red-500">*</span></>}
-              value={governorate}
-              onChange={handleGovernorateChange}
-              options={governorateOptions}
-              error={errors.governorate}
-              placeholder="Rechercher un gouvernorat..."
-            />
-
-            <SearchableSelect
-              id="deleg"
-              label={<>Délégation <span className="text-red-500">*</span></>}
-              value={delegation}
-              onChange={handleDelegationChange}
-              options={delegationOptions}
-              disabled={!governorate}
-              error={errors.delegation}
-              placeholder="Rechercher une délégation..."
-              disabledPlaceholder="-- Choisir d'abord le gouvernorat --"
-            />
-
-            <SearchableSelect
-              id="muni"
-              label={<>Municipalité associée <span className="text-red-500">*</span></>}
-              value={municipality}
-              onChange={(value) => {
-                setMunicipality(value);
-                clearError('municipality');
-              }}
-              options={municipalityOptions}
-              disabled={!governorate}
-              error={errors.municipality}
-              placeholder="Rechercher une municipalité..."
-              disabledPlaceholder="-- Choisir d'abord le gouvernorat --"
-            />
-          </div>
+          <ProjectLocationsEditor
+            locations={locations}
+            onChange={(next) => {
+              setLocations(next);
+              clearError('locations');
+            }}
+            error={errors.locations}
+          />
         )}
       </div>
 
@@ -848,35 +794,21 @@ export default function ProjectFormMultilateral({
             error={errors.projectType}
           />
 
-          {/* Taux de Réalisation (%) */}
-          <div className="space-y-1.5">
-            <label htmlFor="percentage" className="block text-sm font-medium text-slate-700">
-              Taux de Réalisation Global du Projet <span className="text-red-500">*</span>
-            </label>
-            <div className="relative">
-              <input
-                id="percentage"
-                type="number"
-                min="0"
-                max="100"
-                value={completionPercentage}
-                onChange={(e) => setCompletionPercentage(Math.min(100, Math.max(0, parseInt(e.target.value) || 0)))}
-                className="w-full text-sm bg-slate-50 border border-slate-200 rounded-lg px-3.5 py-2.5 focus:outline-none focus:ring-2 focus:bg-white focus:border-indigo-500 transition-all font-semibold"
-              />
-              <div className="absolute right-3.5 top-3 pt-0.5 text-slate-500">
-                <Percent className="h-4 w-4" />
+          {/* Taux calculé à partir des activités, non modifiable */}
+          <div className="space-y-1.5" id="completion-rate">
+            <span className="block text-sm font-medium text-slate-700">Taux de Réalisation Global du Projet</span>
+            <div className="bg-slate-50 border border-slate-200 rounded-lg px-3.5 py-2.5 space-y-2">
+              <div className="flex items-center justify-between gap-3 text-sm">
+                <span className="text-slate-600">
+                  {completedActivities} / {activities.length} {activities.length > 1 ? 'activités réalisées' : 'activité réalisée'}
+                </span>
+                <span className="font-semibold text-indigo-700">{completionRate}%</span>
+              </div>
+              <div className="w-full bg-slate-200 rounded-full h-1.5">
+                <div className="bg-indigo-600 h-1.5 rounded-full transition-all" style={{ width: `${completionRate}%` }} />
               </div>
             </div>
-            {/* Elegant slider */}
-            <input
-              id="percentage-slider"
-              type="range"
-              min="0"
-              max="100"
-              value={completionPercentage}
-              onChange={(e) => setCompletionPercentage(parseInt(e.target.value))}
-              className="w-full h-1.5 bg-slate-200 rounded-lg appearance-none cursor-pointer accent-indigo-600 mt-2"
-            />
+            <p className="text-xs text-slate-500">Calculé automatiquement à partir de l'état des activités.</p>
           </div>
         </div>
 

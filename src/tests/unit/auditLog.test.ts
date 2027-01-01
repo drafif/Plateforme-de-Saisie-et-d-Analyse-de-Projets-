@@ -314,12 +314,14 @@ describe('describeProjectChanges — champs spécifiques', () => {
     expect(describeProjectChanges(before, after)).toContain('domaines (— → Eau)');
   });
 
-  test('décrit un changement de taux de réalisation en pourcentage', () => {
-    const before = makeMultilateralProject({ completionPercentage: 40 });
-    const after = makeMultilateralProject({ completionPercentage: 65 });
+  test('décrit un changement de municipalités ciblées', () => {
+    const akouda = { governorate: 'Sousse', delegation: 'Akouda', municipality: 'Akouda' };
+    const thyna = { governorate: 'Sfax', delegation: 'Thyna', municipality: 'Thyna' };
+    const before = makeMultilateralProject({ localizationType: 'local', locations: [akouda] });
+    const after = makeMultilateralProject({ localizationType: 'local', locations: [akouda, thyna] });
 
     expect(describeProjectChanges(before, after)).toContain(
-      'taux de réalisation (40% → 65%)'
+      'municipalités ciblées (Sousse / Akouda / Akouda → Sousse / Akouda / Akouda, Sfax / Thyna / Thyna)'
     );
   });
 

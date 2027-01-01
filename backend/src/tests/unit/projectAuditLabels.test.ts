@@ -34,6 +34,7 @@ function bilateralProject(overrides: Partial<Project> = {}): Project {
     governorate: null,
     delegation: null,
     municipality: null,
+    locations: null,
     implementationPartner: null,
     financialPartner: null,
     projectManager: null,

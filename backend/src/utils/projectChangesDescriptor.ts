@@ -1,5 +1,6 @@
 import type { Activity, Material, Project } from '@prisma/client';
 import type { Decimal } from '@prisma/client/runtime/library';
+import { formatLocations } from './projectLocations';
 
 export type ProjectWithRelations = Project & {
   activities: Activity[];
@@ -151,7 +152,7 @@ export function describeProjectChanges(
         ),
         compareScalar('programme', before.programName, after.programName),
         compareScalar('localisation', before.localizationType, after.localizationType),
-        compareScalar('gouvernorat', before.governorate, after.governorate),
+        compareScalar('municipalités ciblées', before.locations, after.locations, formatLocations),
         compareScalar(
           'partenaire de mise en œuvre',
           before.implementationPartner,
@@ -159,12 +160,6 @@ export function describeProjectChanges(
         ),
         compareScalar('partenaire financier', before.financialPartner, after.financialPartner),
         compareScalar('chef de projet', before.projectManager, after.projectManager),
-        compareScalar(
-          'taux de réalisation',
-          before.completionPercentage,
-          after.completionPercentage,
-          (v) => (typeof v === 'number' ? `${v}%` : '—')
-        ),
         compareScalar('groupes cibles', before.targetGroups, after.targetGroups, (v) =>
           formatArray(v)
         ),

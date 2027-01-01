@@ -1,6 +1,11 @@
 import { z } from 'zod';
 import { CreateActivitySchema } from './activitySchemas';
 import { CreateMaterialSchema } from './materialSchemas';
+import {
+  locationKey,
+  MISSING_LOCATION_MESSAGE,
+  withLegacyLocation,
+} from '../utils/projectLocations';
 
 const isoDateTime = z.string().datetime({ message: 'Format date invalide (ISO 8601)' });
 
@@ -19,12 +24,12 @@ function addProjectRefinements(
   if (
     data.type === 'multilateral' &&
     data.localizationType === 'local' &&
-    !data.governorate
+    !data.locations?.length
   ) {
     ctx.addIssue({
       code: z.ZodIssueCode.custom,
-      message: 'Gouvernorat obligatoire si localisation locale',
-      path: ['governorate'],
+      message: MISSING_LOCATION_MESSAGE,
+      path: ['locations'],
     });
   }
 }
@@ -53,6 +58,21 @@ const ProjectBilateralObjectSchema = ProjectBaseSchema.extend({
   domains: z.array(z.string().min(1)).min(1, 'Au moins un domaine requis'),
 });
 
+const locationPart = (message: string) => z.string().trim().min(1, message).max(191);
+
+const LocationsSchema = z
+  .array(
+    z.object({
+      governorate: locationPart('Gouvernorat obligatoire'),
+      delegation: locationPart('Délégation obligatoire'),
+      municipality: locationPart('Municipalité obligatoire'),
+    })
+  )
+  .max(350)
+  .refine((items) => new Set(items.map(locationKey)).size === items.length, {
+    message: 'Une même municipalité ne peut être ajoutée qu’une fois',
+  });
+
 const ProjectMultilateralObjectSchema = ProjectBaseSchema.extend({
   type: z.literal('multilateral'),
   budgetTND: z
@@ -61,9 +81,7 @@ const ProjectMultilateralObjectSchema = ProjectBaseSchema.extend({
   acronym: z.string().optional(),
   programName: z.string().optional(),
   localizationType: z.enum(['national', 'local']),
-  governorate: z.string().optional(),
-  delegation: z.string().optional(),
-  municipality: z.string().optional(),
+  locations: LocationsSchema.optional(),
   implementationPartner: z.string().min(1),
   financialPartner: z.string().min(1),
   projectManager: z.string().min(1),
@@ -75,7 +93,6 @@ const ProjectMultilateralObjectSchema = ProjectBaseSchema.extend({
   summary: z.string().min(10, 'Résumé obligatoire (min 10 caractères)'),
   objective: z.string().min(10, 'Objectifs obligatoires (min 10 caractères)'),
   results: z.array(z.string()),
-  completionPercentage: z.number().int().min(0).max(100).default(0),
 });
 
 export const CreateProjectBilateralSchema = ProjectBilateralObjectSchema.superRefine(
@@ -87,12 +104,15 @@ export const CreateProjectMultilateralSchema =
     addProjectRefinements(data, ctx)
   );
 
-export const CreateProjectSchema = z
-  .discriminatedUnion('type', [
-    ProjectBilateralObjectSchema,
-    ProjectMultilateralObjectSchema,
-  ])
-  .superRefine((data, ctx) => addProjectRefinements(data, ctx));
+export const CreateProjectSchema = z.preprocess(
+  withLegacyLocation,
+  z
+    .discriminatedUnion('type', [
+      ProjectBilateralObjectSchema,
+      ProjectMultilateralObjectSchema,
+    ])
+    .superRefine((data, ctx) => addProjectRefinements(data, ctx))
+);
 
 /**
  * Dates d'activités enregistrées avec celles du projet : permet de décaler ou raccourcir
@@ -133,15 +153,15 @@ export const UpdateProjectMultilateralSchema =
     ...clearableBudget,
     acronym: clearableText,
     programName: clearableText,
-    governorate: clearableText,
-    delegation: clearableText,
-    municipality: clearableText,
   });
 
-export const UpdateProjectSchema = z.discriminatedUnion('type', [
-  UpdateProjectBilateralSchema,
-  UpdateProjectMultilateralSchema,
-]);
+export const UpdateProjectSchema = z.preprocess(
+  withLegacyLocation,
+  z.discriminatedUnion('type', [
+    UpdateProjectBilateralSchema,
+    UpdateProjectMultilateralSchema,
+  ])
+);
 
 /** Activités et matériels joints à une demande de création (créés à l'approbation). */
 export const ProjectEntitiesPayloadSchema = z.object({

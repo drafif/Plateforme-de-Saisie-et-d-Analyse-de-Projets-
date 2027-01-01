@@ -1,6 +1,7 @@
 import type { Prisma } from '@prisma/client';
 import type { CreateProjectInput, UpdateProjectInput } from '../schemas/projectSchemas';
 import { computeDurationString } from '../utils/dateUtils';
+import { mapLocalizationToDb } from '../utils/projectLocations';
 
 export type ProjectCreateDataWithoutCode = Omit<Prisma.ProjectCreateInput, 'displayCode'>;
 
@@ -45,10 +46,7 @@ export function mapCreateProjectToDb(
     budgetTND: validated.budgetTND,
     acronymMultilateral: validated.acronym,
     programName: validated.programName,
-    localizationType: validated.localizationType,
-    governorate: validated.governorate,
-    delegation: validated.delegation,
-    municipality: validated.municipality,
+    ...mapLocalizationToDb(validated),
     implementationPartner: validated.implementationPartner,
     financialPartner: validated.financialPartner,
     projectManager: validated.projectManager,
@@ -60,7 +58,6 @@ export function mapCreateProjectToDb(
     summary: validated.summary,
     objective: validated.objective,
     results: validated.results,
-    completionPercentage: validated.completionPercentage,
   };
 }
 
@@ -99,12 +96,7 @@ export function mapUpdateProjectToDb(
   } else {
     if (validated.acronym !== undefined) data.acronymMultilateral = validated.acronym;
     if (validated.programName !== undefined) data.programName = validated.programName;
-    if (validated.localizationType !== undefined) {
-      data.localizationType = validated.localizationType;
-    }
-    if (validated.governorate !== undefined) data.governorate = validated.governorate;
-    if (validated.delegation !== undefined) data.delegation = validated.delegation;
-    if (validated.municipality !== undefined) data.municipality = validated.municipality;
+    Object.assign(data, mapLocalizationToDb(validated));
     if (validated.implementationPartner !== undefined) {
       data.implementationPartner = validated.implementationPartner;
     }
@@ -126,9 +118,6 @@ export function mapUpdateProjectToDb(
     if (validated.summary !== undefined) data.summary = validated.summary;
     if (validated.objective !== undefined) data.objective = validated.objective;
     if (validated.results !== undefined) data.results = validated.results;
-    if (validated.completionPercentage !== undefined) {
-      data.completionPercentage = validated.completionPercentage;
-    }
   }
 
   return data;

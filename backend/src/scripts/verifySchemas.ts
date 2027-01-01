@@ -56,7 +56,9 @@ function main() {
     endDate: dates.end,
     budgetTND: 100000,
     localizationType: 'local' as const,
-    governorate: 'Tunis',
+    locations: [
+      { governorate: 'Tunis', delegation: 'Carthage', municipality: 'Municipalité de Carthage' },
+    ],
     implementationPartner: 'ONU',
     financialPartner: 'Banque',
     projectManager: 'Manager',
@@ -68,15 +70,14 @@ function main() {
     summary: 'Résumé du projet multilateral suffisamment long',
     objective: 'Objectifs du projet multilateral suffisamment longs',
     results: ['Résultat 1'],
-    completionPercentage: 25,
   };
 
   expectOk(CreateProjectMultilateralSchema, multilateral, 'projet multilateral valide');
 
   expectFail(
     CreateProjectMultilateralSchema,
-    { ...multilateral, localizationType: 'local', governorate: undefined },
-    'multilateral local sans gouvernorat'
+    { ...multilateral, localizationType: 'local', locations: [] },
+    'multilateral local sans municipalité'
   );
 
   expectOk(

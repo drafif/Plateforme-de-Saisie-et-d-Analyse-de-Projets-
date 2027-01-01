@@ -13,6 +13,7 @@ import {
 } from './activityBeneficiaries';
 import { computeDurationString } from './dateUtils';
 import { generateNextDisplayCode } from './projectDisplayCode';
+import { mapLocalizationToDb, readLocations } from './projectLocations';
 import { hashPassword } from './passwordUtils';
 
 process.env.TZ = 'UTC';
@@ -448,13 +449,12 @@ export async function migrateFromLocalStorage(data: LocalStorageData) {
             : undefined,
           acronymMultilateral: oldProject.acronym as string | undefined,
           programName: oldProject.programName as string | undefined,
-          localizationType: oldProject.localizationType as
-            | 'national'
-            | 'local'
-            | undefined,
-          governorate: oldProject.governorate as string | undefined,
-          delegation: oldProject.delegation as string | undefined,
-          municipality: oldProject.municipality as string | undefined,
+          ...mapLocalizationToDb({
+            localizationType: oldProject.localizationType as 'national' | 'local' | undefined,
+            locations: readLocations(
+              oldProject.locations ?? (oldProject.governorate ? [oldProject] : [])
+            ),
+          }),
           implementationPartner: oldProject.implementationPartner as
             | string
             | undefined,
@@ -470,8 +470,6 @@ export async function migrateFromLocalStorage(data: LocalStorageData) {
           summary: oldProject.summary as string | undefined,
           objective: oldProject.objective as string | undefined,
           results: (oldProject.results as string[] | undefined) ?? [],
-          completionPercentage:
-            (oldProject.completionPercentage as number | undefined) ?? 0,
         };
       }
 

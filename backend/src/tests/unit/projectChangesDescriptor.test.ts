@@ -34,6 +34,7 @@ function baseBilateral(overrides: Partial<ProjectWithRelations> = {}): ProjectWi
     governorate: null,
     delegation: null,
     municipality: null,
+    locations: null,
     implementationPartner: null,
     financialPartner: null,
     projectManager: null,

@@ -134,10 +134,13 @@ describe('mapCreateProjectToDb — multilatéral', () => {
     });
   });
 
-  test('applique le taux de réalisation par défaut à 0', () => {
-    const result = mapCreateProjectToDb(multilateralInput(), USER_ID);
+  test('n’enregistre aucun taux de réalisation saisi', () => {
+    const result = mapCreateProjectToDb(
+      multilateralInput({ completionPercentage: 65 }),
+      USER_ID
+    );
 
-    expect(result.completionPercentage).toBe(0);
+    expect('completionPercentage' in result).toBe(false);
   });
 
   test('n’écrit aucune colonne bilatérale', () => {
@@ -148,13 +151,27 @@ describe('mapCreateProjectToDb — multilatéral', () => {
     expect('projectTypeBilateral' in result).toBe(false);
   });
 
-  test('conserve un gouvernorat en localisation locale', () => {
+  test('enregistre toutes les municipalités et recopie la première', () => {
+    const locations = [
+      { governorate: 'Sousse', delegation: 'Akouda', municipality: "Municipalité d'Akouda" },
+      { governorate: 'Sfax', delegation: 'Thyna', municipality: 'Municipalité de Thyna' },
+    ];
     const result = mapCreateProjectToDb(
-      multilateralInput({ localizationType: 'local', governorate: 'Sousse' }),
+      multilateralInput({ localizationType: 'local', locations }),
       USER_ID
     );
 
-    expect(result.governorate).toBe('Sousse');
+    expect(result).toMatchObject({ locations, ...locations[0] });
+  });
+
+  test('convertit l’ancien format à une seule localisation', () => {
+    const location = { governorate: 'Sousse', delegation: 'Akouda', municipality: "Municipalité d'Akouda" };
+    const result = mapCreateProjectToDb(
+      multilateralInput({ localizationType: 'local', ...location }),
+      USER_ID
+    );
+
+    expect(result.locations).toEqual([location]);
   });
 });
 
@@ -211,13 +228,28 @@ describe('mapUpdateProjectToDb', () => {
     });
   });
 
-  test('conserve un taux de réalisation à 0 (valeur falsy mais définie)', () => {
+  test('vide les municipalités quand le projet devient national', () => {
     const result = mapUpdateProjectToDb(
-      multilateralUpdate({ completionPercentage: 0 }),
+      multilateralUpdate({ localizationType: 'national' }),
       'multilateral'
     );
 
-    expect(result).toEqual({ completionPercentage: 0 });
+    expect(result).toEqual({
+      localizationType: 'national',
+      locations: [],
+      governorate: null,
+      delegation: null,
+      municipality: null,
+    });
+  });
+
+  test('ignore un taux de réalisation saisi', () => {
+    const result = mapUpdateProjectToDb(
+      multilateralUpdate({ completionPercentage: 75 }),
+      'multilateral'
+    );
+
+    expect(result).toEqual({});
   });
 
   test('ignore les champs bilatéraux lors d’un update multilatéral', () => {
@@ -256,9 +288,6 @@ describe('mapUpdateProjectToDb', () => {
   test.each([
     ['programName', 'Nouveau programme', 'programName'],
     ['localizationType', 'local', 'localizationType'],
-    ['governorate', 'Sfax', 'governorate'],
-    ['delegation', 'Sfax Ville', 'delegation'],
-    ['municipality', 'Municipalité de Sfax', 'municipality'],
     ['implementationPartner', 'ANPE', 'implementationPartner'],
     ['financialPartner', 'BEI', 'financialPartner'],
     ['projectManager', 'Nouveau chef', 'projectManager'],
@@ -269,7 +298,6 @@ describe('mapUpdateProjectToDb', () => {
     ['summary', 'Nouveau résumé assez long', 'summary'],
     ['objective', 'Nouvel objectif assez long', 'objective'],
     ['results', ['R1', 'R2'], 'results'],
-    ['completionPercentage', 75, 'completionPercentage'],
   ])(
     'mappe le champ multilatéral %s vers la colonne %s',
     (field, value, column) => {

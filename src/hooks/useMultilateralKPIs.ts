@@ -7,6 +7,7 @@ import { useMemo } from 'react';
 import { Project, ProjectMultilateral } from '../types';
 import { computeMaterialsStats } from './dashboard/computeMaterialsStats';
 import { computeBeneficiariesStats } from './dashboard/computeBeneficiariesStats';
+import { getProjectCompletionRate } from './dashboard/projectMetrics';
 import { computeMultilateralTypeChartData } from './dashboard/computeSectorChartData';
 
 function asMultilateral(projects: Project[]): ProjectMultilateral[] {
@@ -38,11 +39,15 @@ export function useMultilateralKPIs(
       if (p.localizationType === 'national') national++;
       else local++;
 
-      if (p.localizationType === 'local' && p.governorate) {
-        govMap[p.governorate] = (govMap[p.governorate] || 0) + 1;
-      }
-      if (p.delegation?.trim()) delegations.add(p.delegation.trim());
-      if (p.municipality?.trim()) municipalities.add(p.municipality.trim());
+      // Un projet compte une fois par gouvernorat, même avec plusieurs municipalités
+      new Set<string>(p.locations.map((l) => l.governorate).filter(Boolean)).forEach((governorate) => {
+        govMap[governorate] = (govMap[governorate] || 0) + 1;
+      });
+      // Clé avec le gouvernorat : des délégations et municipalités portent le même nom
+      p.locations.forEach((l) => {
+        if (l.delegation) delegations.add(`${l.governorate}|${l.delegation}`);
+        if (l.municipality) municipalities.add(`${l.governorate}|${l.municipality}`);
+      });
     });
 
     const total = multilateralProjects.length;
@@ -68,7 +73,7 @@ export function useMultilateralKPIs(
     const implementationMap: Record<string, number> = {};
 
     multilateralProjects.forEach((p) => {
-      sumCompletion += p.completionPercentage || 0;
+      sumCompletion += getProjectCompletionRate(p);
       const fin = p.financialPartner?.trim();
       const impl = p.implementationPartner?.trim();
       if (fin) financialMap[fin] = (financialMap[fin] || 0) + 1;
@@ -104,7 +109,7 @@ export function useMultilateralKPIs(
         if (label) targetMap[label] = (targetMap[label] || 0) + 1;
       });
 
-      const tr = completionTranche(p.completionPercentage || 0);
+      const tr = completionTranche(getProjectCompletionRate(p));
       trancheMap[tr] = (trancheMap[tr] || 0) + 1;
 
       if (p.summary?.trim() && p.objective?.trim()) documentedObjectives++;
